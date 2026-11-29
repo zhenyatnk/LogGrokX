@@ -80,6 +80,52 @@ public class MergedLineOrderTests
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    public static IEnumerable<object[]> BuildArraySources()
+    {
+        yield return new object[] { "empty", Array.Empty<MergeSource>() };
+        yield return new object[] { "single timed", new[] { new MergeSource(3, Timed(1, 5, 9)) } };
+        yield return new object[] { "single untimed", new[] { new MergeSource(4, new TimeIndex()) } };
+        yield return new object[] { "single empty", new[] { new MergeSource(0, new TimeIndex()) } };
+        yield return new object[]
+        {
+            "mixed", new[]
+            {
+                new MergeSource(4, Timed(1, 3, 3, 7)),
+                new MergeSource(0, new TimeIndex()),
+                new MergeSource(2, new TimeIndex()),
+                new MergeSource(3, Timed(2, 3, 8))
+            }
+        };
+    }
+
+    [TestMethod]
+    [DynamicData(nameof(BuildArraySources))]
+    public void BuildArrayMatchesBuild(string name, MergeSource[] sources)
+    {
+        var expected = MergedLineOrder.Build(sources);
+        var actual = MergedLineOrder.BuildArray(sources);
+
+        Assert.AreEqual(expected.Count, actual.Length, name);
+        for (var i = 0; i < expected.Count; i++)
+        {
+            Assert.AreEqual(expected[i].SourceIndex, actual[i].SourceIndex, $"{name}[{i}]");
+            Assert.AreEqual(expected[i].LineNumber, actual[i].LineNumber, $"{name}[{i}]");
+            Assert.AreEqual(expected[i].Ticks, actual[i].Ticks, $"{name}[{i}]");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    public void BuildArrayObservesCancellation(int sourceCount)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var sources = Enumerable.Range(0, sourceCount).Select(_ => new MergeSource(5000, new TimeIndex())).ToArray();
+
+        Assert.Throws<OperationCanceledException>(() => MergedLineOrder.BuildArray(sources, cancellation.Token));
+    }
+
     private static long At(int seconds) => new DateTime(2024, 1, 1).AddSeconds(seconds).Ticks;
 
     private static TimeIndex Timed(params int[] seconds)
