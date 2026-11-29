@@ -5,6 +5,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -103,6 +105,50 @@ public class MergedRebuildTests
             Assert.AreEqual(8, merged.Lines.Count);
             Assert.AreEqual(4, merged.GetSearchSnapshot().Lines.Count(line => line.Ticks < 0));
             Assert.AreSame(original.Data, merged.GetSearchSnapshot().Data);
+        });
+    }
+
+    [TestMethod]
+    public void OpenDocumentBlocksFileReplacementUntilClose()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var document = fixture.Main.Documents[0];
+            var path = document.DocumentId;
+            var movedPath = path + ".old";
+            Assert.ThrowsExactly<IOException>(() => File.Move(path, movedPath));
+            StringAssert.Contains(document.GetTransformedLine(0), "match 0");
+            Assert.ThrowsExactly<IOException>(() => File.Move(path, movedPath));
+
+            fixture.Main.Documents.Remove(document);
+            File.Move(path, movedPath);
+            Assert.IsTrue(File.Exists(movedPath));
+        });
+    }
+
+    [TestMethod]
+    public void DocumentAndGridUseOneProviderAndReleasedSourcesAreReadableAsEmpty()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var document = fixture.Main.Documents[0];
+            const BindingFlags fields = BindingFlags.NonPublic | BindingFlags.Instance;
+            var provider = (LineProvider)typeof(DocumentViewModel).GetField("_lineProvider", fields)!.GetValue(document)!;
+            var model = (LogModelFacade)typeof(DocumentViewModel).GetField("_logModelFacade", fields)!.GetValue(document)!;
+            Assert.AreSame(provider, model.LineProvider);
+
+            var rows = new (int, string)[1];
+            provider.Fetch(0, rows);
+            Assert.AreEqual(4, document.FindMatchingLines(new Regex("match"), CancellationToken.None).Count);
+            fixture.Main.Documents.Remove(document);
+
+            Assert.ThrowsExactly<ObjectDisposedException>(() => provider.Fetch(0, rows));
+            Assert.AreEqual(string.Empty, document.GetTransformedLine(0));
+            Assert.IsEmpty(document.FindMatchingLines(new Regex("match"), CancellationToken.None));
+            using var stream = new FileStream(document.DocumentId, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.IsTrue(stream.CanRead);
         });
     }
 

@@ -13,6 +13,7 @@ namespace LogGrokX.Data
         private readonly Encoding _encoding;
         private readonly object _sync = new();
         private Stream? _stream;
+        private bool _disposed;
 
         public LineProvider(ILineIndex lineIndex, LogFile logFile)
         {
@@ -41,6 +42,7 @@ namespace LogGrokX.Data
 
             lock (_sync)
             {
+                ObjectDisposedException.ThrowIf(_disposed, this);
                 _stream ??= _streamFactory();
                 _stream.Seek(startOffset, SeekOrigin.Begin);
                 _stream.ReadExactly(span);
@@ -62,6 +64,7 @@ namespace LogGrokX.Data
         {
             lock (_sync)
             {
+                _disposed = true;
                 _stream?.Dispose();
                 _stream = null;
             }

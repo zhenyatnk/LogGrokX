@@ -60,7 +60,8 @@ public class LoaderPipelineTests
             var model = TestHelpers.LoadFile(path, Meta());
 
             var lines = new (int, string)[model.LineCount];
-            model.LineProvider.Fetch(0, lines);
+            using var provider = (LineProvider)model.LineProvider;
+            provider.Fetch(0, lines);
 
             Assert.AreEqual("2024-01-02 03:04:05.678 [INFO] first message\r\nnot a log line",
                 lines[0].Item2.TrimEnd('\r', '\n'));
@@ -161,7 +162,8 @@ public class LoaderPipelineTests
 
             Assert.AreEqual(1, model.LineCount);
             var lines = new (int, string)[1];
-            model.LineProvider.Fetch(0, lines);
+            using var provider = (LineProvider)model.LineProvider;
+            provider.Fetch(0, lines);
             Assert.AreEqual("2024-01-02 03:04:05.678 [INFO] only line", lines[0].Item2);
         }
         finally
@@ -181,7 +183,8 @@ public class LoaderPipelineTests
 
             Assert.AreEqual(1, model.LineCount);
             var lines = new (int, string)[1];
-            model.LineProvider.Fetch(0, lines);
+            using var provider = (LineProvider)model.LineProvider;
+            provider.Fetch(0, lines);
             Assert.AreEqual("2024-01-02 03:04:05.678 [INFO] real line", lines[0].Item2);
         }
         finally
@@ -329,7 +332,8 @@ public class LoaderPipelineTests
 
             Assert.AreEqual(5, model.LineCount);
             var fetched = new (int, string)[model.LineCount];
-            model.LineProvider.Fetch(0, fetched);
+            using var provider = (LineProvider)model.LineProvider;
+            provider.Fetch(0, fetched);
             StringAssert.Contains(fetched[2].Item2, "umlaut №3");
         }
         finally

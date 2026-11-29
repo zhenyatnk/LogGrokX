@@ -108,7 +108,9 @@ namespace LogGrokX.Data
             var fileStream = new FileStream(fileName,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete);
+                FileShare.ReadWrite,
+                bufferSize: 1,
+                FileOptions.RandomAccess);
             
             return _xorMask == 0 ? fileStream : new MaskedStream(fileStream, _xorMask);
         }
