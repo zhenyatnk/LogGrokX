@@ -951,4 +951,7 @@
   <data xml:space="preserve" name="SelectionSaveFailed">
     <value>No se pueden guardar las líneas seleccionadas: {0}</value>
   </data>
+  <data xml:space="preserve" name="ClipboardCopyFailed">
+    <value>No se puede copiar al portapapeles: {0}</value>
+  </data>
 </root>

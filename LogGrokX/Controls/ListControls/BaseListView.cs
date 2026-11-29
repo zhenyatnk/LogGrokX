@@ -12,6 +12,7 @@ using System.Windows.Input;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Localization;
 using Microsoft.Win32;
+using LogGrokX.Platform;
 
 namespace LogGrokX.Controls.ListControls
 {
@@ -86,7 +87,11 @@ namespace LogGrokX.Controls.ListControls
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ExternalException)
+            catch (ExternalException e)
+            {
+                ClipboardFailure.Show(e, Window.GetWindow(this));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 MessageBox.Show(Window.GetWindow(this), Strings.Format("SelectionSaveFailed", e.Message),
                     Strings.Get("SaveSelection"), MessageBoxButton.OK, MessageBoxImage.Warning);

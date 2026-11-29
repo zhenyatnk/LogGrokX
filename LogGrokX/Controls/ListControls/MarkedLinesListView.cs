@@ -11,6 +11,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.MarkedLines;
+using LogGrokX.Platform;
 
 namespace LogGrokX.Controls.ListControls
 {
@@ -82,8 +83,9 @@ namespace LogGrokX.Controls.ListControls
             {
                 TextCopy.ClipboardService.SetText(text.ToString());
             }
-            catch (ExternalException)
+            catch (ExternalException e)
             {
+                ClipboardFailure.Show(e, Window.GetWindow(this));
             }
         }
 

@@ -63,6 +63,20 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 _growingCollection.SourceChanged += _sourceChangedHandler;
             }
 
+            void OnItemsChanged(object? sender, ItemsChangedEventArgs args)
+            {
+                UpdateGrowingCollectionSubscription();
+
+                if (Items.Count <= 0) return;
+
+                CurrentPosition = Math.Min(CurrentPosition, Items.Count - 1);
+
+                foreach (var visibleItem in _visibleItems)
+                {
+                    SetIsCurrentItem(visibleItem.Element, visibleItem.Index == CurrentPosition);
+                }
+            }
+
             void UnsubscribeGrowingCollection()
             {
                 if (_growingCollection == null) return;
@@ -78,19 +92,10 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 // ReSharper disable once UnusedVariable
                 var necessaryChildrenTouch = Children;
                 var itemContainerGenerator = (ItemContainerGenerator) ItemContainerGenerator;
-                itemContainerGenerator.ItemsChanged += (_, _) =>
-                {
-                    UpdateGrowingCollectionSubscription();
-
-                    if (Items.Count <= 0) return;
-
-                    CurrentPosition = Math.Min(CurrentPosition, Items.Count - 1);
-                    
-                    foreach (var visibleItem in _visibleItems)
-                    {
-                        SetIsCurrentItem(visibleItem.Element, visibleItem.Index == CurrentPosition);
-                    }
-                };
+                // Loaded fires again every time the panel re-enters the visual tree; replace the
+                // handler instead of stacking another one on each load.
+                itemContainerGenerator.ItemsChanged -= OnItemsChanged;
+                itemContainerGenerator.ItemsChanged += OnItemsChanged;
 
                 UpdateGrowingCollectionSubscription();
             };

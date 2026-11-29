@@ -482,8 +482,9 @@ namespace LogGrokX
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
-            catch (ExternalException)
+            catch (ExternalException e)
             {
+                ClipboardFailure.Show(e);
             }
             finally
             {
@@ -491,14 +492,21 @@ namespace LogGrokX
             }
         }
 
+        private static bool HaveSameExclusions(IReadOnlyDictionary<int, IEnumerable<string>> snapshot,
+            IReadOnlyDictionary<int, IEnumerable<string>> current) =>
+            snapshot.Count == current.Count &&
+            snapshot.All(kv => current.TryGetValue(kv.Key, out var values) && values.ToHashSet().SetEquals(kv.Value));
+
         private async void UpdateFilteredCollection()
         {
             var currentItemIndex = CurrentItemIndex;
             var item = currentItemIndex > 0 && currentItemIndex < Lines.Count ? Lines[currentItemIndex] : null;
             var originalLineIndex = (item as LineViewModel)?.Index;
 
-            var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv 
-                => kv.Key, kv => kv.Value);
+            // Exclusions values are live HashSet<string> instances; copy them so the background
+            // task never enumerates a set that the UI thread is modifying.
+            var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv => kv.Key,
+                kv => (IEnumerable<string>)kv.Value.ToArray());
             var timeRangeCopy = _filterSettings.TimeRange;
             var lineRangeCopy = _filterSettings.LineRange;
             var (headerCollection, linesCollection, getIndexByValue) 
@@ -508,8 +516,7 @@ namespace LogGrokX
                     timeRangeCopy,
                     lineRangeCopy));
 
-            var newExclusionsCopy = _filterSettings.Exclusions.ToList();
-            if (!exclusionsCopy.SequenceEqual(newExclusionsCopy) ||
+            if (!HaveSameExclusions(exclusionsCopy, _filterSettings.Exclusions) ||
                 _filterSettings.TimeRange != timeRangeCopy ||
                 _filterSettings.LineRange != lineRangeCopy)
             {

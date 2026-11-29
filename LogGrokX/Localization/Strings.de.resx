@@ -951,4 +951,7 @@
   <data xml:space="preserve" name="SelectionSaveFailed">
     <value>Ausgewählte Zeilen können nicht gespeichert werden: {0}</value>
   </data>
+  <data xml:space="preserve" name="ClipboardCopyFailed">
+    <value>In die Zwischenablage kann nicht kopiert werden: {0}</value>
+  </data>
 </root>

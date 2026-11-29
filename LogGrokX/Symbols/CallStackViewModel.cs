@@ -8,6 +8,7 @@ using System.Windows.Input;
 using LogGrokX.Data.Symbols;
 using LogGrokX.Localization;
 using LogGrokX.Platform;
+using System.Runtime.InteropServices;
 
 namespace LogGrokX.Symbols;
 
@@ -41,7 +42,17 @@ public sealed class CallStackViewModel : ViewModelBase
             if (_sourcePath != null)
                 _desktop.OpenPath(_sourcePath);
         });
-        CopyCommand = new DelegateCommand(() => _desktop.SetClipboardText(GetText()));
+        CopyCommand = new DelegateCommand(() =>
+        {
+            try
+            {
+                _desktop.SetClipboardText(GetText());
+            }
+            catch (ExternalException e)
+            {
+                ClipboardFailure.Show(e);
+            }
+        });
         RefreshCommand = new DelegateCommand(() =>
         {
             if (_isResolving)
