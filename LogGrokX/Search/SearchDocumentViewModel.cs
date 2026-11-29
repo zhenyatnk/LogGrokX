@@ -34,6 +34,7 @@ namespace LogGrokX.Search
         private CancellationTokenSource? _currentSearchCancellationTokenSource;
         private bool _isSearching;
         private double _progress;
+        private string? _searchError;
         private Regex? _highlightRegex;
         private readonly FilterSettings _filterSettings;
      
@@ -202,6 +203,12 @@ namespace LogGrokX.Search
             set => SetAndRaiseIfChanged(ref _highlightRegex, value);
         }
 
+        public string? SearchError
+        {
+            get => _searchError;
+            private set => SetAndRaiseIfChanged(ref _searchError, value);
+        }
+
         public GrowingLogLinesCollection Lines { get; } = 
             new(new List<ItemViewModel>(), new List<ItemViewModel>());
         
@@ -212,7 +219,7 @@ namespace LogGrokX.Search
             get => _searchPattern;
             set
             {
-                if (_searchPattern.Equals(value)) return;
+                if (_searchPattern.Equals(value) && SearchError == null) return;
                 _searchPattern = value;
                 HighlightRegex = _searchPattern.GetRegex(RegexOptions.None);
                 StartSearch();
@@ -286,6 +293,7 @@ namespace LogGrokX.Search
             lock (_cancellationTokenSourceLock)
             {
                 _currentSearchCancellationTokenSource?.Cancel();
+                _currentSearchCancellationTokenSource?.Dispose();
                 _currentSearchCancellationTokenSource = null;
             }
         }
@@ -299,10 +307,12 @@ namespace LogGrokX.Search
                     return;
                 
                 _currentSearchCancellationTokenSource?.Cancel();
+                _currentSearchCancellationTokenSource?.Dispose();
             }
 
             var newCancellationTokenSource = new CancellationTokenSource();
 
+            SearchError = null;
             SearchProgress = 0;
             IsIndeterminateProgress = true;
             CurrentItemIndex = null;
@@ -328,7 +338,7 @@ namespace LogGrokX.Search
             }
 
             UpdateLines();
-            UpdateDocumentWhileLoading(progress, newCancellationTokenSource.Token);
+            _ = UpdateDocumentWhileLoadingAsync(progress, newCancellationTokenSource.Token);
             InvokePropertyChanged(nameof(Title));
         }
 
@@ -382,81 +392,88 @@ namespace LogGrokX.Search
                             decodedParts: _decodedParts));
         } 
         
-        private DateTime _isSearchingShowStartTime = DateTime.Now;
-        private bool _localIsSearching;
-        
-        private async void SetIsSearching(bool isSearching)
-        {
-            var minProgressShowTimeMs = 500;
-            var delayBeforeShowProgress = 500;
-            
-            if (isSearching == _localIsSearching)
-                return;
-                
-            _localIsSearching = isSearching;
-            Trace.TraceInformation($"localIsSearching = {_localIsSearching}");
+        private static readonly TimeSpan ProgressDelay = TimeSpan.FromMilliseconds(500);
+        private long _progressShownAt;
 
-            if (!IsSearching)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(delayBeforeShowProgress));
-                if (!_localIsSearching) return;
-                IsSearching = true;
-                _isSearchingShowStartTime = DateTime.Now;
-            }
-            else
-            {
-                var showTime = DateTime.Now - _isSearchingShowStartTime;
-                var minShowTime = minProgressShowTimeMs;
-                if (DateTime.Now -  _isSearchingShowStartTime < TimeSpan.FromMilliseconds(minShowTime))
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(minShowTime - showTime.TotalMilliseconds));
-                } 
-                    
-                IsSearching = false;
-            }
-        }
-        
-        private async void UpdateDocumentWhileLoading(Data.Search.Search.Progress progress,
+        private async Task UpdateDocumentWhileLoadingAsync(Data.Search.Search.Progress progress,
             CancellationToken cancellationToken)
         {
             try
             {
-                SetIsSearching(true);
-
-                var delay = 10;
-                while (!progress.IsFinished)
+                try
                 {
-                    var count = Lines?.Count;
-                    Lines?.UpdateCount();
-                    if (count != Lines?.Count)
+                    var startedAt = Stopwatch.GetTimestamp();
+                    var delay = 10;
+                    while (!progress.IsFinished)
                     {
-                        InvokePropertyChanged(nameof(Title));
-                        InvokePropertyChanged(nameof(MatchCounterText));
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (!IsSearching && Stopwatch.GetElapsedTime(startedAt) >= ProgressDelay)
+                        {
+                            _progressShownAt = Stopwatch.GetTimestamp();
+                            IsSearching = true;
+                        }
+
+                        var count = Lines.Count;
+                        Lines.UpdateCount();
+                        if (count != Lines.Count)
+                        {
+                            InvokePropertyChanged(nameof(Title));
+                            InvokePropertyChanged(nameof(MatchCounterText));
+                        }
+
+                        IsIndeterminateProgress = false;
+                        SearchProgress = progress.Value * 100.0;
+                        await Task.WhenAny(Task.Delay(delay, cancellationToken), progress.Completion);
+                        delay = Math.Min(delay * 2, 150);
                     }
 
-                    IsIndeterminateProgress = false;
-                    SearchProgress = progress.Value * 100.0;
-
-                    await Task.WhenAny(Task.Delay(delay, cancellationToken), progress.Completion);
-                    if (cancellationToken.IsCancellationRequested)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (progress.Error is { } error)
+                    {
+                        ShowSearchFailure(error);
                         return;
-                    if (delay < 150)
-                        delay *= 2;
+                    }
+
+                    Lines.UpdateCount();
+                    SearchProgress = progress.Value * 100.0;
+                    MatchBuckets = BuildBuckets();
+                    InvokePropertyChanged(nameof(Title));
+                    InvokePropertyChanged(nameof(MatchCounterText));
                 }
+                finally
+                {
+                    if (!cancellationToken.IsCancellationRequested)
+                    {
+                        var remaining = ProgressDelay - Stopwatch.GetElapsedTime(_progressShownAt);
+                        if (IsSearching && remaining > TimeSpan.Zero)
+                            await Task.Delay(remaining, cancellationToken);
 
-                if (cancellationToken.IsCancellationRequested)
-                    return;
-
-                Lines?.UpdateCount();
-                SearchProgress = progress.Value * 100.0;
-                SetIsSearching(false);
-                MatchBuckets = BuildBuckets();
-                InvokePropertyChanged(nameof(Title));
-                InvokePropertyChanged(nameof(MatchCounterText));
+                        cancellationToken.ThrowIfCancellationRequested();
+                        IsIndeterminateProgress = false;
+                        IsSearching = false;
+                    }
+                }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
+        }
+
+        private void ShowSearchFailure(Exception error)
+        {
+            SearchError = Strings.Get(error is RegexMatchTimeoutException ? "SearchTimedOut" : "SearchFailed");
+            _currentSearchIndexer = null;
+            _currentSearchLineIndex = null;
+            _currentFilteredResults = null;
+            HighlightRegex = null;
+            CurrentItemIndex = null;
+            SelectedItems = null;
+            Lines.Reset(Array.Empty<ItemViewModel>(), Array.Empty<ItemViewModel>());
+            MatchBuckets = Array.Empty<bool>();
+            SearchProgress = 0;
+            InvokePropertyChanged(nameof(Title));
+            InvokePropertyChanged(nameof(MatchCounterText));
+            InvokePropertyChanged(nameof(CurrentMatchLine));
         }
 
         private void UpdateLines()

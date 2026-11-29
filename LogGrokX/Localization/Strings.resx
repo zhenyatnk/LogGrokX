@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>Cannot copy to the clipboard: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>Search failed.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>Regular expression search timed out.</value>
+  </data>
 </root>

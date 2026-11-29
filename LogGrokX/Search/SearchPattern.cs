@@ -1,5 +1,6 @@
 using System;
 using System.Text.RegularExpressions;
+using LogGrokX.Data;
 
 namespace LogGrokX.Search
 {
@@ -31,10 +32,8 @@ namespace LogGrokX.Search
         {
             var regexOptions = IsCaseSensitive ?  RegexOptions.None : RegexOptions.None | RegexOptions.IgnoreCase;
             var pattern = UseRegex ? Pattern : Regex.Escape(Pattern);
-            return new Regex(pattern, regexOptions | regexAdditionalOptions, MatchTimeout);
+            return new Regex(pattern, regexOptions | regexAdditionalOptions, UserRegex.MatchTimeout);
         }
-
-        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
         public bool Equals(SearchPattern other)
         {

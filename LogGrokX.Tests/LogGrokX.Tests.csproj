@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\LogGrokX\LogGrokX.csproj" />
+    <Compile Include="..\LogGrokX.Data.Tests\SimulatedRegexTimeout.cs" Link="SimulatedRegexTimeout.cs" />
   </ItemGroup>
 
 </Project>

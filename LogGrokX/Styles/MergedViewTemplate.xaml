@@ -33,6 +33,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition />
             </Grid.RowDefinitions>
             <ProgressBar Height="3"
@@ -42,7 +43,8 @@
                                               Mode=OneWay,
                                               Converter={StaticResource BooleanToVisibilityConverter}}"
                          Value="{Binding SearchProgress, Mode=OneWay}" />
-            <listControls:ListView Grid.Row="1"
+            <TextBlock Grid.Row="1" Style="{StaticResource SearchErrorTextStyle}" />
+            <listControls:ListView Grid.Row="2"
                                    Background="{DynamicResource ApplicationBackgroundBrush}"
                                    BorderThickness="0"
                                    SelectionMode="Extended"

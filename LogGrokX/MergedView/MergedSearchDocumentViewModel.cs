@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -36,6 +37,7 @@ namespace LogGrokX.MergedView
         private bool _isSearching;
         private bool _isIndeterminateProgress;
         private double _searchProgress;
+        private string? _searchError;
 
         public MergedSearchDocumentViewModel(MergedViewModel merged, SearchPattern searchPattern)
         {
@@ -77,7 +79,7 @@ namespace LogGrokX.MergedView
             get => _searchPattern;
             set
             {
-                if (_searchPattern.Equals(value))
+                if (_searchPattern.Equals(value) && SearchError == null)
                     return;
 
                 _searchPattern = value;
@@ -168,6 +170,12 @@ namespace LogGrokX.MergedView
             private set => SetAndRaiseIfChanged(ref _searchProgress, value);
         }
 
+        public string? SearchError
+        {
+            get => _searchError;
+            private set => SetAndRaiseIfChanged(ref _searchError, value);
+        }
+
         public void FindNext() => MoveMatch(1);
 
         public void FindPrevious() => MoveMatch(-1);
@@ -191,7 +199,7 @@ namespace LogGrokX.MergedView
 
         private void OnMergedRebuilt()
         {
-            if (!_searchPattern.IsEmpty)
+            if (!_searchPattern.IsEmpty && SearchError == null)
                 StartSearch();
         }
 
@@ -205,6 +213,7 @@ namespace LogGrokX.MergedView
                 _cts = newCts;
             }
 
+            SearchError = null;
             HighlightRegex = _searchPattern.IsEmpty ? null : _searchPattern.GetRegex(RegexOptions.None);
 
             if (_searchPattern.IsEmpty)
@@ -283,9 +292,25 @@ namespace LogGrokX.MergedView
                 _matchedIndices = matched.ToArray();
                 CurrentItemIndex = null;
                 RebuildResults();
+                SearchProgress = 100;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceError($"Merged search failed: {exception}");
+                if (token.IsCancellationRequested)
+                    return;
+
+                SearchError = Strings.Get(exception is RegexMatchTimeoutException ? "SearchTimedOut" : "SearchFailed");
+                SearchProgress = 0;
+                HighlightRegex = null;
+                _cachedMatches = null;
+                _matchedIndices = Array.Empty<int>();
+                SelectedItems = null;
+                CurrentItemIndex = null;
+                RebuildResults();
             }
             finally
             {
@@ -293,7 +318,6 @@ namespace LogGrokX.MergedView
                 {
                     IsSearching = false;
                     IsIndeterminateProgress = false;
-                    SearchProgress = 100;
                 }
             }
         }
