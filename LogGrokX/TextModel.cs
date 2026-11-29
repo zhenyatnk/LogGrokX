@@ -249,7 +249,7 @@ public class TextModel : IReadOnlyList<StringRange>
                 out maps[i]);
         }
 
-        var highlightPattern = new SearchHighlightPattern(regex);
+        var highlightPattern = SearchHighlightPattern.For(regex);
         foreach (Match match in regex.Matches(_originalStructuredSource!))
         {
             if (match.Length == 0 || MapSourceRange(maps, match.Index, match.Length) is not { } wholeRange)
