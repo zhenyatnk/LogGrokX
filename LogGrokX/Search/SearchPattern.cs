@@ -31,8 +31,10 @@ namespace LogGrokX.Search
         {
             var regexOptions = IsCaseSensitive ?  RegexOptions.None : RegexOptions.None | RegexOptions.IgnoreCase;
             var pattern = UseRegex ? Pattern : Regex.Escape(Pattern);
-            return new Regex(pattern, regexOptions | regexAdditionalOptions);
+            return new Regex(pattern, regexOptions | regexAdditionalOptions, MatchTimeout);
         }
+
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
         public bool Equals(SearchPattern other)
         {

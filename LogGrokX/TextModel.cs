@@ -250,21 +250,27 @@ public class TextModel : IReadOnlyList<StringRange>
         }
 
         var highlightPattern = SearchHighlightPattern.For(regex);
-        foreach (Match match in regex.Matches(_originalStructuredSource!))
+        try
         {
-            if (match.Length == 0 || MapSourceRange(maps, match.Index, match.Length) is not { } wholeRange)
-                continue;
+            foreach (Match match in regex.Matches(_originalStructuredSource!))
+            {
+                if (match.Length == 0 || MapSourceRange(maps, match.Index, match.Length) is not { } wholeRange)
+                    continue;
 
-            var wildcardRanges = new List<(int start, int length)>();
-            if (highlightPattern.GetWildcardRanges(match) is { } sourceWildcards)
-                foreach (var wildcard in sourceWildcards)
-                    if (MapSourceRange(maps, match.Index + wildcard.start, wildcard.length) is { } formattedWildcard)
-                        wildcardRanges.Add(formattedWildcard);
+                var wildcardRanges = new List<(int start, int length)>();
+                if (highlightPattern.GetWildcardRanges(match) is { } sourceWildcards)
+                    foreach (var wildcard in sourceWildcards)
+                        if (MapSourceRange(maps, match.Index + wildcard.start, wildcard.length) is { } formattedWildcard)
+                            wildcardRanges.Add(formattedWildcard);
 
-            foreach (var range in SearchHighlightPattern.Subtract(wholeRange, wildcardRanges))
-                result.Add((range.start, range.length, false));
-            foreach (var range in wildcardRanges)
-                result.Add((range.start, range.length, true));
+                foreach (var range in SearchHighlightPattern.Subtract(wholeRange, wildcardRanges))
+                    result.Add((range.start, range.length, false));
+                foreach (var range in wildcardRanges)
+                    result.Add((range.start, range.length, true));
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
         }
 
         return result;

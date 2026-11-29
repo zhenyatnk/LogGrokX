@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -11,11 +11,12 @@ namespace LogGrokX.Data
     public class TransformationPerformer 
     {
         private readonly List<Regex> _transformations;
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
         public TransformationPerformer(string[] transformations)
         {
             _transformations = 
-                transformations.Select(t => new Regex(t, RegexOptions.Compiled | RegexOptions.Singleline)).ToList();
+                transformations.Select(t => new Regex(t, RegexOptions.Compiled | RegexOptions.Singleline, MatchTimeout)).ToList();
         }
 
         public string Transform(string source)
@@ -23,7 +24,16 @@ namespace LogGrokX.Data
             var temp = source; 
             foreach (var transformation in _transformations)
             {
-                var match = transformation.Match(temp);
+                Match match;
+                try
+                {
+                    match = transformation.Match(temp);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    continue;
+                }
+
                 if (match.Success)
                 {
                     var groups = match.Groups;

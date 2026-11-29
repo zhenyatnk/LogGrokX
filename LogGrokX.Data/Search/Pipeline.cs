@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
@@ -231,7 +231,17 @@ public class Pipeline
             }
 
             var line = stringBuffer.AsSpan(0, stringLength).TrimEnd("\r\n");
-            if (regex.IsMatch(line))
+            bool isMatch;
+            try
+            {
+                isMatch = regex.IsMatch(line);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                isMatch = false;
+            }
+
+            if (isMatch)
             {
                 result.Add(index);
             }

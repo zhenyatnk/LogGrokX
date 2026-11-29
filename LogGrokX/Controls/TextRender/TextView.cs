@@ -715,12 +715,18 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         var result = new List<(int start, int length, bool isWildcard)>();
         var ranges = new HashSet<(int start, int length, bool isWildcard)>();
         var highlightPattern = SearchHighlightPattern.For(regex);
-        foreach (Match match in regex.Matches(displayedLine))
+        try
         {
-            if (match.Length == 0) continue;
-            foreach (var range in highlightPattern.GetRanges(match))
-                if (ranges.Add((match.Index + range.start, range.length, range.isWildcard)))
-                    result.Add((match.Index + range.start, range.length, range.isWildcard));
+            foreach (Match match in regex.Matches(displayedLine))
+            {
+                if (match.Length == 0) continue;
+                foreach (var range in highlightPattern.GetRanges(match))
+                    if (ranges.Add((match.Index + range.start, range.length, range.isWildcard)))
+                        result.Add((match.Index + range.start, range.length, range.isWildcard));
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
         }
 
         if (TextModel is not { } textModel || ResolveModelLine(visibleLineIndex) is not var (lineIndex, isCollapsed))

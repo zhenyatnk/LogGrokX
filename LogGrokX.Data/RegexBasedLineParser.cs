@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Text.RegularExpressions;
 using LogGrokX.Data.Monikers;
@@ -17,6 +17,7 @@ namespace LogGrokX.Data
         private readonly int[] _fieldsToStore;
         private readonly int _timeGroupNumber;
         private readonly string _timeFormat;
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
 
         public RegexBasedLineParser(LogMetaInformation logMetaInformation, 
             bool onlyIndexed = false)
@@ -24,9 +25,9 @@ namespace LogGrokX.Data
             var lineRegex = logMetaInformation.LineRegex;
             _isClassic = lineRegex == ClassicLineRegex;
             _regex = new Regex(lineRegex,
-                onlyIndexed ? RegexOptions.Compiled : RegexOptions.Compiled | RegexOptions.Singleline);
+                onlyIndexed ? RegexOptions.Compiled : RegexOptions.Compiled | RegexOptions.Singleline, MatchTimeout);
             if (!onlyIndexed)
-                _firstLineRegex = new Regex(lineRegex, RegexOptions.Compiled);
+                _firstLineRegex = new Regex(lineRegex, RegexOptions.Compiled, MatchTimeout);
             _componentCount = logMetaInformation.ComponentCount;
             _fieldsToStore = onlyIndexed
                 ? logMetaInformation.IndexedFieldNumbers
@@ -177,23 +178,30 @@ namespace LogGrokX.Data
         private Match? MatchRecord(string input, int beginning, int length, out bool hasContinuation)
         {
             hasContinuation = false;
-            if (_firstLineRegex != null)
+            try
             {
-                var record = input.AsSpan(beginning, length);
-                var firstLineLength = record.IndexOfAny('\r', '\n');
-                if (firstLineLength >= 0 && record[firstLineLength..].TrimEnd("\r\n").Length > 0)
+                if (_firstLineRegex != null)
                 {
-                    var firstLineMatch = _firstLineRegex.Match(input, beginning, firstLineLength);
-                    if (firstLineMatch.Success)
+                    var record = input.AsSpan(beginning, length);
+                    var firstLineLength = record.IndexOfAny('\r', '\n');
+                    if (firstLineLength >= 0 && record[firstLineLength..].TrimEnd("\r\n").Length > 0)
                     {
-                        hasContinuation = true;
-                        return firstLineMatch;
+                        var firstLineMatch = _firstLineRegex.Match(input, beginning, firstLineLength);
+                        if (firstLineMatch.Success)
+                        {
+                            hasContinuation = true;
+                            return firstLineMatch;
+                        }
                     }
                 }
-            }
 
-            var match = _regex.Match(input, beginning, length);
-            return match.Success ? match : null;
+                var match = _regex.Match(input, beginning, length);
+                return match.Success ? match : null;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return null;
+            }
         }
 
         private void ExtendLastComponent(in ParsedLineComponents components, int matchEnd, int recordEnd)
