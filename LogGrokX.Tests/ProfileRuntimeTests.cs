@@ -608,6 +608,7 @@ public class ProfileRuntimeTests
             }
             finally
             {
+                settings.Dispose();
                 Directory.Delete(directory, true);
             }
         });

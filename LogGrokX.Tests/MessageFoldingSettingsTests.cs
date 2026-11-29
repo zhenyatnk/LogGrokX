@@ -59,7 +59,7 @@ public sealed class MessageFoldingSettingsTests
             var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
             try
             {
-                var settings = ApplicationSettings.LoadFromFile(path, reloadOnChange: true);
+                using var settings = ApplicationSettings.LoadFromFile(path, reloadOnChange: true);
                 var view = new TextView { TextModel = new TextModel(10, "plain") };
                 TextView.SetUseFixedFoldingGutter(view, true);
                 var size = new Size(double.PositiveInfinity, double.PositiveInfinity);
@@ -90,6 +90,34 @@ public sealed class MessageFoldingSettingsTests
                 File.Delete(path);
             }
         });
+    }
+
+    [TestMethod]
+    public void DisposedSettingsNoLongerRewriteGlobalOptionsOnFileChange()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"loggrokx-message-folding-dispose-{Guid.NewGuid():N}.yaml");
+        File.WriteAllText(path, "Settings:\n  ViewSettings:\n    UseMessageFoldingGutter: false\n");
+        var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
+        try
+        {
+            var settings = ApplicationSettings.LoadFromFile(path, reloadOnChange: true);
+            Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter);
+
+            settings.Dispose();
+            settings.Dispose();
+            File.WriteAllText(path, "Settings:\n  ViewSettings:\n    UseMessageFoldingGutter: true\n");
+            File.Delete(path);
+            Thread.Sleep(TimeSpan.FromSeconds(1.5));
+
+            Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter,
+                "A disposed settings instance must not reload the deleted or changed file into global options.");
+            Assert.IsFalse(settings.ViewSettings.UseMessageFoldingGutter);
+        }
+        finally
+        {
+            FoldingLayoutOptions.Instance.UseMessageGutter = previous;
+            File.Delete(path);
+        }
     }
 
     private static bool PumpUntil(Func<bool> condition, TimeSpan timeout)
