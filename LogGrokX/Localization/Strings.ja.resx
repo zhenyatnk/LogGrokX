@@ -951,4 +951,7 @@
   <data xml:space="preserve" name="SelectionSaveFailed">
     <value>選択した行を保存できません: {0}</value>
   </data>
+  <data xml:space="preserve" name="ClipboardCopyFailed">
+    <value>クリップボードにコピーできません: {0}</value>
+  </data>
 </root>

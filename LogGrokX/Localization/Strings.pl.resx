@@ -951,4 +951,7 @@
   <data xml:space="preserve" name="SelectionSaveFailed">
     <value>Nie można zapisać wybranych wierszy: {0}</value>
   </data>
+  <data xml:space="preserve" name="ClipboardCopyFailed">
+    <value>Nie można skopiować do schowka: {0}</value>
+  </data>
 </root>

@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -481,11 +482,20 @@ namespace LogGrokX
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
+            catch (ExternalException e)
+            {
+                ClipboardFailure.Show(e);
+            }
             finally
             {
                 BulkOperations.Complete(cancellationToken);
             }
         }
+
+        private static bool HaveSameExclusions(IReadOnlyDictionary<int, IEnumerable<string>> snapshot,
+            IReadOnlyDictionary<int, IEnumerable<string>> current) =>
+            snapshot.Count == current.Count &&
+            snapshot.All(kv => current.TryGetValue(kv.Key, out var values) && values.ToHashSet().SetEquals(kv.Value));
 
         private async void UpdateFilteredCollection()
         {
@@ -493,19 +503,20 @@ namespace LogGrokX
             var item = currentItemIndex > 0 && currentItemIndex < Lines.Count ? Lines[currentItemIndex] : null;
             var originalLineIndex = (item as LineViewModel)?.Index;
 
-            var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv 
-                => kv.Key, kv => kv.Value);
+            // Exclusions values are live HashSet<string> instances; copy them so the background
+            // task never enumerates a set that the UI thread is modifying.
+            var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv => kv.Key,
+                kv => (IEnumerable<string>)kv.Value.ToArray());
             var timeRangeCopy = _filterSettings.TimeRange;
             var lineRangeCopy = _filterSettings.LineRange;
             var (headerCollection, linesCollection, getIndexByValue) 
                 = await Task.Factory.StartNew(() => _lineViewModelCollectionProvider.GetLogLinesCollection(
                     _logModelFacade.Indexer,
-                    _filterSettings.Exclusions,
+                    exclusionsCopy,
                     timeRangeCopy,
                     lineRangeCopy));
 
-            var newExclusionsCopy = _filterSettings.Exclusions.ToList();
-            if (!exclusionsCopy.SequenceEqual(newExclusionsCopy) ||
+            if (!HaveSameExclusions(exclusionsCopy, _filterSettings.Exclusions) ||
                 _filterSettings.TimeRange != timeRangeCopy ||
                 _filterSettings.LineRange != lineRangeCopy)
             {

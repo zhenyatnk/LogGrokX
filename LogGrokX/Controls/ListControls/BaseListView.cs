@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -11,6 +12,7 @@ using System.Windows.Input;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Localization;
 using Microsoft.Win32;
+using LogGrokX.Platform;
 
 namespace LogGrokX.Controls.ListControls
 {
@@ -84,6 +86,10 @@ namespace LogGrokX.Controls.ListControls
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+            }
+            catch (ExternalException e)
+            {
+                ClipboardFailure.Show(e, Window.GetWindow(this));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

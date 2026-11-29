@@ -1,4 +1,4 @@
-﻿using LogGrokX.Platform.Colors;
+using LogGrokX.Platform.Colors;
 using System;
 using System.Collections.Generic;
 using System.Windows;
@@ -27,6 +27,7 @@ namespace LogGrokX.Controls.ListControls
         private static bool _themeSubscribed;
 
         private readonly ItemsControl _itemsControl;
+        private readonly EventHandler _currentChangedHandler;
 
         private Brush? _overrideForeground;
 
@@ -37,13 +38,43 @@ namespace LogGrokX.Controls.ListControls
             _itemsControl = itemsControl;
             if (Environment.GetEnvironmentVariable("LOGGROKX_BITMAPCACHE") == "1")
                 CacheMode = new BitmapCache();
-            _itemsControl.Items.CurrentChanged += (_, _) =>
-            {
-                UpdateIsCurrentProperty();
-            };
-
-            RegisteredItems.Add(new WeakReference<BaseLogListViewItem>(this));
+            _currentChangedHandler = (_, _) => UpdateIsCurrentProperty();
+            Register();
             EnsureThemeSubscription();
+
+            // The panel recycles containers by collapsing them, so Unloaded only fires when the whole
+            // list leaves the visual tree (e.g. switching AvalonDock tabs). The same containers come back
+            // on Loaded and must resubscribe, otherwise IsCurrent and theme colors stop updating.
+            Loaded += (_, _) =>
+            {
+                if (!Register()) return;
+                UpdateIsCurrentProperty();
+                UpdateColorOverride();
+            };
+            Unloaded += (_, _) => Unregister();
+        }
+
+        private bool _isRegistered;
+
+        private bool Register()
+        {
+            if (_isRegistered) return false;
+            _isRegistered = true;
+            _itemsControl.Items.CurrentChanged += _currentChangedHandler;
+            RegisteredItems.Add(new WeakReference<BaseLogListViewItem>(this));
+            return true;
+        }
+
+        private void Unregister()
+        {
+            if (!_isRegistered) return;
+            _isRegistered = false;
+            _itemsControl.Items.CurrentChanged -= _currentChangedHandler;
+            for (var i = RegisteredItems.Count - 1; i >= 0; i--)
+            {
+                if (!RegisteredItems[i].TryGetTarget(out var registered) || ReferenceEquals(registered, this))
+                    RegisteredItems.RemoveAt(i);
+            }
         }
 
         private static void EnsureThemeSubscription()
