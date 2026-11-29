@@ -15,12 +15,14 @@ using Microsoft.Extensions.Primitives;
 
 namespace LogGrokX
 {
-    public class ApplicationSettings
+    public class ApplicationSettings : IDisposable
     {
         public const string LegacyProfileName = "Default";
         private static ApplicationSettings? instance;
         private readonly string _fileName;
         private IDisposable? _reloadSubscription;
+        private IDisposable? _configuration;
+        private volatile bool _disposed;
 
         public static string SettingsFileName => PathHelpers.GetLocalFilePath("appsettings.yaml");
 
@@ -231,9 +233,12 @@ namespace LogGrokX
             ValueMapper.Current = new ValueMapper(settings.ValueMappings);
             SymbolOptions.Current = SymbolOptions.FromSettings(settings.SymbolSettings);
 
+            settings._configuration = configuration as IDisposable;
             settings._reloadSubscription = ChangeToken.OnChange(() => configuration.GetReloadToken(), () =>
             {
-                if (source.LastLoadFailed)
+                // A reload can already be queued on the thread pool when Dispose runs; it must not
+                // overwrite process-wide options (FoldingLayoutOptions, BinaryDetectionOptions, ...).
+                if (settings._disposed || source.LastLoadFailed)
                     return;
 
                 var newSettings = BindSettings(configuration);
@@ -252,6 +257,22 @@ namespace LogGrokX
             });
 
             return settings;
+        }
+
+        /// <summary>
+        /// Stops watching the settings file. Without this, every <see cref="LoadFromFile"/> with
+        /// <c>reloadOnChange</c> keeps a file watcher alive for the life of the process, and a later
+        /// change or deletion of that file rewrites the global options from a stale instance.
+        /// </summary>
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _reloadSubscription?.Dispose();
+            _reloadSubscription = null;
+            _configuration?.Dispose();
+            _configuration = null;
+            GC.SuppressFinalize(this);
         }
 
         private static ApplicationSettings BindSettings(IConfiguration configuration, string? fileName = null)

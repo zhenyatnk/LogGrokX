@@ -82,7 +82,7 @@ public class ProfileSettingsTests
     {
         const string legacy = "Settings:\n  ColorSettings:\n    Rules:\n      - RegexString: legacy\n  LogFormats:\n    - Regex: ^legacy$\n";
         File.WriteAllText(_path, legacy + "  Profiles:\n    - Name: Active\n");
-        var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
         Assert.AreEqual(1, settings.GetSelectedProfile().LogFormats!.Length);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settings.ProfilesChanged += () => changed.TrySetResult();
@@ -404,7 +404,7 @@ public class ProfileSettingsTests
     public async Task ProfilesReloadWhenConfigurationFileChanges()
     {
         File.WriteAllText(_path, "Settings:\n  Profiles:\n    - Name: First\n");
-        var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settings.ProfilesChanged += () => changed.TrySetResult();
         File.WriteAllText(_path, "Settings:\n  SelectedProfile: Second\n  Profiles:\n    - Name: Second\n  ViewSettings:\n    DetectBinary: false\n    DetectPem: false\n    DetectBase64: false\n    DetectHex: false\n");
@@ -420,7 +420,7 @@ public class ProfileSettingsTests
     public async Task ReloadSurvivesGarbageCollection()
     {
         File.WriteAllText(_path, "Settings:\n  Profiles:\n    - Name: First\n");
-        var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settings.ProfilesChanged += () => changed.TrySetResult();
         await Task.Delay(300);
