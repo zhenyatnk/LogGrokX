@@ -185,6 +185,29 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        [DataRow("{\"error\":\"division by ] zero\"}")]
+        [DataRow("{\"arr\":\"a [ b\"}")]
+        public void JsonWithBracketsInsideStringValuesDoesNotThrow(string source)
+        {
+            var model = new TextModel(1, source);
+
+            Assert.IsNotNull(model.CollapsibleRanges);
+            Assert.AreEqual(1, model.CollapsibleRanges.Count);
+        }
+
+        [TestMethod]
+        [DataRow("{\"error\":\"quote \\\" then ] bracket\"}")]
+        [DataRow("{\"a\":1, // comment with ] bracket\n\"b\":2}")]
+        [DataRow("{\"a\":1, /* [ in block comment */ \"b\":2}")]
+        public void JsonBracketsInsideEscapedStringsAndCommentsAreIgnored(string source)
+        {
+            var model = new TextModel(1, source);
+
+            Assert.IsNotNull(model.CollapsibleRanges);
+            Assert.AreEqual(1, model.CollapsibleRanges.Count);
+        }
+
+        [TestMethod]
         public void WholeLineAndMessageComponentHaveSameCollapsibleStarts()
         {
             const string prefix = "2024-01-01 10:00:00 INF app ";
