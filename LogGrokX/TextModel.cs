@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -430,6 +431,8 @@ public class TextModel : IReadOnlyList<StringRange>
         return GetCollapsibleRanges(text, formattedRanges);
     }
 
+    private static readonly SearchValues<char> StructuredScanChars = SearchValues.Create("{}[]\"/");
+
     private static (List<StringRange> textLines, List<(int start, int length)> ranges)
         GetCollapsibleRanges(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges)
     {
@@ -473,9 +476,14 @@ public class TextModel : IReadOnlyList<StringRange>
                 continue;
             }
 
+            bracesStack.Clear();
             var position = 0;
             while (position < length)
             {
+                var next = span[position..].IndexOfAny(StructuredScanChars);
+                if (next < 0)
+                    break;
+                position += next;
                 var current = span[position];
 
                 if (current == '"')
