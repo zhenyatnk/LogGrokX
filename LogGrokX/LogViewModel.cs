@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -481,10 +480,6 @@ namespace LogGrokX
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-            }
-            catch (ExternalException e)
-            {
-                ClipboardFailure.Show(e);
             }
             finally
             {

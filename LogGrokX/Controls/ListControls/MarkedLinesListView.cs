@@ -3,7 +3,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -79,14 +78,7 @@ namespace LogGrokX.Controls.ListControls
                 text.Append(line.GetDisplayText(foldingState).Replace("\0", string.Empty).TrimEnd());
             }
 
-            try
-            {
-                TextCopy.ClipboardService.SetText(text.ToString());
-            }
-            catch (ExternalException e)
-            {
-                ClipboardFailure.Show(e, Window.GetWindow(this));
-            }
+            WpfClipboard.SetText(text.ToString(), Window.GetWindow(this));
         }
 
         protected override void OnSelectionChanged(SelectionChangedEventArgs e)

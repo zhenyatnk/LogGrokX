@@ -4,15 +4,14 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Localization;
-using Microsoft.Win32;
 using LogGrokX.Platform;
+using Microsoft.Win32;
 
 namespace LogGrokX.Controls.ListControls
 {
@@ -70,7 +69,8 @@ namespace LogGrokX.Controls.ListControls
             try
             {
                 var result = await BulkSelection.CopyAsync(lines,
-                    text => TextCopy.ClipboardService.SetText(text), cancellationToken, BulkOperations is null ? null : BulkOperations.Report);
+                    text => WpfClipboard.SetText(text, Window.GetWindow(this)), cancellationToken,
+                    BulkOperations is null ? null : BulkOperations.Report);
                 if (result == BulkCopyResult.Copied)
                     return;
 
@@ -86,10 +86,6 @@ namespace LogGrokX.Controls.ListControls
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-            }
-            catch (ExternalException e)
-            {
-                ClipboardFailure.Show(e, Window.GetWindow(this));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

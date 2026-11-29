@@ -34,5 +34,5 @@ public sealed class WindowsDesktopService : IDesktopService
         });
     }
 
-    public void SetClipboardText(string text) => TextCopy.ClipboardService.SetText(text);
+    public void SetClipboardText(string text) => WpfClipboard.SetText(text);
 }

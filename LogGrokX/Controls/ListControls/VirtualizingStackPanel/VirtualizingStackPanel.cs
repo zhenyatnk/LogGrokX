@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Linq;
 using System.Windows;
@@ -40,67 +41,11 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
         private double _viewPortHeightInPixels;
 
         private IGrowingCollection? _growingCollection;
-        private Action<int>? _collectionGrownHandler;
-        private Action? _sourceChangedHandler;
 
         public VirtualizingStackPanel()
         {
-            void UpdateGrowingCollectionSubscription()
-            {
-                if (ItemsControl.GetItemsOwner(this)?.ItemsSource is not IGrowingCollection newItems ||
-                    _growingCollection == newItems) return;
-
-                UnsubscribeGrowingCollection();
-
-                _growingCollection = newItems;
-                _collectionGrownHandler = _ => InvalidateMeasure();
-                _sourceChangedHandler = () =>
-                {
-                    _selection.Clear();
-                    InvalidateMeasure();
-                };
-                _growingCollection.CollectionGrown += _collectionGrownHandler;
-                _growingCollection.SourceChanged += _sourceChangedHandler;
-            }
-
-            void OnItemsChanged(object? sender, ItemsChangedEventArgs args)
-            {
-                UpdateGrowingCollectionSubscription();
-
-                if (Items.Count <= 0) return;
-
-                CurrentPosition = Math.Min(CurrentPosition, Items.Count - 1);
-
-                foreach (var visibleItem in _visibleItems)
-                {
-                    SetIsCurrentItem(visibleItem.Element, visibleItem.Index == CurrentPosition);
-                }
-            }
-
-            void UnsubscribeGrowingCollection()
-            {
-                if (_growingCollection == null) return;
-                if (_collectionGrownHandler != null) _growingCollection.CollectionGrown -= _collectionGrownHandler;
-                if (_sourceChangedHandler != null) _growingCollection.SourceChanged -= _sourceChangedHandler;
-                _growingCollection = null;
-                _collectionGrownHandler = null;
-                _sourceChangedHandler = null;
-            }
-
-            Loaded += (_, _) =>
-            {
-                // ReSharper disable once UnusedVariable
-                var necessaryChildrenTouch = Children;
-                var itemContainerGenerator = (ItemContainerGenerator) ItemContainerGenerator;
-                // Loaded fires again every time the panel re-enters the visual tree; replace the
-                // handler instead of stacking another one on each load.
-                itemContainerGenerator.ItemsChanged -= OnItemsChanged;
-                itemContainerGenerator.ItemsChanged += OnItemsChanged;
-
-                UpdateGrowingCollectionSubscription();
-            };
-
-            Unloaded += (_, _) => UnsubscribeGrowingCollection();
+            Loaded += (_, _) => UpdateGrowingCollectionSubscription(ItemsControl.GetItemsOwner(this)?.ItemsSource as IGrowingCollection);
+            Unloaded += (_, _) => UpdateGrowingCollectionSubscription(null);
 
             _selection.Changed += () =>
             {
@@ -108,6 +53,37 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 SelectionChanged?.Invoke();
             };
         }
+
+        protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
+        {
+            base.OnItemsChanged(sender, args);
+
+            if (IsLoaded)
+                UpdateGrowingCollectionSubscription(ItemsControl.GetItemsOwner(this)?.ItemsSource as IGrowingCollection);
+
+            if (Items.Count > 0)
+            {
+                CurrentPosition = Math.Min(CurrentPosition, Items.Count - 1);
+                foreach (var visibleItem in _visibleItems)
+                    SetIsCurrentItem(visibleItem.Element, visibleItem.Index == CurrentPosition);
+            }
+
+            if (args.Action == NotifyCollectionChangedAction.Reset)
+                _selection.Clear();
+        }
+
+        private void UpdateGrowingCollectionSubscription(IGrowingCollection? collection)
+        {
+            if (ReferenceEquals(_growingCollection, collection)) return;
+
+            if (_growingCollection != null)
+                _growingCollection.CollectionGrown -= OnCollectionGrown;
+            _growingCollection = collection;
+            if (_growingCollection != null)
+                _growingCollection.CollectionGrown += OnCollectionGrown;
+        }
+
+        private void OnCollectionGrown(int _) => InvalidateMeasure();
 
         protected override Size MeasureOverride(Size availableSize)
         {
