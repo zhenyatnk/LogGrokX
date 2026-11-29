@@ -532,16 +532,15 @@ public class TextModel : IReadOnlyList<StringRange>
             position++;
             while (position < span.Length)
             {
-                if (span[position] == '\\')
-                {
-                    position += 2;
-                    continue;
-                }
+                var next = span[position..].IndexOfAny('"', '\\');
+                if (next < 0)
+                    break;
 
+                position += next;
                 if (span[position] == '"')
                     return position + 1;
 
-                position++;
+                position += 2;
             }
 
             return span.Length;
