@@ -120,6 +120,9 @@ namespace LogGrokX.Search
 
         private void OnCurrentDocumentPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(ISearchDocument.SearchError) && CurrentDocument?.SearchError != null)
+                HighlightRegex = null;
+
             if (e.PropertyName == nameof(ISearchDocument.MatchCounterText))
                 InvokePropertyChanged(nameof(MatchCounterText));
 

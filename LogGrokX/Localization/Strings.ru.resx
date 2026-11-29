@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>Не удалось скопировать в буфер обмена: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>Поиск завершился с ошибкой.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>Истекло время поиска по регулярному выражению.</value>
+  </data>
 </root>
