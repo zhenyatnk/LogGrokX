@@ -49,7 +49,19 @@ public sealed class ValueMapper
             lock (CurrentChangedHandlers)
                 CurrentChangedHandlers.Add(new WeakReference<Action>(value));
         }
-        remove { }
+        remove
+        {
+            if (value == null)
+                return;
+
+            lock (CurrentChangedHandlers)
+            {
+                var index = CurrentChangedHandlers.FindLastIndex(reference =>
+                    reference.TryGetTarget(out var handler) && handler == value);
+                if (index >= 0)
+                    CurrentChangedHandlers.RemoveAt(index);
+            }
+        }
     }
 
     public bool IsEmpty => _lists.Count == 0;

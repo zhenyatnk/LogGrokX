@@ -28,12 +28,11 @@ public static class Search
 
         public bool IsFinished
         {
-            get => _isFinished;
+            get => Completion.IsCompleted;
             set
             {
-                
-                _isFinished = value;
-                _progressCompletionSource.SetResult();
+                if (value)
+                    _progressCompletionSource.TrySetResult();
             }
         }
 
@@ -46,7 +45,6 @@ public static class Search
 
         private double _value;
         private double _lastReportedValue;
-        private bool _isFinished;
     }
 
     public static (Progress, SubIndexer, SearchLineIndex) CreateSearchIndex(

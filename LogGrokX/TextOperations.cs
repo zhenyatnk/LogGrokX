@@ -86,18 +86,6 @@ namespace LogGrokX
             return sb.ToString();
         }
 
-        public static int CountLines(string source)
-        {
-            return CountLines(source.AsSpan());
-        }
-
-        public static (string resultString, int linesTrimmed) TrimLines(string source, uint maxLines)
-        {
-            var sourceSpan = source.AsSpan();
-            var toTrimOffset = SkipLines(sourceSpan, maxLines);
-            return (new string(sourceSpan[..toTrimOffset]), CountLines(sourceSpan[toTrimOffset..]));
-        }
-
         public static IEnumerable<(int start, int length)> GetJsonRanges(string source)
         {
             var candidates = GetBracedGroups(source.AsSpan())
@@ -517,8 +505,7 @@ namespace LogGrokX
         private static bool TryParseJson(ReadOnlyMemory<char> json, out bool isSingleElementArray)
         {
             isSingleElementArray = false;
-            var startSpan = json.Span.TrimStart();
-            if (startSpan.IsEmpty || startSpan[0] is not ('{' or '['))
+            if (!CanStartJson(json.Span.TrimStart()))
                 return false;
 
             try
@@ -533,6 +520,75 @@ namespace LogGrokX
             {
                 return false;
             }
+        }
+
+        private static bool CanStartJson(ReadOnlySpan<char> text)
+        {
+            if (text.Length < 2)
+                return false;
+
+            var content = text[1..].TrimStart();
+            if (content.IsEmpty)
+                return false;
+
+            return text[0] switch
+            {
+                '{' => content[0] is '"' or '}' or '/',
+                '[' => content[0] switch
+                {
+                    '"' or '{' or '[' or ']' or '/' => true,
+                    't' => StartsWithJsonLiteral(content, "true"),
+                    'f' => StartsWithJsonLiteral(content, "false"),
+                    'n' => StartsWithJsonLiteral(content, "null"),
+                    '-' or (>= '0' and <= '9') => StartsWithJsonNumber(content),
+                    _ => false
+                },
+                _ => false
+            };
+        }
+
+        private static bool StartsWithJsonLiteral(ReadOnlySpan<char> text, ReadOnlySpan<char> literal) =>
+            text.StartsWith(literal, StringComparison.Ordinal) && IsArrayValueEnd(text[literal.Length..]);
+
+        private static bool StartsWithJsonNumber(ReadOnlySpan<char> text)
+        {
+            var integerStart = text[0] == '-' ? 1 : 0;
+            var end = SkipDigits(text, integerStart);
+            if (end == integerStart || (end - integerStart > 1 && text[integerStart] == '0'))
+                return false;
+
+            if (end < text.Length && text[end] == '.')
+            {
+                var fractionStart = end + 1;
+                end = SkipDigits(text, fractionStart);
+                if (end == fractionStart)
+                    return false;
+            }
+
+            if (end < text.Length && text[end] is 'e' or 'E')
+            {
+                var exponentStart = end + 1;
+                if (exponentStart < text.Length && text[exponentStart] is '+' or '-')
+                    exponentStart++;
+                end = SkipDigits(text, exponentStart);
+                if (end == exponentStart)
+                    return false;
+            }
+
+            return IsArrayValueEnd(text[end..]);
+        }
+
+        private static int SkipDigits(ReadOnlySpan<char> text, int position)
+        {
+            while (position < text.Length && char.IsAsciiDigit(text[position]))
+                position++;
+            return position;
+        }
+
+        private static bool IsArrayValueEnd(ReadOnlySpan<char> tail)
+        {
+            tail = tail.TrimStart();
+            return !tail.IsEmpty && tail[0] is ',' or ']' or '/';
         }
 
         private static string FormatJsonText(string jsonString) => FormatJsonText(jsonString.AsMemory());
@@ -700,29 +756,5 @@ namespace LogGrokX
             return builder.ToString();
         }
 
-        private static int SkipLines(ReadOnlySpan<char> source, uint linesToSkip)
-        {
-            if (linesToSkip == 0) return 0;
-            var offset = 0;
-            var span = source;
-            while (true)
-            {
-                var indexOfLf = span.IndexOf('\n');
-                if (indexOfLf == -1)
-                    return offset + span.Length;
-                
-                offset += indexOfLf + 1;
-                if (linesToSkip == 1) return offset;
-                span = source[offset..];
-                linesToSkip -= 1;
-            }
-        }
-
-        private static int CountLines(ReadOnlySpan<char> source)
-        {
-            if (source.IsEmpty) return 0;
-            var indexof = source.IndexOf('\n');
-            return indexof > 0 ? 1 + CountLines(source[(indexof + 1)..]) : 1;
-        }
     }
 }

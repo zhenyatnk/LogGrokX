@@ -1,5 +1,6 @@
 ﻿using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -15,6 +16,32 @@ namespace LogGrokX.Data.Tests
 
         private int CrlfLength => _cr.Length + _lf.Length;
         private const int BufferSize = 256;
+
+        [TestMethod]
+        [DataRow(1200, BufferSize, BufferSize)]
+        [DataRow(1200, 5, 5)]
+        [DataRow(1201, BufferSize, 3)]
+        [DataRow(12000, BufferSize, 5)]
+        [DataRow(12001, 7, 7)]
+        [DataRow(65001, BufferSize, 3)]
+        public void KeepsLineOffsetsAcrossBufferBoundaries(int codePage, int bufferSize, int maxRead)
+        {
+            var encoding = Encoding.GetEncoding(codePage);
+            var first = new string('x', BufferSize / 2 - 1) + "\u0A41\r\n";
+            string[] lines = [first, "b\n", "last"];
+            var data = encoding.GetBytes(string.Concat(lines));
+            using var stream = new ShortReadStream(data, maxRead);
+            var consumer = new RecordingConsumer(encoding);
+
+            var loader = new LoaderImpl(bufferSize, consumer);
+            loader.Load(stream, encoding.GetBytes("\r"), encoding.GetBytes("\n"), CancellationToken.None);
+
+            var firstLength = encoding.GetByteCount(first);
+            CollectionAssert.AreEqual(lines, consumer.Lines);
+            CollectionAssert.AreEqual(new long[] { 0, firstLength, firstLength + encoding.GetByteCount("b\n") },
+                consumer.Offsets);
+            Assert.AreEqual(data.LongLength, consumer.TotalBytesRead);
+        }
 
         [TestMethod]
         public void CheckEmptyStreamHasNoLines()
@@ -217,6 +244,26 @@ namespace LogGrokX.Data.Tests
             var token = new CancellationToken();
             loader.Load(stream, _cr.AsSpan(), _lf.AsSpan(), token);
             return lineIndex;
+        }
+
+        private sealed class ShortReadStream(byte[] data, int maxRead) : MemoryStream(data)
+        {
+            public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, maxRead)]);
+        }
+
+        private sealed class RecordingConsumer(Encoding encoding) : ILineDataConsumer
+        {
+            public List<string> Lines { get; } = new();
+            public List<long> Offsets { get; } = new();
+            public long TotalBytesRead { get; private set; } = -1;
+
+            public void AddLineData(long offset, Span<byte> lineData)
+            {
+                Lines.Add(encoding.GetString(lineData));
+                Offsets.Add(offset);
+            }
+
+            public void CompleteAdding(long totalBytesRead) => TotalBytesRead = totalBytesRead;
         }
     }
 }
