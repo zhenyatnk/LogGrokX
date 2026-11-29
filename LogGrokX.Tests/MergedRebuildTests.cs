@@ -107,6 +107,31 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void StaleTimeRangeIsDroppedWhenAxisFlipsToLineNumbers()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(plainLast: true);
+            fixture.Enable();
+            var merged = fixture.Merged;
+            var snapshot = merged.GetSearchSnapshot();
+            var lower = snapshot.Lines[4].Ticks;
+            fixture.Change(() => merged.TimeRangeFilter.LowerValue = lower);
+            Assert.IsFalse(merged.TimeRangeFilter.IsLineNumberMode);
+            Assert.IsLessThan(12, merged.Lines.Count);
+
+            fixture.Change(() =>
+            {
+                merged.AvailableDocuments[0].IsSelected = false;
+                merged.AvailableDocuments[1].IsSelected = false;
+            });
+
+            Assert.IsTrue(merged.TimeRangeFilter.IsLineNumberMode);
+            Assert.AreEqual(4, merged.Lines.Count);
+        });
+    }
+
+    [TestMethod]
     public void SourceSelectionCreatesNewDataWithoutChangingPreviousSnapshot()
     {
         RunOnSta(() =>

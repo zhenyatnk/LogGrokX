@@ -457,6 +457,10 @@ namespace LogGrokX.Search
             catch (OperationCanceledException)
             {
             }
+            catch (Exception exception)
+            {
+                Trace.TraceError($"Search progress update failed: {exception}");
+            }
         }
 
         private void UpdateLines()

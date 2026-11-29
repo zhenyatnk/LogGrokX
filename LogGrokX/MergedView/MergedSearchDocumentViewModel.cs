@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -286,6 +287,10 @@ namespace LogGrokX.MergedView
             }
             catch (OperationCanceledException)
             {
+            }
+            catch (Exception exception)
+            {
+                Trace.TraceError($"Merged search failed: {exception}");
             }
             finally
             {
