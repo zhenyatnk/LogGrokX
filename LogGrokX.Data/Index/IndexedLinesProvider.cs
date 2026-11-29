@@ -68,9 +68,7 @@ namespace LogGrokX.Data.Index
 
         private IEnumerable<int> GetEnumerable(CountIndexItem<IndexKeyNum> countIndicesItem)
         {
-            var startIndices = 
-                countIndicesItem.Counts.ToDictionary(item => item.key, 
-                    item => item.count);
+            var startIndices = countIndicesItem.StartIndices;
 
             var indices = _filteredCountIndicesProvider.GetAllKeys().Select(key =>
             {

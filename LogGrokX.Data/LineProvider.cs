@@ -6,15 +6,17 @@ using System.Text;
 
 namespace LogGrokX.Data
 {
-    public class LineProvider : IItemProvider<(int, string)>
+    public class LineProvider : IItemProvider<(int, string)>, IDisposable
     {
         private readonly Func<Stream> _streamFactory;
         private readonly ILineIndex _lineIndex;
         private readonly Encoding _encoding;
+        private readonly object _sync = new();
+        private Stream? _stream;
 
         public LineProvider(ILineIndex lineIndex, LogFile logFile)
         {
-            _streamFactory = logFile.OpenForSequentialRead;
+            _streamFactory = logFile.Open;
             _encoding = logFile.Encoding;
             _lineIndex = lineIndex;
         }
@@ -37,9 +39,12 @@ namespace LogGrokX.Data
 
             var span = owner.Memory.Span.Slice(0, size);
 
-            using var stream = _streamFactory();
-            stream.Seek(startOffset, SeekOrigin.Begin);
-            stream.ReadExactly(span);
+            lock (_sync)
+            {
+                _stream ??= _streamFactory();
+                _stream.Seek(startOffset, SeekOrigin.Begin);
+                _stream.ReadExactly(span);
+            }
 
             using var poolOwner = MemoryPool<(long, int)>.Shared.Rent(count);
             var lineIndices = poolOwner.Memory.Span.Slice(0, count);
@@ -50,6 +55,15 @@ namespace LogGrokX.Data
                 var (offset, len) = lineIndices[i];
                 var lineSpan = span.Slice((int)(offset - startOffset), len);
                 values[i] = (start+i, _encoding.GetString(lineSpan));
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                _stream?.Dispose();
+                _stream = null;
             }
         }
     }

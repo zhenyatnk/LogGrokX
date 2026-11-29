@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace LogGrokX.Data.Index
 {
-    internal class FilteredCountIndicesProvider<T>
+    internal class FilteredCountIndicesProvider<T> where T : notnull
     {
         private readonly UpdatableValue<ListLazyAdapter<List<(T, int)>, CountIndexItem<T>>> _filteredCountIndices;
         private readonly int _granularity;
