@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using LogGrokX.TestUtilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Data.Tests;
@@ -96,6 +97,28 @@ public class SearchEdgeTests
             await progress.Completion.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.IsTrue(progress.IsFinished);
             Assert.IsNull(progress.Error);
+            Assert.AreEqual(0, lines.Count);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public async Task RegexTimeoutStopsSearchAndCompletesWithTheError()
+    {
+        var path = TestHelpers.WriteTempFile("INFO first\r\nINFO second\r\nINFO third");
+        try
+        {
+            var model = TestHelpers.LoadFile(path, TestHelpers.CreateMeta(Format, new[] { "Level" }));
+            var regex = new SimulatedRegexTimeout();
+            using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var (progress, _, lines) = LogGrokX.Data.Search.Search.CreateSearchIndex(model, regex, cancellation.Token);
+
+            await progress.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.IsInstanceOfType<RegexMatchTimeoutException>(progress.Error);
+            Assert.AreEqual(1, regex.Attempts);
             Assert.AreEqual(0, lines.Count);
         }
         finally

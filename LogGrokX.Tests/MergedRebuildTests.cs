@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -20,6 +21,7 @@ using LogGrokX.Localization;
 using LogGrokX.MarkedLines;
 using LogGrokX.MergedView;
 using LogGrokX.Search;
+using LogGrokX.TestUtilities;
 using LogGrokX.Theming;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -222,6 +224,39 @@ public class MergedRebuildTests
 
             File.WriteAllText(path, original);
             search.SearchPattern = pattern;
+            WaitFor(() => !search.IsSearching);
+            Assert.IsNull(search.SearchError);
+            Assert.AreEqual(12, search.Lines.Count);
+        });
+    }
+
+    [TestMethod]
+    public void MergedSearchTimeoutClearsPreviousResultsAndAllowsRetry()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable();
+            var merged = fixture.Merged;
+            var previousPattern = new SearchPattern("match", false, false);
+            using var search = new MergedSearchDocumentViewModel(merged, previousPattern);
+            WaitFor(() => !search.IsSearching);
+            Assert.AreEqual(12, search.Lines.Count);
+
+            var regex = new SimulatedRegexTimeout();
+            var run = typeof(MergedSearchDocumentViewModel).GetMethod(
+                "RunSearchAsync", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var failedSearch = (Task)run.Invoke(search,
+                [merged.GetSearchSnapshot(), new SearchPattern("other", false, true), regex, CancellationToken.None])!;
+            WaitFor(() => failedSearch.IsCompleted);
+            failedSearch.GetAwaiter().GetResult();
+            Assert.AreEqual(1, regex.Attempts);
+            Assert.AreEqual(Strings.Get("SearchTimedOut"), search.SearchError);
+            Assert.AreEqual(0, search.Lines.Count);
+            Assert.AreEqual(0.0, search.SearchProgress);
+            Assert.IsFalse(search.IsSearching);
+
+            search.SearchPattern = previousPattern;
             WaitFor(() => !search.IsSearching);
             Assert.IsNull(search.SearchError);
             Assert.AreEqual(12, search.Lines.Count);

@@ -263,6 +263,7 @@ namespace LogGrokX
 
                 for (var i = 0; i < count; i++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var line = buffer[i].Item2.AsSpan().TrimEnd("\r\n");
                     if (regex.IsMatch(line))
                         matches.Add(start + i);
