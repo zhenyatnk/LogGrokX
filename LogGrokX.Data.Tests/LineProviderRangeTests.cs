@@ -24,8 +24,60 @@ public class LineProviderRangeTests
         try
         {
             File.WriteAllText(path, "sample");
-            var provider = new LineProvider(new HugeRangeLineIndex(), new LogFile(path, 0));
+            using var provider = new LineProvider(new HugeRangeLineIndex(), new LogFile(path, 0));
             Assert.ThrowsExactly<InvalidOperationException>(() => provider.Fetch(0, new (int, string)[2]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DisposedProviderCannotOpenAStream(bool alreadyFetched)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "sample");
+            var model = TestHelpers.LoadFile(path, LogMetaInformation.CreateTextFileMetaInformation());
+            using var provider = (LineProvider)model.LineProvider;
+            var rows = new (int, string)[1];
+            if (alreadyFetched)
+            {
+                provider.Fetch(0, rows);
+                Assert.AreEqual((0, "sample"), rows[0]);
+            }
+
+            provider.Dispose();
+            Assert.ThrowsExactly<ObjectDisposedException>(() => provider.Fetch(0, rows));
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            Assert.IsTrue(stream.CanRead);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void CachedProviderReadsCurrentBytesOnRepeatedFetch()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, "first");
+            var model = TestHelpers.LoadFile(path, LogMetaInformation.CreateTextFileMetaInformation());
+            using var provider = (LineProvider)model.LineProvider;
+            var rows = new (int, string)[1];
+            provider.Fetch(0, rows);
+            Assert.AreEqual((0, "first"), rows[0]);
+
+            File.WriteAllText(path, "other");
+            provider.Fetch(0, rows);
+            Assert.AreEqual((0, "other"), rows[0]);
         }
         finally
         {

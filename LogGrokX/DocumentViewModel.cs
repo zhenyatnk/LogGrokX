@@ -29,6 +29,7 @@ namespace LogGrokX
         private readonly LogModelFacade _logModelFacade;
         private readonly TimeIndex _timeIndex;
         private Stream _fileHolder;
+        private volatile bool _isClosed;
         private int _lastPublishedLineCount;
         private Action? _restorePositionAfterLoading;
 
@@ -182,7 +183,8 @@ namespace LogGrokX
                              .Where(number => number >= 0 && number < _lineProvider.Count))
                 {
                     var lines = new (int, string)[1];
-                    _lineProvider.Fetch(lineNumber, lines.AsSpan());
+                    if (!TryFetchLines(lineNumber, lines))
+                        yield break;
                     yield return (lineNumber, _transformationPerformer.Transform(lines[0].Item2));
                 }
             }
@@ -225,8 +227,23 @@ namespace LogGrokX
         public string GetTransformedLine(int lineNumber)
         {
             var lines = new (int, string)[1];
-            _lineProvider.Fetch(lineNumber, lines.AsSpan());
-            return _transformationPerformer.Transform(lines[0].Item2);
+            return TryFetchLines(lineNumber, lines) ? _transformationPerformer.Transform(lines[0].Item2) : string.Empty;
+        }
+
+        private bool TryFetchLines(int start, Span<(int, string)> lines)
+        {
+            if (_isClosed)
+                return false;
+
+            try
+            {
+                _lineProvider.Fetch(start, lines);
+                return true;
+            }
+            catch (ObjectDisposedException) when (_isClosed)
+            {
+                return false;
+            }
         }
 
         public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken)
@@ -241,7 +258,8 @@ namespace LogGrokX
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var count = Math.Min(chunkSize, total - start);
-                _lineProvider.Fetch(start, buffer.AsSpan(0, count));
+                if (!TryFetchLines(start, buffer.AsSpan(0, count)))
+                    return Array.Empty<int>();
 
                 for (var i = 0; i < count; i++)
                 {
@@ -281,6 +299,10 @@ namespace LogGrokX
         
         public void CloseFile()
         {
+            if (_isClosed)
+                return;
+
+            _isClosed = true;
             if (_restorePositionAfterLoading != null)
             {
                 LogViewModel.LoadingCompleted -= _restorePositionAfterLoading;

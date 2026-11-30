@@ -82,7 +82,8 @@ namespace LogGrokX
             _container.Register<TimeIndex>(Reuse.Singleton);
             _container.Register<Indexer>(Reuse.Singleton);
             _container.RegisterMapping<IComponentIndexer, Indexer>();
-            _container.Register<IItemProvider<(int, string)>, LineProvider>();
+            _container.Register<LineProvider>(Reuse.Singleton);
+            _container.RegisterMapping<IItemProvider<(int, string)>, LineProvider>();
 
             _container.RegisterDelegate<ILineParser>(
                 r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>(), true), 

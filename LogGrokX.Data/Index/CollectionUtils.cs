@@ -21,10 +21,7 @@ namespace LogGrokX.Data.Index
         {
             var heap = new PriorityQueue<IEnumerator<T>, T>();
 
-            foreach (var cursor in cursors)
-            {
-                heap.Enqueue(cursor, cursor.Current);
-            }
+            heap.EnqueueRange(cursors.Select(cursor => (cursor, cursor.Current)));
             
             while (heap.Count > 0)
             {
@@ -53,10 +50,7 @@ namespace LogGrokX.Data.Index
         private static IEnumerable<int> MergeSorted(IEnumerable<IEnumerator<int>> cursors)
         {
             var heap = new PriorityQueue<IEnumerator<int>, int>();
-            foreach (var cursor in cursors)
-            {
-                heap.Enqueue(cursor, cursor.Current);
-            }
+            heap.EnqueueRange(cursors.Select(cursor => (cursor, cursor.Current)));
             
             while (heap.Count > 0)
             {
