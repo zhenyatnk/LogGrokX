@@ -9,12 +9,23 @@ namespace LogGrokX.Platform.Colors;
 
 public sealed record ColorRuleDefinition(Regex Regex, string ForegroundColor, string BackgroundColor)
 {
-    public bool IsMatch(string text) => Regex.IsMatch(text);
+    public bool IsMatch(string text)
+    {
+        try
+        {
+            return Regex.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
 }
 
 public class ColorRuleSet
 {
     private static readonly ConcurrentDictionary<string, Regex> Regexes = new();
+    private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(2);
     public IReadOnlyList<ColorRuleDefinition> Rules { get; }
 
     public ColorRuleSet(Configuration.ColorSettings configuration, IColorValidator validator)
@@ -24,7 +35,8 @@ public class ColorRuleSet
         {
             if (!validator.IsValid(rule.ForegroundColor) || !validator.IsValid(rule.BackgroundColor))
                 throw new FormatException("Invalid color.");
-            return new ColorRuleDefinition(Regexes.GetOrAdd(rule.RegexString, pattern => new Regex(pattern, RegexOptions.Compiled)),
+            return new ColorRuleDefinition(Regexes.GetOrAdd(rule.RegexString,
+                    pattern => new Regex(pattern, RegexOptions.Compiled, MatchTimeout)),
                 rule.ForegroundColor, rule.BackgroundColor);
         }).ToArray();
     }

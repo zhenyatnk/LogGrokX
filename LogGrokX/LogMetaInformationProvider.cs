@@ -34,21 +34,25 @@ namespace LogGrokX
         private static double GetRatio(LogMetaInformation logMetaInformation, string fileName, 
             Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache)
         {
-            var regex = new Regex(logMetaInformation.LineRegex);
+            var regex = new Regex(logMetaInformation.LineRegex, RegexOptions.None, UserRegex.MatchTimeout);
 
             IEnumerable<string> ReadLines(string file, byte xorMask)
             {
                 var logFile = new LogFile(file, xorMask);
                 using var fileStream =  logFile.OpenForSequentialRead();
                 var buffer = ArrayPool<byte>.Shared.Rent(ProbeSizeBytes);
-                var bytesRead = fileStream.Read(buffer.AsSpan());
-                using var memoryStream = new MemoryStream(buffer, 0, bytesRead);
-                using var streamReader = new StreamReader(memoryStream);
-                while (!streamReader.EndOfStream)
+                try
                 {
-                    yield return streamReader.ReadLine()!;
+                    var bytesRead = fileStream.Read(buffer.AsSpan(0, ProbeSizeBytes));
+                    using var memoryStream = new MemoryStream(buffer, 0, bytesRead);
+                    using var streamReader = new StreamReader(memoryStream);
+                    while (!streamReader.EndOfStream)
+                        yield return streamReader.ReadLine()!;
                 }
-                ArrayPool<byte>.Shared.Return(buffer);
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
             }
 
             var fileAndMask = (fileName, logMetaInformation.XorMask);
@@ -58,14 +62,27 @@ namespace LogGrokX
                 cache.Add(fileAndMask, sourceLines);
             }
 
-            var lineGroups = sourceLines
-                .GroupBy(line => regex.IsMatch(line)).ToList();
+            return GetMatchRatio(regex, sourceLines);
+        }
 
-            var matched = lineGroups.FirstOrDefault(g => g.Key)?.Count() ?? 0;
-            var unmatched = lineGroups.FirstOrDefault(g => !g.Key)?.Count() ?? 0;
+        internal static double GetMatchRatio(Regex regex, IReadOnlyList<string> sourceLines)
+        {
+            if (sourceLines.Count == 0)
+                return 0;
 
-            if (matched + unmatched == 0) return 0;
-            return (double) matched / (matched + unmatched);
+            var matched = 0;
+            try
+            {
+                foreach (var line in sourceLines)
+                    if (regex.IsMatch(line))
+                        matched++;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return 0;
+            }
+
+            return (double)matched / sourceLines.Count;
         }
     }
 }
