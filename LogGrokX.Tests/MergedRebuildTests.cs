@@ -111,6 +111,125 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void StaleTimeRangeIsDroppedWhenAxisFlipsToLineNumbers()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(plainLast: true);
+            fixture.Enable();
+            var merged = fixture.Merged;
+            var snapshot = merged.GetSearchSnapshot();
+            var lower = snapshot.Lines[4].Ticks;
+            fixture.Change(() => merged.TimeRangeFilter.LowerValue = lower);
+            Assert.IsFalse(merged.TimeRangeFilter.IsLineNumberMode);
+            Assert.IsLessThan(12, merged.Lines.Count);
+
+            fixture.Change(() =>
+            {
+                merged.AvailableDocuments[0].IsSelected = false;
+                merged.AvailableDocuments[1].IsSelected = false;
+            });
+
+            var filter = merged.TimeRangeFilter;
+            Assert.IsTrue(filter.IsLineNumberMode);
+            Assert.AreEqual(filter.Minimum, filter.LowerValue);
+            Assert.AreEqual(filter.Maximum, filter.UpperValue);
+            Assert.IsNull(filter.LineRange);
+            Assert.AreEqual(4, merged.Lines.Count);
+
+            fixture.Change(() => merged.RetryRebuildCommand.Execute(null));
+            Assert.AreEqual(4, merged.Lines.Count);
+        });
+    }
+
+    [TestMethod]
+    public void StaleLineRangeIsDroppedWhenAxisFlipsToTime()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(plainLast: true);
+            fixture.Enable();
+            var merged = fixture.Merged;
+            var filter = merged.TimeRangeFilter;
+            fixture.Change(() =>
+            {
+                merged.AvailableDocuments[0].IsSelected = false;
+                merged.AvailableDocuments[1].IsSelected = false;
+            });
+            fixture.Change(() => filter.LowerValue = 1);
+            Assert.IsNotNull(filter.LineRange);
+            Assert.AreEqual(3, merged.Lines.Count);
+
+            fixture.Change(() => merged.AvailableDocuments[0].IsSelected = true);
+            Assert.IsFalse(filter.IsLineNumberMode);
+            Assert.AreEqual(filter.Minimum, filter.LowerValue);
+            Assert.AreEqual(filter.Maximum, filter.UpperValue);
+            Assert.IsNull(filter.TimeRange);
+            Assert.AreEqual(8, merged.Lines.Count);
+
+            fixture.Change(() => merged.RetryRebuildCommand.Execute(null));
+            Assert.AreEqual(8, merged.Lines.Count);
+        });
+    }
+
+    [TestMethod]
+    public void FileReadFailureClearsSingleSearchAndAllowsRetry()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var document = fixture.Main.Documents[0];
+            var path = document.DocumentId;
+            var original = File.ReadAllText(path);
+            document.SearchViewModel.SearchTextCommand.Execute("match");
+            var search = (SearchDocumentViewModel)document.SearchViewModel.CurrentDocument!;
+            WaitFor(() => search.Lines.Count == 4 && !search.IsIndeterminateProgress);
+
+            File.WriteAllText(path, string.Empty);
+            var pattern = new SearchPattern("match", true, false);
+            search.SearchPattern = pattern;
+            WaitFor(() => search.SearchError != null && !search.IsSearching && !search.IsIndeterminateProgress);
+            Assert.AreEqual(Strings.Get("SearchFailed"), search.SearchError);
+            Assert.AreEqual(0, search.Lines.Count);
+
+            File.WriteAllText(path, original);
+            search.SearchPattern = pattern;
+            WaitFor(() => search.Lines.Count == 4 && !search.IsIndeterminateProgress);
+            Assert.IsNull(search.SearchError);
+        });
+    }
+
+    [TestMethod]
+    public void FileReadFailureClearsMergedSearchAndAllowsRetry()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable();
+            using var search = new MergedSearchDocumentViewModel(fixture.Merged, new SearchPattern("match", false, false));
+            WaitFor(() => !search.IsSearching);
+            Assert.AreEqual(12, search.Lines.Count);
+
+            var path = fixture.Main.Documents[0].DocumentId;
+            var original = File.ReadAllText(path);
+            File.WriteAllText(path, string.Empty);
+            var pattern = new SearchPattern("match", true, false);
+            search.SearchPattern = pattern;
+            WaitFor(() => !search.IsSearching);
+            Assert.AreEqual(Strings.Get("SearchFailed"), search.SearchError);
+            Assert.AreEqual(0, search.Lines.Count);
+            Assert.AreEqual(0.0, search.SearchProgress);
+            Assert.IsFalse(search.IsIndeterminateProgress);
+
+            File.WriteAllText(path, original);
+            search.SearchPattern = pattern;
+            WaitFor(() => !search.IsSearching);
+            Assert.IsNull(search.SearchError);
+            Assert.AreEqual(12, search.Lines.Count);
+        });
+    }
+
+    [TestMethod]
     public void MergedSearchTimeoutClearsPreviousResultsAndAllowsRetry()
     {
         RunOnSta(() =>

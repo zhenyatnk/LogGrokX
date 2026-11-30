@@ -457,6 +457,27 @@ namespace LogGrokX.Search
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
+            catch (Exception exception)
+            {
+                Trace.TraceError($"Search progress update failed: {exception}");
+            }
+        }
+
+        private void ShowSearchFailure(Exception error)
+        {
+            SearchError = Strings.Get(error is RegexMatchTimeoutException ? "SearchTimedOut" : "SearchFailed");
+            _currentSearchIndexer = null;
+            _currentSearchLineIndex = null;
+            _currentFilteredResults = null;
+            HighlightRegex = null;
+            CurrentItemIndex = null;
+            SelectedItems = null;
+            Lines.Reset(Array.Empty<ItemViewModel>(), Array.Empty<ItemViewModel>());
+            MatchBuckets = Array.Empty<bool>();
+            SearchProgress = 0;
+            InvokePropertyChanged(nameof(Title));
+            InvokePropertyChanged(nameof(MatchCounterText));
+            InvokePropertyChanged(nameof(CurrentMatchLine));
         }
 
         private void ShowSearchFailure(Exception error)
