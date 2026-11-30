@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Channels;
@@ -103,6 +104,24 @@ public class SearchEdgeTests
         {
             File.Delete(path);
         }
+    }
+
+    [TestMethod]
+    public void WaitForSearchesReleasesTheFileAfterCancellation()
+    {
+        var path = TestHelpers.WriteTempFile(string.Concat(Enumerable.Repeat("INFO sample line\r\n", 200_000)));
+        var model = TestHelpers.LoadFile(path, TestHelpers.CreateMeta(Format, new[] { "Level" }));
+        using var cancellation = new CancellationTokenSource();
+        var (progress, _, _) = LogGrokX.Data.Search.Search.CreateSearchIndex(
+            model, new Regex("sample"), cancellation.Token);
+
+        cancellation.Cancel();
+
+        Assert.IsTrue(model.WaitForSearches(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(progress.IsFinished);
+        File.Delete(path);
+        Assert.IsFalse(File.Exists(path));
+        Assert.IsTrue(model.WaitForSearches(TimeSpan.Zero));
     }
 
     [TestMethod]

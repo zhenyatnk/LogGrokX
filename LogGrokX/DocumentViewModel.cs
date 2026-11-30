@@ -310,7 +310,12 @@ namespace LogGrokX
             }
             LogViewModel.Lines.CollectionGrown -= OnLinesGrown;
             SearchViewModel.Dispose();
+            if (!_logModelFacade.WaitForSearches(SearchStopTimeout))
+                System.Diagnostics.Trace.TraceWarning($"Searches in {DocumentId} did not stop within {SearchStopTimeout}.");
             _fileHolder.Dispose();
         }
+
+        // Больше таймаута сопоставления регулярного выражения, чтобы отменённый поиск успел выйти из текущей строки.
+        private static readonly TimeSpan SearchStopTimeout = UserRegex.MatchTimeout + TimeSpan.FromSeconds(1);
     }
 }
