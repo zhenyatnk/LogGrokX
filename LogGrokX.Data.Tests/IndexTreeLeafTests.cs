@@ -151,6 +151,20 @@ public class IndexTreeLeafTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(2048)]
+    public void GetEnumerableFromValueAboveMaximumIsEmpty(int count)
+    {
+        var tree = new IndexTree<int, SimpleLeaf<int>>(16, static value => new SimpleLeaf<int>(value, 0));
+        foreach (var value in Enumerable.Range(10, count))
+            tree.Add(value);
+
+        var last = 10 + count - 1;
+        CollectionAssert.AreEqual(new[] { last }, tree.GetEnumerableFromValue(last).ToArray());
+        Assert.IsFalse(tree.GetEnumerableFromValue(last + 1).Any());
+    }
+
+    [TestMethod]
     public void IndexTreeGetEnumerableFromValueAndFindIndex()
     {
         var tree = new IndexTree<int, TestIndexTreeLeaf>(16, i => new TestIndexTreeLeaf(i, 0));

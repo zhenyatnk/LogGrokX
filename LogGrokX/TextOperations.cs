@@ -92,18 +92,6 @@ namespace LogGrokX
             return sb.ToString();
         }
 
-        public static int CountLines(string source)
-        {
-            return CountLines(source.AsSpan());
-        }
-
-        public static (string resultString, int linesTrimmed) TrimLines(string source, uint maxLines)
-        {
-            var sourceSpan = source.AsSpan();
-            var toTrimOffset = SkipLines(sourceSpan, maxLines);
-            return (new string(sourceSpan[..toTrimOffset]), CountLines(sourceSpan[toTrimOffset..]));
-        }
-
         public static IEnumerable<(int start, int length)> GetJsonRanges(string source)
         {
             var first = source.AsSpan().IndexOfAny('{', '[');
@@ -508,6 +496,13 @@ namespace LogGrokX
 
         private static bool TryReadJsonRange(ReadOnlySpan<byte> source, out int consumed, out (int start, int length) range)
         {
+            if (!CanStartJson(source))
+            {
+                consumed = 1;
+                range = default;
+                return false;
+            }
+
             var reader = new Utf8JsonReader(source, JsonRangeReaderOptions);
             var recoveryOffset = 1;
             try
@@ -523,6 +518,85 @@ namespace LogGrokX
                 range = default;
                 return false;
             }
+        }
+
+        // Отсекает логовые метки вроде [INFO], [12:30:45] и [1..3] до запуска Utf8JsonReader,
+        // чтобы не бросать JsonException на каждой такой скобке.
+        private static bool CanStartJson(ReadOnlySpan<byte> text)
+        {
+            if (text.Length < 2)
+                return false;
+
+            var content = TrimJsonWhitespace(text[1..]);
+            if (content.IsEmpty)
+                return false;
+
+            return text[0] switch
+            {
+                (byte)'{' => content[0] is (byte)'"' or (byte)'}' or (byte)'/',
+                (byte)'[' => content[0] switch
+                {
+                    (byte)'"' or (byte)'{' or (byte)'[' or (byte)']' or (byte)'/' => true,
+                    (byte)'t' => StartsWithJsonLiteral(content, "true"u8),
+                    (byte)'f' => StartsWithJsonLiteral(content, "false"u8),
+                    (byte)'n' => StartsWithJsonLiteral(content, "null"u8),
+                    (byte)'-' or (>= (byte)'0' and <= (byte)'9') => StartsWithJsonNumber(content),
+                    _ => false
+                },
+                _ => false
+            };
+        }
+
+        private static ReadOnlySpan<byte> TrimJsonWhitespace(ReadOnlySpan<byte> text)
+        {
+            var i = 0;
+            while (i < text.Length && text[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                i++;
+            return text[i..];
+        }
+
+        private static bool StartsWithJsonLiteral(ReadOnlySpan<byte> text, ReadOnlySpan<byte> literal) =>
+            text.StartsWith(literal) && IsArrayValueEnd(text[literal.Length..]);
+
+        private static bool StartsWithJsonNumber(ReadOnlySpan<byte> text)
+        {
+            var integerStart = text[0] == (byte)'-' ? 1 : 0;
+            var end = SkipDigits(text, integerStart);
+            if (end == integerStart || (end - integerStart > 1 && text[integerStart] == (byte)'0'))
+                return false;
+
+            if (end < text.Length && text[end] == (byte)'.')
+            {
+                var fractionStart = end + 1;
+                end = SkipDigits(text, fractionStart);
+                if (end == fractionStart)
+                    return false;
+            }
+
+            if (end < text.Length && text[end] is (byte)'e' or (byte)'E')
+            {
+                var exponentStart = end + 1;
+                if (exponentStart < text.Length && text[exponentStart] is (byte)'+' or (byte)'-')
+                    exponentStart++;
+                end = SkipDigits(text, exponentStart);
+                if (end == exponentStart)
+                    return false;
+            }
+
+            return IsArrayValueEnd(text[end..]);
+        }
+
+        private static int SkipDigits(ReadOnlySpan<byte> text, int position)
+        {
+            while (position < text.Length && text[position] is >= (byte)'0' and <= (byte)'9')
+                position++;
+            return position;
+        }
+
+        private static bool IsArrayValueEnd(ReadOnlySpan<byte> tail)
+        {
+            tail = TrimJsonWhitespace(tail);
+            return !tail.IsEmpty && tail[0] is (byte)',' or (byte)']' or (byte)'/';
         }
 
         // Only a top-level single-element array is unwrapped. Arrays inside a foldable value stay intact.
@@ -751,29 +825,5 @@ namespace LogGrokX
             return builder.ToString();
         }
 
-        private static int SkipLines(ReadOnlySpan<char> source, uint linesToSkip)
-        {
-            if (linesToSkip == 0) return 0;
-            var offset = 0;
-            var span = source;
-            while (true)
-            {
-                var indexOfLf = span.IndexOf('\n');
-                if (indexOfLf == -1)
-                    return offset + span.Length;
-                
-                offset += indexOfLf + 1;
-                if (linesToSkip == 1) return offset;
-                span = source[offset..];
-                linesToSkip -= 1;
-            }
-        }
-
-        private static int CountLines(ReadOnlySpan<char> source)
-        {
-            if (source.IsEmpty) return 0;
-            var indexof = source.IndexOf('\n');
-            return indexof > 0 ? 1 + CountLines(source[(indexof + 1)..]) : 1;
-        }
     }
 }

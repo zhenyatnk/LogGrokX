@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LogGrokX.Data.Index;
+using LogGrokX.Data.IndexTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Data.Tests;
@@ -11,9 +12,9 @@ public class CountIndexCacheTests
     public void CountsReuseSnapshotUntilNextLineAndFinish()
     {
         var key = new IndexKeyNum { KeyNum = 1 };
-        var index = new LogGrokX.Data.Index.Index(4);
-        var indices = new Dictionary<IndexKeyNum, LogGrokX.Data.Index.Index> { [key] = index };
-        var counts = new CountIndex<LogGrokX.Data.Index.Index>(indices);
+        var index = new IndexTree<int, SimpleLeaf<int>>(16, static value => new SimpleLeaf<int>(value, 0));
+        var indices = new Dictionary<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>> { [key] = index };
+        var counts = new CountIndex<IndexTree<int, SimpleLeaf<int>>>(indices);
 
         index.Add(0);
         counts.Add(0, indices);

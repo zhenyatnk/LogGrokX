@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Text.Json;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests
@@ -7,67 +9,6 @@ namespace LogGrokX.Tests
     [TestClass]
     public class TextOperationsTests
     {
-        private const string ThreeLines = "Hello\r\nworld\r\n!";
-        private const string OneLine = "Hello";
-        
-        [TestMethod]
-        public void TestCountLinesEmpty()
-        {
-            Assert.AreEqual(0, TextOperations.CountLines(""));
-        }
-
-        [TestMethod]
-        public void TestCountLinesOne()
-        {
-            Assert.AreEqual(1, TextOperations.CountLines(OneLine));
-        }
-
-        [TestMethod]
-        public void TestCountLinesThree()
-        {
-            Assert.AreEqual(3, TextOperations.CountLines(ThreeLines));
-        }
-
-        [TestMethod]
-        public void TestTrimLinesEmpty()
-        {
-            var (resultString, linesTrimmed) = TextOperations.TrimLines("", 3);
-            Assert.AreEqual("", resultString);
-            Assert.AreEqual(0, linesTrimmed);
-        }
-        
-        [TestMethod]
-        public void TestDontTrimLines()
-        {
-            var (resultString, linesTrimmed) = TextOperations.TrimLines(ThreeLines, 3);
-            Assert.AreEqual(ThreeLines, resultString);
-            Assert.AreEqual(0, linesTrimmed);
-        }
-        
-        [TestMethod]
-        public void TestTrimLinesZero()
-        {
-            var (resultString, linesTrimmed) = TextOperations.TrimLines(ThreeLines, 0);
-            Assert.AreEqual("", resultString);
-            Assert.AreEqual(3, linesTrimmed);
-        }
-
-        [TestMethod]
-        public void TestTrimSomeLines()
-        {
-            var (resultString, linesTrimmed) = TextOperations.TrimLines(ThreeLines, 1);
-            Assert.AreEqual("Hello\r\n", resultString);
-            Assert.AreEqual(2, linesTrimmed);
-        }
-        
-        [TestMethod]
-        public void TestTrimSomeLines2()
-        {
-            var (resultString, linesTrimmed) = TextOperations.TrimLines(ThreeLines, 2);
-            Assert.AreEqual("Hello\r\nworld\r\n", resultString);
-            Assert.AreEqual(1, linesTrimmed);
-        }
-
         [TestMethod]
         public void FormatInlineJsonAlignsJson()
         {
@@ -149,6 +90,38 @@ namespace LogGrokX.Tests
             const string source = "no <xml> here";
 
             Assert.AreEqual(source, TextOperations.FormatInlineXml(source));
+        }
+
+        [TestMethod]
+        public void RejectsBracketedLogTagsWithoutJsonExceptions()
+        {
+            const string markers = "[Thread-12] [INFO] [error] [12:30:45] [1..3] [true-ish] {CorrelationId}";
+            string[] json = ["[-12.5e+3,0]", "[1/* note */,2,]", "[true,1]", "[false,2]", "[null,3]",
+                "[/* note */1,2,]", "{\"event\":1}"];
+            var source = markers + " " + string.Join(" ", json);
+            var threadId = Environment.CurrentManagedThreadId;
+            var exceptions = 0;
+            string[] detected;
+
+            AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
+            try
+            {
+                detected = TextOperations.GetStructuredRanges(source)
+                    .Select(range => source.Substring(range.start, range.length)).ToArray();
+            }
+            finally
+            {
+                AppDomain.CurrentDomain.FirstChanceException -= OnFirstChance;
+            }
+
+            Assert.AreEqual(0, exceptions);
+            CollectionAssert.AreEqual(json, detected);
+
+            void OnFirstChance(object sender, FirstChanceExceptionEventArgs args)
+            {
+                if (Environment.CurrentManagedThreadId == threadId && args.Exception is JsonException)
+                    exceptions++;
+            }
         }
 
         [TestMethod]
