@@ -64,7 +64,7 @@ public static class Search
         var progress = new Progress();
 
         var pipeline = new Pipeline(regex, logModelFacade, lineRange);
-        _ = Task.Run(async () =>
+        var search = Task.Run(async () =>
         {
             Exception? error = null;
             try
@@ -95,6 +95,7 @@ public static class Search
             else
                 Trace.TraceInformation(cancellationToken.IsCancellationRequested ? "Search cancelled" : "Search finished");
         });
+        logModelFacade.TrackSearch(search);
             
         return (progress, searchIndexer, lineIndex);
     }

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 using LogGrokX.Data.Index;
 using LogGrokX.Data.Virtualization;
 
@@ -50,5 +54,30 @@ namespace LogGrokX.Data
         public int LineCount => LineIndex.Count;
 
         public bool IsLoaded => LineIndex.IsFinished;
+
+        // Поиск читает файл собственным потоком и после отмены завершается асинхронно.
+        // Закрытие документа дожидается этих задач, чтобы файл освобождался сразу.
+        internal void TrackSearch(Task search)
+        {
+            lock (_runningSearches)
+                _runningSearches.Add(search);
+
+            search.ContinueWith(completed =>
+            {
+                lock (_runningSearches)
+                    _runningSearches.Remove(completed);
+            }, TaskScheduler.Default);
+        }
+
+        public bool WaitForSearches(TimeSpan timeout)
+        {
+            Task[] searches;
+            lock (_runningSearches)
+                searches = _runningSearches.ToArray();
+
+            return searches.Length == 0 || Task.WaitAll(searches, timeout);
+        }
+
+        private readonly HashSet<Task> _runningSearches = new();
     }
 }
