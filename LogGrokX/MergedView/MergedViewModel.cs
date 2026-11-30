@@ -683,22 +683,24 @@ namespace LogGrokX.MergedView
 
         private void CancelSelectionOperation() => BulkOperations.Cancel(this);
 
-        private (bool Active, double Lower, double Upper) CaptureRange() =>
+        private (bool Active, bool IsLineNumberMode, double Lower, double Upper) CaptureRange() =>
             (TimeRangeFilter.IsAvailable && (TimeRangeFilter.LowerValue > TimeRangeFilter.Minimum ||
                                             TimeRangeFilter.UpperValue < TimeRangeFilter.Maximum),
+                TimeRangeFilter.IsLineNumberMode,
                 TimeRangeFilter.LowerValue, TimeRangeFilter.UpperValue);
 
         private static MergedViewSnapshot BuildVisibleSnapshot(MergedDataSnapshot data,
             IReadOnlyDictionary<int, IReadOnlyDictionary<int, IEnumerable<string>>> sourceExclusions,
-            (bool Active, double Lower, double Upper) range, CancellationToken token)
+            (bool Active, bool IsLineNumberMode, double Lower, double Upper) range, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             var hasTime = data.TimeIndex.HasTime && data.TimeIndex.IsMonotonic &&
                           data.TimeIndex.Count > 0 && data.TimeIndex.MaxTicks > data.TimeIndex.MinTicks;
             var minimum = hasTime ? (double)data.TimeIndex.MinTicks : 0;
             var maximum = hasTime ? (double)data.TimeIndex.MaxTicks : data.Lines.Length;
-            var lower = range.Active ? Math.Clamp(range.Lower, minimum, maximum) : minimum;
-            var upper = range.Active ? Math.Clamp(range.Upper, minimum, maximum) : maximum;
+            var rangeActive = range.Active && hasTime == !range.IsLineNumberMode;
+            var lower = rangeActive ? Math.Clamp(range.Lower, minimum, maximum) : minimum;
+            var upper = rangeActive ? Math.Clamp(range.Upper, minimum, maximum) : maximum;
             var hasRange = lower > minimum || upper < maximum;
             if (sourceExclusions.Count == 0 && !hasRange)
                 return new MergedViewSnapshot(data, data.Lines, null);

@@ -9,6 +9,35 @@ namespace LogGrokX.Tests;
 public class SearchHighlightPatternTests
 {
     [TestMethod]
+    public void CacheReusesPatternForDifferentMatchesFromTheSameRegex()
+    {
+        var regex = new Regex("a.*b");
+        var first = SearchHighlightPattern.For(regex);
+        var firstRanges = first.GetRanges(regex.Match("a12b"));
+
+        var second = SearchHighlightPattern.For(regex);
+        var secondRanges = second.GetRanges(regex.Match("a3456b"));
+
+        Assert.AreSame(first, second);
+        CollectionAssert.AreEqual(new[] { (0, 1, false), (1, 2, true), (3, 1, false) }, firstRanges.ToArray());
+        CollectionAssert.AreEqual(new[] { (0, 1, false), (1, 4, true), (5, 1, false) }, secondRanges.ToArray());
+    }
+
+    [TestMethod]
+    public void CacheKeepsRegexInstancesWithDifferentOptionsSeparate()
+    {
+        var caseSensitive = new Regex("a.*b");
+        var caseInsensitive = new Regex("a.*b", RegexOptions.IgnoreCase);
+
+        var first = SearchHighlightPattern.For(caseSensitive);
+        var second = SearchHighlightPattern.For(caseInsensitive);
+
+        Assert.AreNotSame(first, second);
+        CollectionAssert.AreEqual(new[] { (0, 1, false), (1, 2, true), (3, 1, false) },
+            second.GetRanges(caseInsensitive.Match("A12B")).ToArray());
+    }
+
+    [TestMethod]
     public void ExplicitPartsAreBrightAndWildcardContentIsDim()
     {
         const string text = "alpha middle beta";

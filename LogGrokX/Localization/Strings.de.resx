@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>In die Zwischenablage kann nicht kopiert werden: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>Suche fehlgeschlagen.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>Zeitlimit für die Suche mit regulärem Ausdruck überschritten.</value>
+  </data>
 </root>

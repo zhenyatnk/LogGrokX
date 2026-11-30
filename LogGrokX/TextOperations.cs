@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,11 @@ namespace LogGrokX
         private const string XmlDeclarationStart = "<?xml";
         private const int MaxFailedXmlParseAttempts = 8;
         private const int MaxXmlUnclosedTagsLookup = 64;
+        private static readonly JsonReaderOptions JsonRangeReaderOptions = new()
+        {
+            AllowTrailingCommas = true,
+            CommentHandling = JsonCommentHandling.Skip,
+        };
 
         public static StringRange Normalize(StringRange stringRange, ViewSettings settings)
         {
@@ -88,23 +94,43 @@ namespace LogGrokX
 
         public static IEnumerable<(int start, int length)> GetJsonRanges(string source)
         {
-            var candidates = GetBracedGroups(source.AsSpan())
-                .Concat(GetBracketedGroups(source.AsSpan()))
-                .Select(interval => TryGetFoldableJsonRange(source, interval, out var range) ? range : ((int start, int length)?)null)
-                .Where(range => range.HasValue)
-                .Select(range => range!.Value)
-                .OrderBy(interval => interval.start)
-                .ThenByDescending(interval => interval.length);
+            var first = source.AsSpan().IndexOfAny('{', '[');
+            if (first < 0)
+                return Array.Empty<(int start, int length)>();
 
+            var tail = source.AsSpan(first);
             var result = new List<(int start, int length)>();
-            var acceptedEnd = 0;
-            foreach (var candidate in candidates)
+            var utf8 = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetByteCount(tail));
+            try
             {
-                if (candidate.start < acceptedEnd)
-                    continue;
+                var length = Encoding.UTF8.GetBytes(tail, utf8);
+                var bytes = utf8.AsSpan(0, length);
+                var searchOffset = 0;
+                var previousEnd = 0;
+                var previousEndInChars = first;
+                while (searchOffset < bytes.Length)
+                {
+                    var next = bytes[searchOffset..].IndexOfAny((byte)'{', (byte)'[');
+                    if (next < 0)
+                        break;
 
-                result.Add(candidate);
-                acceptedEnd = candidate.start + candidate.length;
+                    var start = searchOffset + next;
+                    var isJson = TryReadJsonRange(bytes[start..], out var consumed, out var range);
+                    searchOffset = start + consumed;
+                    if (!isJson || range.length == 0)
+                        continue;
+
+                    var rangeStart = start + range.start;
+                    var startInChars = previousEndInChars + Encoding.UTF8.GetCharCount(bytes[previousEnd..rangeStart]);
+                    var lengthInChars = Encoding.UTF8.GetCharCount(bytes.Slice(rangeStart, range.length));
+                    result.Add((startInChars, lengthInChars));
+                    previousEnd = rangeStart + range.length;
+                    previousEndInChars = startInChars + lengthInChars;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(utf8);
             }
 
             return result;
@@ -113,11 +139,6 @@ namespace LogGrokX
         public static IEnumerable<(int start, int length)> GetBracedGroups(ReadOnlySpan<char> sourceText)
         {
             return GetGroups(sourceText, '{', '}');
-        }
-
-        private static IEnumerable<(int start, int length)> GetBracketedGroups(ReadOnlySpan<char> sourceText)
-        {
-            return GetGroups(sourceText, '[', ']');
         }
 
         private static IEnumerable<(int start, int length)> GetGroups(ReadOnlySpan<char> sourceText,
@@ -473,91 +494,78 @@ namespace LogGrokX
             return string.Join(Environment.NewLine, parts);
         }
 
-        // Массив из одного элемента верхнего уровня ("retry [3] of [5]", "[\"abc\"]") — обычный текст.
-        // Если единственный элемент — объект или массив, сворачиваемым считается он сам, без внешних скобок.
-        // Правило касается только найденного в тексте фрагмента, вложенные массивы внутри JSON не меняются.
-        private static bool TryGetFoldableJsonRange(string source, (int start, int length) interval,
-            out (int start, int length) range)
+        private static bool TryReadJsonRange(ReadOnlySpan<byte> source, out int consumed, out (int start, int length) range)
         {
-            range = interval;
-            while (true)
+            if (!CanStartJson(source))
             {
-                if (!TryParseJson(source.AsMemory(range.start, range.length), out var isSingleElementArray))
-                    return false;
-
-                if (!isSingleElementArray)
-                    return true;
-
-                var inner = source.AsSpan(range.start + 1, range.length - 2);
-                var leading = inner.Length - inner.TrimStart().Length;
-                var element = inner.Trim();
-                if (!element.IsEmpty && element[^1] == ',')
-                    element = element[..^1].TrimEnd();
-
-                if (element.IsEmpty || element[0] is not ('{' or '[') ||
-                    element[^1] != (element[0] == '{' ? '}' : ']'))
-                    return false;
-
-                range = (range.start + 1 + leading, element.Length);
-            }
-        }
-
-        private static bool TryParseJson(ReadOnlyMemory<char> json, out bool isSingleElementArray)
-        {
-            isSingleElementArray = false;
-            if (!CanStartJson(json.Span.TrimStart()))
+                consumed = 1;
+                range = default;
                 return false;
+            }
 
+            var reader = new Utf8JsonReader(source, JsonRangeReaderOptions);
+            var recoveryOffset = 1;
             try
             {
-                using var doc = JsonDocument.Parse(json,
-                    new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-                var root = doc.RootElement;
-                isSingleElementArray = root.ValueKind == JsonValueKind.Array && root.GetArrayLength() == 1;
+                ReadJsonToken(ref reader, ref recoveryOffset);
+                range = ReadFoldableJsonValue(ref reader, ref recoveryOffset);
+                consumed = (int)reader.BytesConsumed;
                 return true;
             }
             catch (JsonException)
             {
+                consumed = recoveryOffset;
+                range = default;
                 return false;
             }
         }
 
-        private static bool CanStartJson(ReadOnlySpan<char> text)
+        // Отсекает логовые метки вроде [INFO], [12:30:45] и [1..3] до запуска Utf8JsonReader,
+        // чтобы не бросать JsonException на каждой такой скобке.
+        private static bool CanStartJson(ReadOnlySpan<byte> text)
         {
             if (text.Length < 2)
                 return false;
 
-            var content = text[1..].TrimStart();
+            var content = TrimJsonWhitespace(text[1..]);
             if (content.IsEmpty)
                 return false;
 
             return text[0] switch
             {
-                '{' => content[0] is '"' or '}' or '/',
-                '[' => content[0] switch
+                (byte)'{' => content[0] is (byte)'"' or (byte)'}' or (byte)'/',
+                (byte)'[' => content[0] switch
                 {
-                    '"' or '{' or '[' or ']' or '/' => true,
-                    't' => StartsWithJsonLiteral(content, "true"),
-                    'f' => StartsWithJsonLiteral(content, "false"),
-                    'n' => StartsWithJsonLiteral(content, "null"),
-                    '-' or (>= '0' and <= '9') => StartsWithJsonNumber(content),
+                    (byte)'"' or (byte)'{' or (byte)'[' or (byte)']' or (byte)'/' => true,
+                    (byte)'t' => StartsWithJsonLiteral(content, "true"u8),
+                    (byte)'f' => StartsWithJsonLiteral(content, "false"u8),
+                    (byte)'n' => StartsWithJsonLiteral(content, "null"u8),
+                    (byte)'-' or (>= (byte)'0' and <= (byte)'9') => StartsWithJsonNumber(content),
                     _ => false
                 },
                 _ => false
             };
         }
 
-        private static bool StartsWithJsonLiteral(ReadOnlySpan<char> text, ReadOnlySpan<char> literal) =>
-            text.StartsWith(literal, StringComparison.Ordinal) && IsArrayValueEnd(text[literal.Length..]);
-
-        private static bool StartsWithJsonNumber(ReadOnlySpan<char> text)
+        private static ReadOnlySpan<byte> TrimJsonWhitespace(ReadOnlySpan<byte> text)
         {
-            var integerStart = text[0] == '-' ? 1 : 0;
+            var i = 0;
+            while (i < text.Length && text[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')
+                i++;
+            return text[i..];
+        }
+
+        private static bool StartsWithJsonLiteral(ReadOnlySpan<byte> text, ReadOnlySpan<byte> literal) =>
+            text.StartsWith(literal) && IsArrayValueEnd(text[literal.Length..]);
+
+        private static bool StartsWithJsonNumber(ReadOnlySpan<byte> text)
+        {
+            var integerStart = text[0] == (byte)'-' ? 1 : 0;
             var end = SkipDigits(text, integerStart);
-            if (end == integerStart || (end - integerStart > 1 && text[integerStart] == '0'))
+            if (end == integerStart || (end - integerStart > 1 && text[integerStart] == (byte)'0'))
                 return false;
 
-            if (end < text.Length && text[end] == '.')
+            if (end < text.Length && text[end] == (byte)'.')
             {
                 var fractionStart = end + 1;
                 end = SkipDigits(text, fractionStart);
@@ -565,10 +573,10 @@ namespace LogGrokX
                     return false;
             }
 
-            if (end < text.Length && text[end] is 'e' or 'E')
+            if (end < text.Length && text[end] is (byte)'e' or (byte)'E')
             {
                 var exponentStart = end + 1;
-                if (exponentStart < text.Length && text[exponentStart] is '+' or '-')
+                if (exponentStart < text.Length && text[exponentStart] is (byte)'+' or (byte)'-')
                     exponentStart++;
                 end = SkipDigits(text, exponentStart);
                 if (end == exponentStart)
@@ -578,17 +586,72 @@ namespace LogGrokX
             return IsArrayValueEnd(text[end..]);
         }
 
-        private static int SkipDigits(ReadOnlySpan<char> text, int position)
+        private static int SkipDigits(ReadOnlySpan<byte> text, int position)
         {
-            while (position < text.Length && char.IsAsciiDigit(text[position]))
+            while (position < text.Length && text[position] is >= (byte)'0' and <= (byte)'9')
                 position++;
             return position;
         }
 
-        private static bool IsArrayValueEnd(ReadOnlySpan<char> tail)
+        private static bool IsArrayValueEnd(ReadOnlySpan<byte> tail)
         {
-            tail = tail.TrimStart();
-            return !tail.IsEmpty && tail[0] is ',' or ']' or '/';
+            tail = TrimJsonWhitespace(tail);
+            return !tail.IsEmpty && tail[0] is (byte)',' or (byte)']' or (byte)'/';
+        }
+
+        // Only a top-level single-element array is unwrapped. Arrays inside a foldable value stay intact.
+        private static (int start, int length) ReadFoldableJsonValue(ref Utf8JsonReader reader, ref int recoveryOffset)
+        {
+            var start = (int)reader.TokenStartIndex;
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.StartObject:
+                    SkipJsonValue(ref reader, ref recoveryOffset);
+                    break;
+                case JsonTokenType.StartArray:
+                    ReadJsonToken(ref reader, ref recoveryOffset);
+                    if (reader.TokenType == JsonTokenType.EndArray)
+                        break;
+
+                    var firstElement = ReadFoldableJsonValue(ref reader, ref recoveryOffset);
+                    ReadJsonToken(ref reader, ref recoveryOffset);
+                    if (reader.TokenType == JsonTokenType.EndArray)
+                        return firstElement;
+
+                    do
+                    {
+                        SkipJsonValue(ref reader, ref recoveryOffset);
+                        ReadJsonToken(ref reader, ref recoveryOffset);
+                    } while (reader.TokenType != JsonTokenType.EndArray);
+                    break;
+                default:
+                    return default;
+            }
+
+            return (start, (int)reader.BytesConsumed - start);
+        }
+
+        private static void SkipJsonValue(ref Utf8JsonReader reader, ref int recoveryOffset)
+        {
+            if (reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
+                return;
+
+            var depth = reader.CurrentDepth;
+            do
+            {
+                ReadJsonToken(ref reader, ref recoveryOffset);
+            } while (reader.CurrentDepth > depth);
+        }
+
+        private static void ReadJsonToken(ref Utf8JsonReader reader, ref int recoveryOffset)
+        {
+            if (!reader.Read())
+                throw new JsonException();
+
+            // An unterminated string can consume the opening delimiter of the next fragment.
+            recoveryOffset = (int)(reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName
+                ? reader.TokenStartIndex + 1
+                : reader.BytesConsumed);
         }
 
         private static string FormatJsonText(string jsonString) => FormatJsonText(jsonString.AsMemory());
@@ -683,9 +746,8 @@ namespace LogGrokX
                 if (ch == '/' && i + 1 < json.Length && (json[i + 1] == '*' || json[i + 1] == '/'))
                 {
                     var lineComment = json[i + 1] == '/';
-                    var end = lineComment
-                        ? json.IndexOf('\n', i + 2)
-                        : json.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    var comment = json.AsSpan(i + 2);
+                    var end = lineComment ? comment.IndexOfAny('\r', '\n') : comment.IndexOf("*/");
                     if (end < 0)
                     {
                         if (!lineComment)
@@ -696,6 +758,10 @@ namespace LogGrokX
 
                         end = json.Length;
                     }
+                    else
+                    {
+                        end += i + 2;
+                    }
 
                     if (builder.Length > 0 && builder[^1] is not (' ' or '\n'))
                         builder.Append(' ');
@@ -704,6 +770,9 @@ namespace LogGrokX
                     {
                         builder.Append(json, i, end - i);
                         i = end;
+                        var remaining = json.AsSpan(end).TrimStart();
+                        if (!remaining.IsEmpty && remaining[0] is not ('}' or ']'))
+                            NewLine();
                     }
                     else
                     {

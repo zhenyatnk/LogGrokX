@@ -138,6 +138,43 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        [DataRow("{\"s\":\"{\"}")]
+        [DataRow("{\"s\":\"}\"}")]
+        [DataRow("[\"[\",\"other\"]")]
+        [DataRow("[\"]\",\"other\"]")]
+        [DataRow("{\"s\":\"escaped quote \\\" then }\"}")]
+        [DataRow("{\"a\":1, /* } ] { [ */ \"b\":2}")]
+        [DataRow("{\"a\":1, // } ] { [\n\"b\":2}")]
+        public void GetStructuredRangesIgnoresDelimitersInJsonStringsAndComments(string json)
+        {
+            const string prefix = "⚠️ prefix ";
+            var source = prefix + json + " suffix";
+
+            CollectionAssert.AreEqual(new[] { (prefix.Length, json.Length, StructuredTextKind.Json) },
+                TextOperations.GetStructuredRanges(source));
+        }
+
+        [TestMethod]
+        [DataRow("{\"lost\":\"unfinished")]
+        [DataRow("{\"unfinished property")]
+        [DataRow("{\"lost\":[1}")]
+        [DataRow("{\"lost\":/* unfinished")]
+        [DataRow("{\"children\":[{\"nested\":1}],\"bad\":}")]
+        [DataRow("[INFO]")]
+        public void GetStructuredRangesContinuesAfterMalformedFragment(string malformed)
+        {
+            const string first = "{\"message\":\"😃 {\"}";
+            const string second = "[\"]\",\"ok\"]";
+            var source = $"{malformed} перед {first} между {second} после";
+
+            CollectionAssert.AreEqual(new[]
+            {
+                (source.IndexOf(first, StringComparison.Ordinal), first.Length, StructuredTextKind.Json),
+                (source.IndexOf(second, StringComparison.Ordinal), second.Length, StructuredTextKind.Json),
+            }, TextOperations.GetStructuredRanges(source));
+        }
+
+        [TestMethod]
         [DataRow("retry [3] of [5]")]
         [DataRow("value [-1.5e3] end")]
         [DataRow("value [ 42 ] end")]
@@ -146,6 +183,7 @@ namespace LogGrokX.Tests
         [DataRow("value [true] [null] end")]
         [DataRow("value [[3]] end")]
         [DataRow("value [[[\"a\"]]] end")]
+        [DataRow("value [\"{\\\"a\\\":1}\"] end")]
         public void GetStructuredRangesSkipsSingleElementArray(string source)
         {
             Assert.AreEqual(0, TextOperations.GetStructuredRanges(source).Count);
@@ -158,6 +196,7 @@ namespace LogGrokX.Tests
         [DataRow("[[[1,2]]]", "[1,2]")]
         [DataRow("[ {\"a\":1} ]", "{\"a\":1}")]
         [DataRow("[[1,2],]", "[1,2]")]
+        [DataRow("[ /* } */ [1,2], /* ] */ ]", "[1,2]")]
         public void GetStructuredRangesUnwrapsSingleElementArray(string json, string expected)
         {
             var source = "prefix " + json + " suffix";

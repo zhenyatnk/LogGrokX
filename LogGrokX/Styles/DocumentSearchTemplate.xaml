@@ -25,9 +25,21 @@
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
     <search:SearchResultsViewTemplateSelector x:Key="SearchResultsViewTemplateSelector" />
     <ActivateCommandLayoutItemFromLayoutModelConverter x:Key="ActivateCommandLayoutItemFromLayoutModelConverter" />
+    <Style x:Key="SearchErrorTextStyle" TargetType="TextBlock">
+        <Setter Property="Text" Value="{Binding SearchError}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        <Setter Property="Margin" Value="8,6" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding SearchError}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
     <DataTemplate x:Key="SearchDocumentViewTemplate" DataType="search:SearchDocumentViewModel">
         <Grid>
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition />
             </Grid.RowDefinitions>
@@ -40,7 +52,8 @@
                                               Converter={StaticResource BooleanToVisibilityConverter}}"
                          Value="{Binding SearchProgress,
                                         Mode=OneWay}" />
-            <listControls:ListView Grid.Row="1"
+            <TextBlock Grid.Row="1" Style="{StaticResource SearchErrorTextStyle}" />
+            <listControls:ListView Grid.Row="2"
                                Background="{DynamicResource ApplicationBackgroundBrush}"
                                BorderThickness="0"
                                IsTextSearchEnabled="False"

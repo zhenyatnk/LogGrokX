@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using LogGrokX.Data;
 using LogGrokX.Diagnostics;
+using LogGrokX.Platform;
 
 namespace LogGrokX.Controls.TextRender;
 
@@ -378,8 +379,8 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         
         void CopySelectedTextHandler(object sender, ExecutedRoutedEventArgs args)
         {
-            var text = ((TextView)sender).SelectedText;
-            TextCopy.ClipboardService.SetText(text);
+            var view = (TextView)sender;
+            WpfClipboard.SetText(view.SelectedText, Window.GetWindow(view));
             args.Handled = true;
         }
 

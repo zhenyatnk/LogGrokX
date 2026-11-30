@@ -200,6 +200,10 @@ namespace LogGrokX.Tests
         [TestMethod]
         [DataRow("{\"error\":\"division by ] zero\"}")]
         [DataRow("{\"arr\":\"a [ b\"}")]
+        [DataRow("{\"message\":\"{\"}")]
+        [DataRow("{\"message\":\"}\"}")]
+        [DataRow("[\"]\",\"other\"]")]
+        [DataRow("[\"[\",\"other\"]")]
         public void JsonWithBracketsInsideStringValuesDoesNotThrow(string source)
         {
             var model = new TextModel(1, source);
@@ -212,12 +216,32 @@ namespace LogGrokX.Tests
         [DataRow("{\"error\":\"quote \\\" then ] bracket\"}")]
         [DataRow("{\"a\":1, // comment with ] bracket\n\"b\":2}")]
         [DataRow("{\"a\":1, /* [ in block comment */ \"b\":2}")]
+        [DataRow("{\"url\":\"http://x/*y*/\",\"a\":1}")]
+        [DataRow("{\"a\":1, /* comment */ \"b\":2}")]
+        [DataRow("{\"a\":1, // comment\n\"b\":2}")]
+        [DataRow("{\"a\":1, /* } [ */ \"b\":2}")]
+        [DataRow("{\"a\":1, // } [\n\"b\":2}")]
+        [DataRow("{\"a\":\"he said \\\"hi\\\"\",\"b\":1}")]
         public void JsonBracketsInsideEscapedStringsAndCommentsAreIgnored(string source)
         {
             var model = new TextModel(1, source);
 
             Assert.IsNotNull(model.CollapsibleRanges);
             Assert.AreEqual(1, model.CollapsibleRanges.Count);
+        }
+
+        [TestMethod]
+        [DataRow("\n")]
+        [DataRow("\r\n")]
+        [DataRow("\r")]
+        public void JsonLineCommentKeepsTheFollowingArrayFoldable(string newline)
+        {
+            var source = "{\"a\":1, // ignore } ]" + newline + "\"b\":[1,2]}";
+            var model = new TextModel(1, source);
+
+            Assert.IsNotNull(model.CollapsibleRanges);
+            Assert.AreEqual(2, model.CollapsibleRanges.Count);
+            StringAssert.Contains(model.GetDisplayedText(null), "// ignore } ]" + Environment.NewLine + "    \"b\": [");
         }
 
         [TestMethod]

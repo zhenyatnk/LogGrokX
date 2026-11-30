@@ -39,30 +39,22 @@ namespace LogGrokX.Controls.ListControls
             if (Environment.GetEnvironmentVariable("LOGGROKX_BITMAPCACHE") == "1")
                 CacheMode = new BitmapCache();
             _currentChangedHandler = (_, _) => UpdateIsCurrentProperty();
-            Register();
-            EnsureThemeSubscription();
 
-            // The panel recycles containers by collapsing them, so Unloaded only fires when the whole
-            // list leaves the visual tree (e.g. switching AvalonDock tabs). The same containers come back
-            // on Loaded and must resubscribe, otherwise IsCurrent and theme colors stop updating.
-            Loaded += (_, _) =>
-            {
-                if (!Register()) return;
-                UpdateIsCurrentProperty();
-                UpdateColorOverride();
-            };
+            Loaded += (_, _) => Register();
             Unloaded += (_, _) => Unregister();
         }
 
         private bool _isRegistered;
 
-        private bool Register()
+        private void Register()
         {
-            if (_isRegistered) return false;
+            if (_isRegistered) return;
             _isRegistered = true;
             _itemsControl.Items.CurrentChanged += _currentChangedHandler;
             RegisteredItems.Add(new WeakReference<BaseLogListViewItem>(this));
-            return true;
+            EnsureThemeSubscription();
+            SetValue(IsCurrentItemProperty, Content?.Equals(_itemsControl.Items.CurrentItem) == true);
+            UpdateColorOverride();
         }
 
         private void Unregister()

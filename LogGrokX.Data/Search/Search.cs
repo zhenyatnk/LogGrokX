@@ -13,7 +13,8 @@ public static class Search
        
     public class Progress
     {
-        private readonly TaskCompletionSource _progressCompletionSource = new();
+        private readonly TaskCompletionSource<Exception?> _progressCompletionSource =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
      
         public double Value
         {
@@ -32,9 +33,11 @@ public static class Search
             set
             {
                 if (value)
-                    _progressCompletionSource.TrySetResult();
+                    Complete(null);
             }
         }
+
+        public Exception? Error => IsFinished ? _progressCompletionSource.Task.Result : null;
 
         private void ReportNewValue(double value)
         {
@@ -42,6 +45,8 @@ public static class Search
         }
 
         public Task Completion => _progressCompletionSource.Task;
+
+        internal void Complete(Exception? error) => _progressCompletionSource.TrySetResult(error);
 
         private double _value;
         private double _lastReportedValue;
@@ -59,24 +64,37 @@ public static class Search
         var progress = new Progress();
 
         var pipeline = new Pipeline(regex, logModelFacade, lineRange);
-        Task.Run(async () =>
+        _ = Task.Run(async () =>
         {
+            Exception? error = null;
             try
             {
                 await pipeline.StartSearch(searchIndexer, lineIndex, progress,
-                    cancellationToken);
+                    cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                Trace.TraceInformation($"Search cancelled ({regex})");
             }
-            finally
+            catch (Exception exception)
+            {
+                error = exception;
+            }
+
+            try
             {
                 searchIndexer.Finish();
-                progress.IsFinished = true;
-                Trace.TraceInformation($"Search finished ({regex})");
             }
-        }, cancellationToken);
+            catch (Exception exception)
+            {
+                error ??= exception;
+            }
+
+            progress.Complete(error);
+            if (error != null)
+                Trace.TraceError($"Search failed: {error}");
+            else
+                Trace.TraceInformation(cancellationToken.IsCancellationRequested ? "Search cancelled" : "Search finished");
+        });
             
         return (progress, searchIndexer, lineIndex);
     }
