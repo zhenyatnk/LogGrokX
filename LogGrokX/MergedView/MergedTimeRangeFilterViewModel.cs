@@ -139,15 +139,15 @@ namespace LogGrokX.MergedView
 
             var hasTime = timeIndex.HasTime && timeIndex.IsMonotonic &&
                           timeIndex.Count > 0 && timeIndex.MaxTicks > timeIndex.MinTicks;
-            IsLineNumberMode = !hasTime;
-
+            var lineNumberMode = !hasTime;
             var previousLower = _lowerValue;
             var previousUpper = _upperValue;
-            var hadRange = _isAvailable && HasActiveRange;
+            var keepRange = _isAvailable && IsLineNumberMode == lineNumberMode && HasActiveRange;
 
             _suppress = true;
             try
             {
+                IsLineNumberMode = lineNumberMode;
                 if (hasTime)
                 {
                     Minimum = timeIndex.MinTicks;
@@ -159,7 +159,7 @@ namespace LogGrokX.MergedView
                     Maximum = lineCount;
                 }
 
-                if (hadRange)
+                if (keepRange)
                 {
                     LowerValue = Math.Clamp(previousLower, Minimum, Maximum);
                     UpperValue = Math.Clamp(previousUpper, Minimum, Maximum);
