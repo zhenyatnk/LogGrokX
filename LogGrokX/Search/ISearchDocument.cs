@@ -12,6 +12,8 @@ namespace LogGrokX.Search
 
         string MatchCounterText { get; }
 
+        string? SearchError => null;
+
         bool[] MatchBuckets { get; }
 
         int CurrentMatchLine { get; }

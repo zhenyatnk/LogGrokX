@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
 
@@ -10,30 +9,21 @@ public static class ChannelExtensions
     public static Task StartConsumers<T>(this Channel<T> channel,
         Func<ChannelReader<T>, Task> producerFactory, int consumerCount)
     {
-        var aliveConsumers = consumerCount;
-        var taskCompletionSource = new TaskCompletionSource(); 
-        for (var i = 0; i < consumerCount; i++)
-        {
-            _ = Task.Factory.StartNew(
-                async () =>
-                {
-                    try
-                    {
-                        await producerFactory(channel.Reader);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                    }
-                    finally
-                    {
-                        if (Interlocked.Decrement(ref aliveConsumers) == 0)
-                        {
-                            taskCompletionSource.SetResult();
-                        }
-                    }
-                });
-        }
+        var consumers = new Task[consumerCount];
+        for (var i = 0; i < consumers.Length; i++)
+            consumers[i] = Task.Run(ConsumeAsync);
 
-        return taskCompletionSource.Task;
+        return Task.WhenAll(consumers);
+
+        async Task ConsumeAsync()
+        {
+            try
+            {
+                await producerFactory(channel.Reader).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
     }
 }

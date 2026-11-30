@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>Nie można skopiować do schowka: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>Wyszukiwanie nie powiodło się.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>Upłynął limit czasu wyszukiwania wyrażenia regularnego.</value>
+  </data>
 </root>

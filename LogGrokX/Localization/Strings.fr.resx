@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>Impossible de copier dans le presse-papiers : {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>La recherche a échoué.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>Le délai de recherche avec l’expression régulière est dépassé.</value>
+  </data>
 </root>

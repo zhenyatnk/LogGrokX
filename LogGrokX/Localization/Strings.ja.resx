@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>クリップボードにコピーできません: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>検索に失敗しました。</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>正規表現の検索がタイムアウトしました。</value>
+  </data>
 </root>

@@ -954,4 +954,10 @@
   <data xml:space="preserve" name="ClipboardCopyFailed">
     <value>Não foi possível copiar para a área de transferência: {0}</value>
   </data>
+  <data name="SearchFailed" xml:space="preserve">
+    <value>A pesquisa falhou.</value>
+  </data>
+  <data name="SearchTimedOut" xml:space="preserve">
+    <value>O tempo limite da pesquisa por expressão regular foi atingido.</value>
+  </data>
 </root>
