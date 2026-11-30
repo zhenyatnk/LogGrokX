@@ -480,23 +480,6 @@ namespace LogGrokX.Search
             InvokePropertyChanged(nameof(CurrentMatchLine));
         }
 
-        private void ShowSearchFailure(Exception error)
-        {
-            SearchError = Strings.Get(error is RegexMatchTimeoutException ? "SearchTimedOut" : "SearchFailed");
-            _currentSearchIndexer = null;
-            _currentSearchLineIndex = null;
-            _currentFilteredResults = null;
-            HighlightRegex = null;
-            CurrentItemIndex = null;
-            SelectedItems = null;
-            Lines.Reset(Array.Empty<ItemViewModel>(), Array.Empty<ItemViewModel>());
-            MatchBuckets = Array.Empty<bool>();
-            SearchProgress = 0;
-            InvokePropertyChanged(nameof(Title));
-            InvokePropertyChanged(nameof(MatchCounterText));
-            InvokePropertyChanged(nameof(CurrentMatchLine));
-        }
-
         private void UpdateLines()
         {
             if (_currentSearchIndexer == null || _currentSearchLineIndex == null)
