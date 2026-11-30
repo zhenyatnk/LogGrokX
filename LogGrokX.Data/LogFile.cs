@@ -56,8 +56,14 @@ namespace LogGrokX.Data
             var crlfUnicode = Encoding.Unicode.GetBytes(crlf);
             var crlfBigEndianUnicode = Encoding.BigEndianUnicode.GetBytes(crlf);
 
-            var haveUnicodeCrlf = span.IndexOf(crlfUnicode) > 0;
-            var haveBigEndianUnicodeCrlf = span.IndexOf(crlfBigEndianUnicode) > 0;
+            var haveUnicodeCrlf = false;
+            var haveBigEndianUnicodeCrlf = false;
+            for (var i = 0; i <= span.Length - crlfUnicode.Length; i += sizeof(char))
+            {
+                var candidate = span.Slice(i, crlfUnicode.Length);
+                haveUnicodeCrlf |= candidate.SequenceEqual(crlfUnicode);
+                haveBigEndianUnicodeCrlf |= candidate.SequenceEqual(crlfBigEndianUnicode);
+            }
             if (haveUnicodeCrlf && !haveBigEndianUnicodeCrlf) 
                 return Encoding.Unicode;
             if (!haveUnicodeCrlf && haveBigEndianUnicodeCrlf) 

@@ -27,6 +27,19 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void PlainTextWithManyLinesKeepsItsLastLine()
+        {
+            const int lineCount = 50_000;
+            var source = string.Concat(Enumerable.Repeat("line\n", lineCount - 1)) + "last";
+            var model = new TextModel(1, source);
+
+            Assert.AreEqual(lineCount, model.Count);
+            var range = model.CollapsibleRanges!.Single();
+            Assert.AreEqual(lineCount - range.start, range.length);
+            Assert.AreEqual("last", model[lineCount - 1].ToString());
+        }
+
+        [TestMethod]
         public void DisplayedTextOfLongSingleLineIsNotTruncated()
         {
             var source = new string('x', 200_000);

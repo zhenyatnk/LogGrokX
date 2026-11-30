@@ -13,6 +13,32 @@ public class ValueMapperTests
     };
 
     [TestMethod]
+    [DoNotParallelize]
+    public void CurrentChangedUnsubscribesOneRegistrationAtATime()
+    {
+        var calls = 0;
+        var mapper = ValueMapper.Current;
+        Action handler = () => calls++;
+        ValueMapper.CurrentChanged += handler;
+        ValueMapper.CurrentChanged += handler;
+        try
+        {
+            ValueMapper.CurrentChanged -= handler;
+            ValueMapper.Current = mapper;
+            Assert.AreEqual(1, calls);
+
+            ValueMapper.CurrentChanged -= handler;
+            ValueMapper.Current = mapper;
+            Assert.AreEqual(1, calls);
+        }
+        finally
+        {
+            ValueMapper.CurrentChanged -= handler;
+            ValueMapper.CurrentChanged -= handler;
+        }
+    }
+
+    [TestMethod]
     public void MapsWholeValueInFormatValueWithMappingInParentheses()
     {
         var mapper = new ValueMapper(new[] { List("types", ("0x00001", "type 1")) });

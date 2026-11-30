@@ -50,7 +50,8 @@ public class DataUtilitiesTests
         Assert.AreEqual(1, list.IndexOf(2));
         Assert.AreEqual(-1, list.IndexOf(99));
         Assert.IsTrue(list.Contains(2));
-        Assert.IsFalse(list.Contains(1));
+        Assert.IsTrue(list.Contains(1));
+        Assert.IsFalse(list.Contains(99));
 
         list.Clear();
         Assert.AreEqual(0, list.Count);
@@ -79,7 +80,8 @@ public class DataUtilitiesTests
         Assert.AreEqual(5, nonGeneric[0]);
         Assert.AreEqual(0, nonGeneric.IndexOf(5));
         Assert.IsTrue(nonGeneric.Contains(6));
-        Assert.IsFalse(nonGeneric.Contains(5));
+        Assert.IsTrue(nonGeneric.Contains(5));
+        Assert.IsFalse(nonGeneric.Contains(99));
         Assert.IsFalse(nonGeneric.IsFixedSize);
         Assert.IsFalse(nonGeneric.IsReadOnly);
         Assert.IsFalse(nonGeneric.IsSynchronized);

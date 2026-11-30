@@ -138,16 +138,22 @@ public class SearchPipelineTests
     }
 
     [TestMethod]
-    public async Task ProgressReportsCompletion()
+    public async Task ProgressReportsCompletionOnlyOnce()
     {
         var progress = new LogGrokX.Data.Search.Search.Progress();
         Assert.IsFalse(progress.IsFinished);
         Assert.IsFalse(progress.Completion.IsCompleted);
 
         progress.Value = 0.5;
+        progress.IsFinished = false;
+        Assert.IsFalse(progress.IsFinished);
+        Assert.IsFalse(progress.Completion.IsCompleted);
+
         progress.IsFinished = true;
 
         await progress.Completion;
+        progress.IsFinished = true;
+        progress.IsFinished = false;
         Assert.IsTrue(progress.IsFinished);
     }
 

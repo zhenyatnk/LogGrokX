@@ -118,6 +118,25 @@ public class LogFileEncodingTests
         }
     }
 
+    [TestMethod]
+    [DataRow(1200, "\r\nПривет")]
+    [DataRow(1201, "\r\nПривет")]
+    [DataRow(1200, "\r\nПриветa\r\nМир")]
+    [DataRow(1201, "\r\naПривет\r\nМир")]
+    public void DetectsBomlessUtf16WithLeadingCrlf(int codePage, string content)
+    {
+        var encoding = Encoding.GetEncoding(codePage);
+        var path = TestHelpers.WriteTempBytes(encoding.GetBytes(content));
+        try
+        {
+            Assert.AreEqual(codePage, new LogFile(path, 0).Encoding.CodePage);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string WriteWithPreamble(Encoding encoding, string content)
     {
         var preamble = encoding.GetPreamble();

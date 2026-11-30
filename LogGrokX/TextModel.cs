@@ -443,7 +443,7 @@ public class TextModel : IReadOnlyList<StringRange>
         GetCollapsibleRanges(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges)
     {
         var lines = source.Tokenize().ToList();
-        var result = new List<(int start, int length)>();
+        var lengthsByStart = new Dictionary<int, int>();
 
         int GetLineNumber(int position)
         {
@@ -456,8 +456,8 @@ public class TextModel : IReadOnlyList<StringRange>
             var startLine = GetLineNumber(start);
             var endLine = GetLineNumber(start + length);
             var lengthLines = endLine - startLine + 1;
-            if (lengthLines > 1)
-                result.Add((startLine, lengthLines));
+            if (lengthLines > 1 && lengthLines > lengthsByStart.GetValueOrDefault(startLine))
+                lengthsByStart[startLine] = lengthLines;
         }
 
         var bracesStack = new Stack<(char brace, int position)>();
@@ -531,7 +531,7 @@ public class TextModel : IReadOnlyList<StringRange>
             }
         }
 
-        return (lines, result);
+        return (lines, lengthsByStart.Select(static range => (range.Key, range.Value)).ToList());
 
         static int SkipString(ReadOnlySpan<char> span, int position)
         {

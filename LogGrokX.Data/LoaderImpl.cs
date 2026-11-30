@@ -1,8 +1,6 @@
 ﻿using System;
 using System.Buffers;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace LogGrokX.Data
@@ -15,6 +13,7 @@ namespace LogGrokX.Data
 
         public LoaderImpl(int bufferSize, ILineDataConsumer lineDataConsumer)
         {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bufferSize);
             _bufferSize = bufferSize;
             _lineDataConsumer = lineDataConsumer;
         }
@@ -27,144 +26,99 @@ namespace LogGrokX.Data
 
         public void Load(Stream stream, ReadOnlySpan<byte> cr, ReadOnlySpan<byte> lf, CancellationToken cancellationToken)
         {
-            var isInCrLfs = false;
-            var crLength = cr.Length;
+            long bytesProcessed = 0;
+            ReadLines(stream, cr, lf, cancellationToken, ref bytesProcessed);
+            _lineDataConsumer.CompleteAdding(bytesProcessed);
+        }
 
-            var crByte = cr[0];
-            var lfByte = lf[0];
-            var isIsSingleByteCrLf = cr.Length == 1 && lf.Length == 1; 
-            
-            var lineStartFromCurrentDataOffset = 0;
+        internal void ReadLines(Stream stream, ReadOnlySpan<byte> cr, ReadOnlySpan<byte> lf,
+            CancellationToken cancellationToken, ref long bytesProcessed)
+        {
+            if (cr.IsEmpty || cr.Length != lf.Length)
+                throw new ArgumentException("The line separators must have the same nonzero byte length.");
 
-            var buffer = ArrayPool<byte>.Shared.Rent(_bufferSize);
-            var bufferSize = _bufferSize;
-            
+            var unitSize = cr.Length;
+            var inSeparator = false;
+            var capacity = _bufferSize;
+            var length = 0;
+            var lineStart = 0;
+            var scanOffset = 0;
+            long bufferOffset = 0;
+            var buffer = ArrayPool<byte>.Shared.Rent(capacity);
+
             try
             {
-                var dataOffsetFromBufferStart = 0;
-                long streamPosition = 0;
-                long bufferStartPosition;
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    bufferStartPosition = streamPosition - dataOffsetFromBufferStart;
-                    var data = buffer.AsSpan(dataOffsetFromBufferStart,
-                        bufferSize - dataOffsetFromBufferStart);
-                    var bytesRead = stream.Read(data);
-                    streamPosition += bytesRead;
-
-                    while (true)
+                    var bytesRead = stream.Read(buffer.AsSpan(length, capacity - length));
+                    if (bytesRead == 0)
                     {
-                        var i = 0;
-                        while (i < bytesRead)
+                        if (lineStart < length)
+                            _lineDataConsumer.AddLineData(bufferOffset + lineStart, buffer.AsSpan(lineStart, length - lineStart));
+                        bytesProcessed = bufferOffset + length;
+                        return;
+                    }
+
+                    length += bytesRead;
+                    var data = buffer.AsSpan(0, length);
+                    while (scanOffset <= length - unitSize)
+                    {
+                        if (unitSize == 1 && !inSeparator)
                         {
-                            if (!isInCrLfs)
+                            var next = data[scanOffset..].IndexOfAny(cr[0], lf[0]);
+                            if (next < 0)
                             {
-                                var crlfPosition = data.Slice(i).IndexOfAny(crByte, lfByte);
-                                if (crlfPosition < 0)
-                                {
-                                    break;
-                                }
-
-                                i += crlfPosition;
+                                scanOffset = length;
+                                break;
                             }
 
-                            if (i >= bytesRead) break;
-                            
-                            var current = data.Slice(i, crLength);
-                            if ((!isInCrLfs && isIsSingleByteCrLf) || current.SequenceEqual(cr) || current.SequenceEqual(lf))
-                            {
-                                isInCrLfs = true;
-                            }
-                            else if (isInCrLfs)
-                            {
-                                isInCrLfs = false;
-
-                                var lineStartInBuffer =
-                                    dataOffsetFromBufferStart
-                                    + lineStartFromCurrentDataOffset;
-                             
-                                _lineDataConsumer.AddLineData(
-                                    bufferStartPosition + lineStartInBuffer,
-                                    buffer.AsSpan().Slice(
-                                        lineStartInBuffer, i + dataOffsetFromBufferStart - lineStartInBuffer));
-                                lineStartFromCurrentDataOffset = i;
-                            }
-                            i += crLength;
-                        }
-                        
-                        var lineOffsetFromBufferStart =
-                            dataOffsetFromBufferStart + lineStartFromCurrentDataOffset;
-
-                        if (bytesRead < data.Length)
-                        {
-                            var bufferEndOffset = bytesRead + dataOffsetFromBufferStart;
-                            FinishProcessing(lineOffsetFromBufferStart, bufferEndOffset, stream.Position);
-                            return;
+                            scanOffset += next + 1;
+                            inSeparator = true;
+                            continue;
                         }
 
-                        if (lineOffsetFromBufferStart > 0)
+                        var unit = data.Slice(scanOffset, unitSize);
+                        var isSeparator = unit.SequenceEqual(cr) || unit.SequenceEqual(lf);
+                        if (inSeparator && !isSeparator)
                         {
-                            // found line(s) inside the buffer
-                            // copy tail of buffer to new one
-                            dataOffsetFromBufferStart = bufferSize - lineOffsetFromBufferStart;
-                            lineStartFromCurrentDataOffset = - dataOffsetFromBufferStart;
-
-                            var bufferSpan = buffer.AsSpan();
-                            var rest = bufferSpan.Slice(lineOffsetFromBufferStart);
-
-                            if (bufferSize <= _bufferSize || rest.Length >= _bufferSize)
-                            {
-                                rest.CopyTo(bufferSpan);
-                            }
-                            else
-                            {
-                                var oldBuffer = buffer;
-                                buffer = ArrayPool<byte>.Shared.Rent(_bufferSize);
-                                bufferSize = _bufferSize;
-                                bufferSpan = buffer.AsSpan();
-                                rest.CopyTo(bufferSpan);
-                                ReturnBuffer(oldBuffer);
-                            }
-                            break;
+                            _lineDataConsumer.AddLineData(bufferOffset + lineStart, data[lineStart..scanOffset]);
+                            lineStart = scanOffset;
+                            bytesProcessed = bufferOffset + lineStart;
                         }
 
-                        // did not found next line start, grow buffer
-                        var newBuffer = ArrayPool<byte>.Shared.Rent(bufferSize * 2);
-                        buffer.CopyTo(newBuffer.AsSpan());
+                        inSeparator = isSeparator;
+                        scanOffset += unitSize;
+                    }
+
+                    if (length < capacity)
+                        continue;
+
+                    var tail = data[lineStart..];
+                    var nextCapacity = capacity;
+                    if (lineStart == 0)
+                        nextCapacity = checked(capacity * 2);
+                    else if (capacity > _bufferSize && tail.Length < _bufferSize)
+                        nextCapacity = _bufferSize;
+
+                    if (nextCapacity == capacity)
+                    {
+                        tail.CopyTo(buffer);
+                    }
+                    else
+                    {
+                        var nextBuffer = ArrayPool<byte>.Shared.Rent(nextCapacity);
+                        tail.CopyTo(nextBuffer);
                         ReturnBuffer(buffer);
-
-                        var lineOffsetFromBufferStart_ =
-                            dataOffsetFromBufferStart + lineStartFromCurrentDataOffset;
-
-                        dataOffsetFromBufferStart = bufferSize;
-
-                        lineStartFromCurrentDataOffset =
-                            lineOffsetFromBufferStart_ - dataOffsetFromBufferStart;
-
-                        data = newBuffer.AsSpan(dataOffsetFromBufferStart, bufferSize);
-                        bytesRead = stream.Read(data);
-                        streamPosition += bytesRead;
-
-                        bufferSize *= 2;
-                        buffer = newBuffer;
-                    }
-                }
-            
-                void FinishProcessing(int lastLineOffsetFromBufferStart, int bufferEndOffset, long totalBytesRead)
-                {
-                    if (bufferEndOffset > lastLineOffsetFromBufferStart)
-                    {
-                        _lineDataConsumer.AddLineData(
-                            bufferStartPosition + lastLineOffsetFromBufferStart,
-                            buffer.AsSpan().Slice(
-                                lastLineOffsetFromBufferStart,
-                                bufferEndOffset - lastLineOffsetFromBufferStart));
+                        buffer = nextBuffer;
+                        capacity = nextCapacity;
                     }
 
-                    _lineDataConsumer.CompleteAdding(totalBytesRead);
+                    length = tail.Length;
+                    bufferOffset += lineStart;
+                    scanOffset -= lineStart;
+                    lineStart = 0;
                 }
             }
-
             finally
             {
                 ReturnBuffer(buffer);

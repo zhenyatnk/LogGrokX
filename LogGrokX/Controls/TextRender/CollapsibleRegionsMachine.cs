@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace LogGrokX.Controls.TextRender;
 
@@ -61,37 +60,37 @@ public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index
     public int LineCount => _regions.Count;
 
     private readonly List<(Outline, int)> _regions;
-    private readonly (bool isCollapsed, int start, int length)[] _collapsibleRegions;
+    private readonly Dictionary<int, int> _collapsibleRegions = new();
     private readonly Action<int> _toggleAction;
 
-    private HashSet<int> _collapsedLines = new ();
+    private readonly HashSet<int> _collapsedLines = new();
 
     public CollapsibleRegionsMachine(int lineCount, (int start, int length)[] collapsibleRegions,
         Func<HashSet<int>?> collapsedLineIndicesGetter)
     {
         _lineCount = lineCount;
         _collapsedLineIndicesGetter = collapsedLineIndicesGetter;
-        var collapsedLines = collapsedLineIndicesGetter();
-        if (collapsedLines != null)
+        foreach (var (start, length) in collapsibleRegions)
         {
-            _collapsedLines = collapsedLines;
+            if (length > _collapsibleRegions.GetValueOrDefault(start))
+                _collapsibleRegions[start] = length;
         }
-        
-        _collapsibleRegions = collapsibleRegions.Select(region 
-            => (_collapsedLines.Contains(region.start), region.start, region.length)).ToArray();
-        _regions = new List<(Outline, int)>(collapsibleRegions.Length);
-        
+
+        _regions = new List<(Outline, int)>(_collapsibleRegions.Count);
         _toggleAction = Toggle;
-        Update();
+        if (collapsedLineIndicesGetter() is { } collapsedLines)
+            UpdateCollapsedLines(collapsedLines);
+        else
+            Update();
     }
 
     public void UpdateCollapsedLines(HashSet<int> collapsedLines)
     {
-        _collapsedLines = collapsedLines;
-        for (var i = 0; i < _collapsibleRegions.Length; i++)
+        _collapsedLines.Clear();
+        foreach (var start in collapsedLines)
         {
-            var (_, start, length) = _collapsibleRegions[i];
-            _collapsibleRegions[i] = (_collapsedLines.Contains(start), start, length);
+            if (_collapsibleRegions.ContainsKey(start))
+                _collapsedLines.Add(start);
         }
 
         Update();
@@ -106,90 +105,64 @@ public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index
 
     private void Update()
     {
-        var collapsedLines = _collapsedLineIndicesGetter();
-        if (collapsedLines != null)
-        {
-            _collapsedLines = collapsedLines;
-        }
-        
         _regions.Clear();
-        _collapsedLines.Clear();
-        var starts = _collapsibleRegions.ToDictionary(r => r.start, r => r);
-        var ends = _collapsibleRegions.ToDictionary(r => r.start + r.length - 1, r => r);
-        
+        var expandedStartsByEnd = new Dictionary<int, int>();
         for (var i = 0; i < _lineCount; i++)
         {
-            if (!starts.TryGetValue(i, out var rangeStart))
+            if (_collapsibleRegions.TryGetValue(i, out var length))
             {
-                rangeStart = default;
+                if (_collapsedLines.Contains(i))
+                {
+                    _regions.Add((new Collapsed(i, _toggleAction), i));
+                    i += length - 1;
+                }
+                else
+                {
+                    _regions.Add((new ExpandedUpper(i, _toggleAction), i));
+                    expandedStartsByEnd[i + length - 1] = i;
+                }
             }
-            
-            if (!ends.TryGetValue(i, out var rangeEnd))
+            else if (expandedStartsByEnd.TryGetValue(i, out var start))
             {
-                rangeEnd = default;
+                _regions.Add((new ExpandedLower(start, _toggleAction), i));
             }
-            
-            var outline = (rangeStart, rangeEnd) switch
+            else
             {
-                ((false,0,0), (false,0,0)) => Outline.None,
-                ((false, _, _), (false, 0,0)) => new ExpandedUpper(i, _toggleAction),
-                ((false,0,0), (false, _, _)) => new ExpandedLower(i, _toggleAction),
-                ((true, _, _), (false, 0, 0)) => new Collapsed(i, _toggleAction),
-                _ => throw new InvalidOperationException()
-            };
-            
-            _regions.Add((outline, i));
+                _regions.Add((Outline.None, i));
+            }
+        }
 
-            if (outline is Collapsed)
-            {
-                i += rangeStart.length - 1;
-            }
-        }
-        
-        foreach (var (isCollapsed, start,_) in _collapsibleRegions)
+        if (_collapsedLineIndicesGetter() is { } shared)
         {
-            if (isCollapsed)
-                _collapsedLines.Add(start);
+            shared.Clear();
+            shared.UnionWith(_collapsedLines);
         }
-        
+
         Changed?.Invoke();
     }
 
-    private void Toggle(int index)
+    private void Toggle(int start)
     {
-        for (var i = 0; i < _collapsibleRegions.Length; i++)
-        {
-            var (isCollapsed, start, length) = _collapsibleRegions[i];
-            if (start != index && start + length - 1 != index) continue;
-            _collapsibleRegions[i] = (!isCollapsed, start, length);
-            Update();
-            return;
-        } 
+        if (!_collapsedLines.Remove(start))
+            _collapsedLines.Add(start);
+        Update();
     }
 
     public void ExpandRecursively()
     {
-        for (var i = 0; i < _collapsibleRegions.Length; i++)
-        {
-            var (_, start, length) = _collapsibleRegions[i];
-            _collapsibleRegions[i] = (false, start, length);
-        }
+        _collapsedLines.Clear();
         Update();
     }
 
-    public bool HasCollapsedRegions() => _collapsibleRegions.Any(c => c.isCollapsed);
+    public bool HasCollapsedRegions() => _collapsedLines.Count != 0;
 
     public void CollapseRecursively()
     {
-        for (var i = 0; i < _collapsibleRegions.Length; i++)
-        {
-            var (_, start, length) = _collapsibleRegions[i];
-            _collapsibleRegions[i] = (true, start, length);
-        }
+        _collapsedLines.UnionWith(_collapsibleRegions.Keys);
         Update();
     }
 
-    public bool HasExpandedRegions() => _collapsibleRegions.Any(c => !c.isCollapsed);
+    public bool HasExpandedRegions() => _collapsedLines.Count < _collapsibleRegions.Count;
 
     public IEnumerator<(Outline, int)> GetEnumerator()
     {
