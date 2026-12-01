@@ -53,6 +53,52 @@ public class MergedLineOrderTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BuildTimeIndexMatchesSingleAddsAcrossPageBoundaries(bool useList)
+    {
+        const int pageSize = 4096;
+        const long step = TimeSpan.TicksPerMillisecond;
+        const long start = TimeSpan.TicksPerDay - (2 * pageSize + 512) * step;
+        var lines = new MergedLineRef[7 * pageSize + 17];
+        var expected = new TimeIndex();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var ticks = i switch
+            {
+                3 * pageSize + 3000 => -1,
+                4 * pageSize + 2048 => start + i * step + 1,
+                5 * pageSize + 128 => start + (i - 2) * step,
+                >= 6 * pageSize and < 7 * pageSize => start + 6 * pageSize * step,
+                _ => start + i * step
+            };
+            lines[i] = new MergedLineRef(0, i, ticks);
+            expected.Add(ticks);
+        }
+
+        IReadOnlyList<MergedLineRef> input = useList ? new List<MergedLineRef>(lines) : lines;
+        var actual = MergedLineOrder.BuildTimeIndex(input);
+
+        Assert.AreEqual(expected.Count, actual.Count);
+        Assert.AreEqual(expected.HasTime, actual.HasTime);
+        Assert.AreEqual(expected.IsMonotonic, actual.IsMonotonic);
+        Assert.AreEqual(expected.MinTicks, actual.MinTicks);
+        Assert.AreEqual(expected.MaxTicks, actual.MaxTicks);
+        CollectionAssert.AreEqual(expected.DayBoundaries.ToArray(), actual.DayBoundaries.ToArray());
+        for (var i = 0; i < lines.Length; i++)
+            Assert.AreEqual(expected.GetTicksAt(i), actual.GetTicksAt(i), $"Line {i}");
+
+        var prefix = actual.CapturePrefix(actual.Count);
+        MergedLineOrder.BuildTimeIndex(new[] { new MergedLineRef(0, 0, start + 1) }, actual);
+
+        Assert.AreEqual(1, actual.Count);
+        Assert.AreEqual(start + 1, actual.GetTicksAt(0));
+        Assert.AreEqual(expected.GetTicksAt(0), prefix.GetTicksAt(0));
+        Assert.AreEqual(expected.GetTicksAt(pageSize), prefix.GetTicksAt(pageSize));
+        Assert.AreEqual(expected.GetTicksAt(lines.Length - 1), prefix.GetTicksAt(lines.Length - 1));
+    }
+
+    [TestMethod]
     public void CapturedSourceKeepsPublishedPrefixWhileTimeIndexGrows()
     {
         var timeIndex = Timed(10, 20);

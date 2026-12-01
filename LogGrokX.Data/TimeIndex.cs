@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace LogGrokX.Data
@@ -73,33 +74,112 @@ namespace LogGrokX.Data
                 AddCore(ticks);
         }
 
-        internal void AddRange<T>(IReadOnlyList<T> values, Func<T, long> getTicks, CancellationToken token)
+        internal void AddRange(IReadOnlyList<MergedLineRef> lines, CancellationToken token)
         {
             lock (_sync)
             {
-                for (var i = 0; i < values.Count; i++)
+                if (lines is MergedLineRef[] array)
+                {
+                    AddRange(array.AsSpan(), token);
+                    return;
+                }
+
+                if (lines is List<MergedLineRef> list && lines.GetType() == typeof(List<MergedLineRef>))
+                {
+                    AddRange(CollectionsMarshal.AsSpan(list), token);
+                    return;
+                }
+
+                for (var i = 0; i < lines.Count; i++)
                 {
                     if ((i & 1023) == 0)
                         token.ThrowIfCancellationRequested();
-                    AddCore(getTicks(values[i]));
+                    AddCore(lines[i].Ticks);
                 }
             }
+        }
+
+        private void AddRange(ReadOnlySpan<MergedLineRef> lines, CancellationToken token)
+        {
+            if ((_count & PageMask) == 0 && lines.Length >= PageSize)
+            {
+                Span<ushort> deltas = stackalloc ushort[PageSize];
+                while (lines.Length >= PageSize)
+                {
+                    var page = lines[..PageSize];
+                    if (!TryAddMillisecondPage(page, deltas, token))
+                        AddLines(page, token);
+                    lines = lines[PageSize..];
+                }
+            }
+
+            AddLines(lines, token);
+        }
+
+        private void AddLines(ReadOnlySpan<MergedLineRef> lines, CancellationToken token)
+        {
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if ((i & 1023) == 0)
+                    token.ThrowIfCancellationRequested();
+                AddCore(lines[i].Ticks);
+            }
+        }
+
+        private bool TryAddMillisecondPage(ReadOnlySpan<MergedLineRef> lines, Span<ushort> deltas,
+            CancellationToken token)
+        {
+            var first = lines[0].Ticks;
+            var last = lines[^1].Ticks;
+            if (_dayOffset != 0 || first < _lastTicks || last < first ||
+                last - first > ushort.MaxValue * TimeSpan.TicksPerMillisecond)
+                return false;
+
+            var day = first / TimeSpan.TicksPerDay;
+            if (last / TimeSpan.TicksPerDay != day)
+                return false;
+
+            var previous = first;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if ((i & 1023) == 0)
+                    token.ThrowIfCancellationRequested();
+                var ticks = lines[i].Ticks;
+                var delta = ticks - first;
+                var milliseconds = delta / TimeSpan.TicksPerMillisecond;
+                if (ticks < previous || ticks > last || milliseconds * TimeSpan.TicksPerMillisecond != delta)
+                    return false;
+                deltas[i] = (ushort)milliseconds;
+                previous = ticks;
+            }
+
+            AppendPage(first, first == last ? null : deltas.ToArray());
+            UpdateDayBoundary(day);
+            _count += lines.Length;
+            _lastTicks = _lastRawTicks = last;
+            _hasTime = true;
+            _minTicks = Math.Min(_minTicks, first);
+            _maxTicks = Math.Max(_maxTicks, last);
+            return true;
         }
 
         private void Append(long ticks)
         {
             var offset = _count & PageMask;
             if (offset == 0)
-            {
-                var pageIndex = _count >> PageShift;
-                if (pageIndex == _pages.Length)
-                    Array.Resize(ref _pages, pageIndex == 0 ? 4 : pageIndex * 2);
-                _lastPage = new Page(ticks, pageIndex == 0 ? 16 : PageSize);
-                _pages[pageIndex] = _lastPage;
-            }
+                AppendPage(ticks);
 
             _lastPage!.Add(offset, ticks);
             _count++;
+        }
+
+        private void AppendPage(long ticks, ushort[]? deltas = null)
+        {
+            var pageIndex = _count >> PageShift;
+            if (pageIndex == _pages.Length)
+                Array.Resize(ref _pages, pageIndex == 0 ? 4 : pageIndex * 2);
+            _lastPage = new Page(ticks, pageIndex == 0 ? 16 : PageSize, deltas);
+            _pages[pageIndex] = _lastPage;
         }
 
         private void AddCore(long ticks)
@@ -131,18 +211,22 @@ namespace LogGrokX.Data
             _lastTicks = normalized;
             _hasTime = true;
 
-            var dayNumber = normalized / TimeSpan.TicksPerDay;
+            UpdateDayBoundary(normalized / TimeSpan.TicksPerDay);
+
+            if (normalized < _minTicks) _minTicks = normalized;
+            if (normalized > _maxTicks) _maxTicks = normalized;
+
+            Append(normalized);
+        }
+
+        private void UpdateDayBoundary(long dayNumber)
+        {
             if (_count > 0 && dayNumber != _lastDayNumber)
             {
                 _dayBoundaries.Add(_count);
                 _dayBoundariesSnapshot = null;
             }
             _lastDayNumber = dayNumber;
-
-            if (normalized < _minTicks) _minTicks = normalized;
-            if (normalized > _maxTicks) _maxTicks = normalized;
-
-            Append(normalized);
         }
 
         public long GetTicksAt(int index)
@@ -215,10 +299,10 @@ namespace LogGrokX.Data
         internal static long ReadTicks(Page[] pages, int index) =>
             pages[index >> PageShift].GetTicks(index & PageMask);
 
-        internal sealed class Page(long baseTicks, int initialCapacity)
+        internal sealed class Page(long baseTicks, int initialCapacity, ushort[]? deltas)
         {
             // Prefixes can read an old buffer during growth. Its initialized entries must remain unchanged.
-            private Array _values = Array.Empty<ushort>();
+            private Array _values = deltas ?? Array.Empty<ushort>();
 
             public long GetTicks(int index)
             {
