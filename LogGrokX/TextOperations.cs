@@ -108,6 +108,7 @@ namespace LogGrokX
                 var searchOffset = 0;
                 var previousEnd = 0;
                 var previousEndInChars = first;
+                bool? validateTokens = null;
                 while (searchOffset < bytes.Length)
                 {
                     var next = bytes[searchOffset..].IndexOfAny((byte)'{', (byte)'[');
@@ -115,7 +116,15 @@ namespace LogGrokX
                         break;
 
                     var start = searchOffset + next;
-                    var isJson = TryReadJsonRange(bytes[start..], out var consumed, out var range);
+                    var candidate = bytes[start..];
+                    if (!CanStartJson(candidate))
+                    {
+                        searchOffset = start + 1;
+                        continue;
+                    }
+
+                    var checkTokens = validateTokens ??= MayContainMalformedJsonToken(candidate);
+                    var isJson = TryReadJsonRange(candidate, checkTokens, out var consumed, out var range);
                     searchOffset = start + consumed;
                     if (!isJson || range.length == 0)
                         continue;
@@ -494,28 +503,24 @@ namespace LogGrokX
             return string.Join(Environment.NewLine, parts);
         }
 
-        private static bool TryReadJsonRange(ReadOnlySpan<byte> source, out int consumed, out (int start, int length) range)
+        private static bool TryReadJsonRange(ReadOnlySpan<byte> source, bool validateTokens,
+            out int consumed, out (int start, int length) range)
         {
-            if (!CanStartJson(source))
-            {
-                consumed = 1;
-                range = default;
-                return false;
-            }
-
+            consumed = 1;
+            range = default;
+            var validationSource = validateTokens ? source : default;
             var reader = new Utf8JsonReader(source, JsonRangeReaderOptions);
-            var recoveryOffset = 1;
             try
             {
-                ReadJsonToken(ref reader, ref recoveryOffset);
-                range = ReadFoldableJsonValue(ref reader, ref recoveryOffset);
+                if (!TryReadJsonToken(validationSource, ref reader, ref consumed) ||
+                    !TryReadFoldableJsonValue(validationSource, ref reader, ref consumed, out range))
+                    return false;
+
                 consumed = (int)reader.BytesConsumed;
                 return true;
             }
             catch (JsonException)
             {
-                consumed = recoveryOffset;
-                range = default;
                 return false;
             }
         }
@@ -560,17 +565,23 @@ namespace LogGrokX
 
         private static bool StartsWithJsonNumber(ReadOnlySpan<byte> text)
         {
+            var length = GetJsonNumberLength(text);
+            return length != 0 && IsArrayValueEnd(text[length..]);
+        }
+
+        private static int GetJsonNumberLength(ReadOnlySpan<byte> text)
+        {
             var integerStart = text[0] == (byte)'-' ? 1 : 0;
             var end = SkipDigits(text, integerStart);
             if (end == integerStart || (end - integerStart > 1 && text[integerStart] == (byte)'0'))
-                return false;
+                return 0;
 
             if (end < text.Length && text[end] == (byte)'.')
             {
                 var fractionStart = end + 1;
                 end = SkipDigits(text, fractionStart);
                 if (end == fractionStart)
-                    return false;
+                    return 0;
             }
 
             if (end < text.Length && text[end] is (byte)'e' or (byte)'E')
@@ -580,10 +591,10 @@ namespace LogGrokX
                     exponentStart++;
                 end = SkipDigits(text, exponentStart);
                 if (end == exponentStart)
-                    return false;
+                    return 0;
             }
 
-            return IsArrayValueEnd(text[end..]);
+            return end;
         }
 
         private static int SkipDigits(ReadOnlySpan<byte> text, int position)
@@ -599,59 +610,173 @@ namespace LogGrokX
             return !tail.IsEmpty && tail[0] is (byte)',' or (byte)']' or (byte)'/';
         }
 
-        // Only a top-level single-element array is unwrapped. Arrays inside a foldable value stay intact.
-        private static (int start, int length) ReadFoldableJsonValue(ref Utf8JsonReader reader, ref int recoveryOffset)
+        private static bool MayContainMalformedJsonToken(ReadOnlySpan<byte> source)
         {
+            for (var offset = 0; offset < source.Length;)
+            {
+                var next = source[offset..].IndexOfAny((byte)'.', (byte)'\\');
+                if (next < 0)
+                    return false;
+                offset += next;
+
+                if (source[offset] == (byte)'\\')
+                {
+                    if (++offset == source.Length || !IsJsonEscape(source[offset]))
+                        return true;
+                }
+                else if (offset > 0 && IsDigit(source[offset - 1]) &&
+                         (offset + 1 == source.Length || !IsDigit(source[offset + 1])))
+                {
+                    return true;
+                }
+
+                offset++;
+            }
+
+            return false;
+        }
+
+        private static bool IsDigit(byte value) => value is >= (byte)'0' and <= (byte)'9';
+
+        private static bool IsJsonEscape(byte value) =>
+            value is (byte)'"' or (byte)'\\' or (byte)'/' or (byte)'b' or (byte)'f' or
+                (byte)'n' or (byte)'r' or (byte)'t' or (byte)'u';
+
+        // Only a top-level single-element array is unwrapped. Arrays inside a foldable value stay intact.
+        private static bool TryReadFoldableJsonValue(ReadOnlySpan<byte> validationSource, ref Utf8JsonReader reader,
+            ref int recoveryOffset, out (int start, int length) range)
+        {
+            range = default;
             var start = (int)reader.TokenStartIndex;
             switch (reader.TokenType)
             {
                 case JsonTokenType.StartObject:
-                    SkipJsonValue(ref reader, ref recoveryOffset);
+                    if (!TrySkipJsonValue(validationSource, ref reader, ref recoveryOffset))
+                        return false;
                     break;
                 case JsonTokenType.StartArray:
-                    ReadJsonToken(ref reader, ref recoveryOffset);
+                    if (!TryReadJsonToken(validationSource, ref reader, ref recoveryOffset))
+                        return false;
                     if (reader.TokenType == JsonTokenType.EndArray)
                         break;
 
-                    var firstElement = ReadFoldableJsonValue(ref reader, ref recoveryOffset);
-                    ReadJsonToken(ref reader, ref recoveryOffset);
+                    if (!TryReadFoldableJsonValue(validationSource, ref reader, ref recoveryOffset, out var firstElement) ||
+                        !TryReadJsonToken(validationSource, ref reader, ref recoveryOffset))
+                        return false;
                     if (reader.TokenType == JsonTokenType.EndArray)
-                        return firstElement;
+                    {
+                        range = firstElement;
+                        return true;
+                    }
 
                     do
                     {
-                        SkipJsonValue(ref reader, ref recoveryOffset);
-                        ReadJsonToken(ref reader, ref recoveryOffset);
+                        if (!TrySkipJsonValue(validationSource, ref reader, ref recoveryOffset) ||
+                            !TryReadJsonToken(validationSource, ref reader, ref recoveryOffset))
+                            return false;
                     } while (reader.TokenType != JsonTokenType.EndArray);
                     break;
                 default:
-                    return default;
+                    return true;
             }
 
-            return (start, (int)reader.BytesConsumed - start);
+            range = (start, (int)reader.BytesConsumed - start);
+            return true;
         }
 
-        private static void SkipJsonValue(ref Utf8JsonReader reader, ref int recoveryOffset)
+        private static bool TrySkipJsonValue(ReadOnlySpan<byte> validationSource, ref Utf8JsonReader reader, ref int recoveryOffset)
         {
             if (reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
-                return;
+                return true;
 
             var depth = reader.CurrentDepth;
             do
             {
-                ReadJsonToken(ref reader, ref recoveryOffset);
+                if (!TryReadJsonToken(validationSource, ref reader, ref recoveryOffset))
+                    return false;
             } while (reader.CurrentDepth > depth);
+            return true;
         }
 
-        private static void ReadJsonToken(ref Utf8JsonReader reader, ref int recoveryOffset)
+        private static bool TryReadJsonToken(ReadOnlySpan<byte> validationSource, ref Utf8JsonReader reader,
+            ref int recoveryOffset)
         {
-            if (!reader.Read())
-                throw new JsonException();
+            if ((!validationSource.IsEmpty && !CanReadJsonToken(validationSource[(int)reader.BytesConsumed..])) ||
+                !reader.Read())
+                return false;
 
             // An unterminated string can consume the opening delimiter of the next fragment.
             recoveryOffset = (int)(reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName
                 ? reader.TokenStartIndex + 1
                 : reader.BytesConsumed);
+            return true;
+        }
+
+        private static bool CanReadJsonToken(ReadOnlySpan<byte> source)
+        {
+            var next = TrimJsonTrivia(source);
+            if (!next.IsEmpty && next[0] == (byte)',')
+                next = TrimJsonTrivia(next[1..]);
+            if (next.IsEmpty)
+                return false;
+
+            if (next[0] == (byte)'"')
+                return CanReadJsonString(next[1..]);
+
+            if (next[0] == (byte)'-' || IsDigit(next[0]))
+            {
+                var length = GetJsonNumberLength(next);
+                if (length == 0 || (length < next.Length &&
+                    next[length] is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n' or
+                        (byte)',' or (byte)']' or (byte)'}' or (byte)'/')))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static bool CanReadJsonString(ReadOnlySpan<byte> text)
+        {
+            while (true)
+            {
+                var next = text.IndexOfAny((byte)'"', (byte)'\\');
+                if (next < 0)
+                    return false;
+                if (text[next] == (byte)'"')
+                    return true;
+                if (next + 1 == text.Length || !IsJsonEscape(text[next + 1]))
+                    return false;
+                text = text[(next + 2)..];
+            }
+        }
+
+        private static ReadOnlySpan<byte> TrimJsonTrivia(ReadOnlySpan<byte> text)
+        {
+            text = TrimJsonWhitespace(text);
+            while (text.Length >= 2 && text[0] == (byte)'/')
+            {
+                var tail = text[2..];
+                if (text[1] == (byte)'/')
+                {
+                    var end = tail.IndexOfAny((byte)'\r', (byte)'\n');
+                    if (end < 0)
+                        return default;
+                    text = TrimJsonWhitespace(tail[end..]);
+                }
+                else if (text[1] == (byte)'*')
+                {
+                    var end = tail.IndexOf("*/"u8);
+                    if (end < 0)
+                        return default;
+                    text = TrimJsonWhitespace(tail[(end + 2)..]);
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            return text;
         }
 
         private static string FormatJsonText(string jsonString) => FormatJsonText(jsonString.AsMemory());
