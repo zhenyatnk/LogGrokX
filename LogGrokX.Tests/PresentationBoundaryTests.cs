@@ -297,6 +297,56 @@ public sealed class PresentationBoundaryTests
     }
 
     [TestMethod]
+    public void MinimapReusesMarkerDrawingAndUpdatesItWhenMarksChange()
+    {
+        RunOnSta(() =>
+        {
+            var markers = new ObservableCollection<int> { 2 };
+            var minimap = new RenderableMinimap { ItemCount = 10, Markers = markers };
+            var first = minimap.RenderMarkers(100);
+
+            Assert.AreSame(first, minimap.RenderMarkers(100));
+            markers.Add(8);
+            var updated = minimap.RenderMarkers(100);
+            Assert.AreNotSame(first, updated);
+            Assert.AreEqual(2, updated.Children.Count);
+            Assert.AreNotSame(updated, minimap.RenderMarkers(200));
+        });
+    }
+
+    [TestMethod]
+    public void MinimapCoalescesDenseOpaqueMarkerRanges()
+    {
+        RunOnSta(() =>
+        {
+            var ranges = Selection.SelectionSnapshot.FromRanges([(0, 4_999), (5_001, 9_999)]);
+            var minimap = new RenderableMinimap { ItemCount = 10_000 };
+            BindingOperations.SetBinding(minimap, LogMinimapControl.MarkersProperty,
+                new Binding("Markers") { Source = new { Markers = ranges } });
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+
+            var drawing = minimap.RenderMarkers(500);
+            Assert.AreEqual(1, drawing.Children.Count);
+            Assert.AreEqual(new Rect(0, 0, 500, 30), drawing.Bounds);
+            Assert.AreEqual(9_999, minimap.Markers!.Cast<int>().Count());
+        });
+    }
+
+    [TestMethod]
+    public void MarkedLinesCopyAvailabilityUsesTheCurrentSelection()
+    {
+        RunOnSta(() =>
+        {
+            var list = new MarkedLinesListView { ItemsSource = new[] { "first", "last" } };
+            Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+            list.SelectedIndex = 1;
+            Assert.IsTrue(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+            list.UnselectAll();
+            Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+        });
+    }
+
+    [TestMethod]
     public void CancellingMarkedLinesUpdateKeepsOriginalCollection()
     {
         RunOnSta(() =>
@@ -325,6 +375,46 @@ public sealed class PresentationBoundaryTests
 
                 Assert.AreSame(originalCollection, model.MarkedLinesViewModel.MarkedLines);
                 CollectionAssert.AreEqual(originalItems, originalCollection.ToArray());
+            }
+            finally
+            {
+                foreach (var path in Directory.GetFiles(directory)) File.Delete(path);
+                Directory.Delete(directory);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void EarlierDocumentMarksDoNotRecreateLaterDocumentRows()
+    {
+        RunOnSta(() =>
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "loggrokx-reuse-marks-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var settingsPath = Path.Combine(directory, "settings.yaml");
+                File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
+                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                foreach (var name in new[] { "first.log", "second.log" })
+                {
+                    var path = Path.Combine(directory, name);
+                    File.WriteAllText(path, "line\n");
+                    model.AddDocument(path);
+                }
+
+                WaitFor(() => model.Documents.All(document => !document.LogViewModel.IsLoading));
+                var first = model.Documents[0];
+                var second = model.Documents[1];
+                second.MarkedLines.Set(0);
+                WaitFor(() => model.MarkedLinesViewModel.MarkedLines.Count == 1);
+                var existing = model.MarkedLinesViewModel.MarkedLines[0];
+
+                first.MarkedLines.Set(0);
+                WaitFor(() => model.MarkedLinesViewModel.MarkedLines.Count == 2);
+
+                Assert.AreSame(first, model.MarkedLinesViewModel.MarkedLines[0].Document);
+                Assert.AreSame(existing, model.MarkedLinesViewModel.MarkedLines[1]);
             }
             finally
             {
@@ -570,6 +660,20 @@ public sealed class PresentationBoundaryTests
                 (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
             Dispatcher.PushFrame(frame);
             timer.Stop();
+        }
+    }
+
+    private sealed class RenderableMinimap : LogMinimapControl
+    {
+        public DrawingGroup RenderMarkers(double width)
+        {
+            var size = new Size(width, 30);
+            Measure(size);
+            Arrange(new Rect(size));
+            var drawing = new DrawingGroup();
+            using (var context = drawing.Open())
+                OnRender(context);
+            return drawing.Children.OfType<DrawingGroup>().Single();
         }
     }
 

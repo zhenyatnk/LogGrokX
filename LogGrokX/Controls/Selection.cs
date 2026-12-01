@@ -19,7 +19,7 @@ namespace LogGrokX.Controls
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
-        public readonly struct SelectionSnapshot
+        public readonly struct SelectionSnapshot : IEnumerable<int>
         {
             private readonly SelectionRange[]? _ranges;
 
@@ -31,6 +31,17 @@ namespace LogGrokX.Controls
             internal SelectionRange[] Ranges => _ranges ?? [];
 
             internal static SelectionSnapshot Create(SelectionRange[] ranges) => new(ranges);
+
+            public IEnumerator<int> GetEnumerator()
+            {
+                foreach (var range in Ranges)
+                {
+                    for (var value = (long)range.Start; value <= range.End; value++)
+                        yield return (int)value;
+                }
+            }
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private readonly List<WeakReference<Action>> _weakHandlers = new();
@@ -168,6 +179,19 @@ namespace LogGrokX.Controls
 
         public bool Contains(int index)
         {
+            var range = FindRangeAtOrAfter(index);
+            return range < _ranges.Count && _ranges[range].Start <= index;
+        }
+
+        internal bool Intersects(int start, int end)
+        {
+            if (start > end || Bounds is not { min: var min, max: var max } || start > max || end < min)
+                return false;
+            return _ranges[FindRangeAtOrAfter(start)].Start <= end;
+        }
+
+        private int FindRangeAtOrAfter(int index)
+        {
             var low = 0;
             var high = _ranges.Count - 1;
             while (low <= high)
@@ -179,12 +203,31 @@ namespace LogGrokX.Controls
                 else if (index > range.End)
                     low = middle + 1;
                 else
-                    return true;
+                    return middle;
             }
-            return false;
+            return low;
         }
 
         public SelectionSnapshot CaptureSnapshot() => SelectionSnapshot.Create(_ranges.ToArray());
+
+        internal SelectionSnapshot CaptureSnapshot(int start, int end)
+        {
+            if (start > end || Bounds is not { min: var min, max: var max } || start > max || end < min)
+                return default;
+
+            var first = FindRangeAtOrAfter(start);
+            var last = FindRangeAtOrAfter(end);
+            if (last == _ranges.Count || _ranges[last].Start > end)
+                last--;
+            if (last < first)
+                return default;
+
+            var ranges = new SelectionRange[last - first + 1];
+            _ranges.CopyTo(first, ranges, 0, ranges.Length);
+            ranges[0] = ranges[0] with { Start = Math.Max(start, ranges[0].Start) };
+            ranges[^1] = ranges[^1] with { End = Math.Min(end, ranges[^1].End) };
+            return SelectionSnapshot.Create(ranges);
+        }
 
         public void Restore(SelectionSnapshot original, SelectionSnapshot affected)
         {
@@ -259,11 +302,11 @@ namespace LogGrokX.Controls
             return normalized.ToArray();
         }
 
-        public IEnumerable<int> Snapshot() => _ranges.ToArray().SelectMany(range => range);
+        public IEnumerable<int> Snapshot() => CaptureSnapshot();
 
         public event Action? Changed;
 
-        public IEnumerator<int> GetEnumerator() => _ranges.ToArray().SelectMany(range => range).GetEnumerator();
+        public IEnumerator<int> GetEnumerator() => CaptureSnapshot().GetEnumerator();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 

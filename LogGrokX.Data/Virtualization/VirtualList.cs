@@ -131,7 +131,7 @@ using System.Linq;
         	while (_pageCache.Count > MaxCacheSize)
         	{
                 var oldestKey = 0;
-                var oldestGeneration = int.MaxValue;
+                var oldestGeneration = long.MaxValue;
                 foreach (var (key, (_, generation)) in _pageCache)
                 {
                     if (generation < oldestGeneration)
@@ -150,7 +150,7 @@ using System.Linq;
         private const int PageSize = 128;
         private const int MaxCacheSize = 24;
         private readonly Func<TSource, T> _converter;
-        private readonly Dictionary<int, (PooledList<T>, int genearation)> _pageCache = new();
-        private int _pageCounter;
+        private readonly Dictionary<int, (PooledList<T>, long generation)> _pageCache = new();
+        private long _pageCounter;
     }
 }

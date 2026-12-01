@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -59,7 +60,7 @@ public static partial class Base64Detector
         if (string.IsNullOrEmpty(source) || source.Length > MaxSourceLength)
             return false;
 
-        var replacements = new List<(int index, int length, string text)>();
+        var replacements = decode == Base64Content.None ? null : new List<(int index, int length, string text)>();
         if (structuredSpans is not { Count: > 0 })
         {
             CollectPlain(source, decode, replacements, ref found);
@@ -83,7 +84,7 @@ public static partial class Base64Detector
             CollectPlain(source, position, source.Length - position, decode, replacements, ref found);
         }
 
-        if (replacements.Count == 0)
+        if (replacements is not { Count: > 0 })
             return false;
 
         decoded = Apply(source, replacements);
@@ -107,7 +108,7 @@ public static partial class Base64Detector
     }
 
     private static void CollectPlain(string source, int start, int length, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         if (length <= 0)
             return;
@@ -117,34 +118,38 @@ public static partial class Base64Detector
             return;
         }
 
-        var local = new List<(int index, int length, string text)>();
+        var local = replacements is null ? null : new List<(int index, int length, string text)>();
         CollectPlain(source.Substring(start, length), decode, local, ref found);
+        if (local is null || replacements is null)
+            return;
+
         foreach (var (index, replacedLength, text) in local)
             replacements.Add((index + start, replacedLength, text));
     }
 
     private static void CollectPlain(string source, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         var decodePem = decode.HasFlag(Base64Content.Pem);
         var decodeBase64 = decode.HasFlag(Base64Content.Base64);
 
         var (start, length) = GetWholeTextRange(source);
-        if (length >= MinWholeTextLength && TryDecodeTokenDeep(source.AsSpan(start, length), out var whole, out var wholePem))
+        if (length >= MinWholeTextLength &&
+            TryDecodeTokenDeep(source.AsSpan(start, length), out var whole, out var wholePem, replacements is null))
         {
             found |= Base64Content.Base64;
             if (wholePem)
                 found |= Base64Content.Pem;
             if (decodeBase64 || decodePem && wholePem)
-                replacements.Add((start, length, whole));
+                replacements?.Add((start, length, whole));
             return;
         }
 
-        if (TryDescribeBinaryKey(source.AsSpan(start, length), out var key))
+        if (TryDescribeBinaryKey(source.AsSpan(start, length), decodePem, out var key))
         {
             found |= Base64Content.Pem;
             if (decodePem)
-                replacements.Add((start, length, key));
+                replacements?.Add((start, length, key));
             return;
         }
 
@@ -153,13 +158,13 @@ public static partial class Base64Detector
         {
             foreach (Match pem in PemRegex().Matches(source))
             {
-                if (!TryDecodePem(pem, out var text))
+                if (!TryDecodePem(pem, decodePem, out var text))
                     continue;
 
                 AddFragmentReplacements(source, offset, pem.Index - offset, decode, replacements, ref found);
                 found |= Base64Content.Pem;
                 if (decodePem)
-                    replacements.Add((pem.Index, pem.Length, text));
+                    replacements?.Add((pem.Index, pem.Length, text));
                 offset = pem.Index + pem.Length;
             }
         }
@@ -169,13 +174,13 @@ public static partial class Base64Detector
 
     private static string? DecodeValue(string value, Base64Content decode, ref Base64Content found)
     {
-        var replacements = new List<(int index, int length, string text)>();
+        var replacements = decode == Base64Content.None ? null : new List<(int index, int length, string text)>();
         CollectPlain(value, decode, replacements, ref found);
-        return replacements.Count == 0 ? null : Apply(value, replacements);
+        return replacements is { Count: > 0 } ? Apply(value, replacements) : null;
     }
 
     private static void CollectJson(string source, int start, int length, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         var end = start + length;
         var position = start;
@@ -212,7 +217,7 @@ public static partial class Base64Detector
             if (string.IsNullOrEmpty(value) || DecodeValue(value, decode, ref found) is not { } decodedValue)
                 continue;
 
-            replacements.Add((quote, literal.Length, EncodeJsonValue(decodedValue)));
+            replacements?.Add((quote, literal.Length, EncodeJsonValue(decodedValue)));
         }
     }
 
@@ -244,7 +249,7 @@ public static partial class Base64Detector
     }
 
     private static void CollectXml(string source, int start, int length, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         var end = start + length;
         var position = start;
@@ -265,7 +270,7 @@ public static partial class Base64Detector
 
                 var content = source.Substring(open + 9, cdataEnd - open - 9);
                 if (DecodeValue(content, decode, ref found) is { } decodedContent && !decodedContent.Contains("]]>"))
-                    replacements.Add((open + 9, content.Length, decodedContent));
+                    replacements?.Add((open + 9, content.Length, decodedContent));
                 position = cdataEnd + 3;
                 continue;
             }
@@ -303,7 +308,7 @@ public static partial class Base64Detector
     }
 
     private static void CollectXmlValue(string source, int start, int length, char? quote, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         var raw = source.Substring(start, length);
         if (string.IsNullOrWhiteSpace(raw))
@@ -318,11 +323,11 @@ public static partial class Base64Detector
             escaped = escaped.Replace("\"", "&quot;");
         else if (quote == '\'')
             escaped = escaped.Replace("'", "&apos;");
-        replacements.Add((start, length, escaped));
+        replacements?.Add((start, length, escaped));
     }
 
     private static void AddFragmentReplacements(string source, int start, int length, Base64Content decode,
-        List<(int index, int length, string text)> replacements, ref Base64Content found)
+        List<(int index, int length, string text)>? replacements, ref Base64Content found)
     {
         if (length < MinFragmentLength)
             return;
@@ -336,27 +341,27 @@ public static partial class Base64Detector
 
             var index = start + match.Index;
             var token = source.AsSpan(index, match.Length);
-            if (TryDecodeTokenDeep(token, out var text, out var tokenPem))
+            if (TryDecodeTokenDeep(token, out var text, out var tokenPem, replacements is null))
             {
                 found |= Base64Content.Base64;
                 if (tokenPem)
                     found |= Base64Content.Pem;
                 if (decodeBase64 || decodePem && tokenPem)
-                    replacements.Add((index, match.Length, text));
+                    replacements?.Add((index, match.Length, text));
             }
-            else if (TryDescribeBinaryKey(token, out text))
+            else if (TryDescribeBinaryKey(token, decodePem, out text))
             {
                 found |= Base64Content.Pem;
                 if (decodePem)
-                    replacements.Add((index, match.Length, text));
+                    replacements?.Add((index, match.Length, text));
             }
-            else if (TryDecodeGluedToken(token, out var gluedOffset, out var gluedLength, out text, out var gluedPem))
+            else if (TryDecodeGluedToken(token, replacements is null, out var gluedOffset, out var gluedLength, out text, out var gluedPem))
             {
                 found |= Base64Content.Base64;
                 if (gluedPem)
                     found |= Base64Content.Pem;
                 if (decodeBase64 || decodePem && gluedPem)
-                    replacements.Add((index + gluedOffset, gluedLength, text));
+                    replacements?.Add((index + gluedOffset, gluedLength, text));
             }
 
             if (decode == Base64Content.None && found == Base64Content.All)
@@ -364,17 +369,20 @@ public static partial class Base64Detector
         }
     }
 
-    private static bool TryDescribeBinaryKey(ReadOnlySpan<char> token, out string description)
+    private static bool TryDescribeBinaryKey(ReadOnlySpan<char> token, bool format, out string description)
     {
         description = string.Empty;
         if (token.Length < MinBinaryKeyLength || !(token.StartsWith("MI") || token.StartsWith("Bg")))
             return false;
         if (!TryDecodeBase64Bytes(token, out var data))
             return false;
-        return TryDescribeBinaryKeyFromBytes(data, out description);
+        return TryDescribeBinaryKeyFromBytes(data, format, out description);
     }
 
-    public static bool TryDescribeBinaryKeyFromBytes(ReadOnlySpan<byte> data, out string description)
+    public static bool TryDescribeBinaryKeyFromBytes(ReadOnlySpan<byte> data, out string description) =>
+        TryDescribeBinaryKeyFromBytes(data, true, out description);
+
+    private static bool TryDescribeBinaryKeyFromBytes(ReadOnlySpan<byte> data, bool format, out string description)
     {
         description = string.Empty;
         if (data.Length < 2)
@@ -382,25 +390,20 @@ public static partial class Base64Detector
 
         if (data[0] == 0x30)
         {
-            if (TryDescribeCertificate(data, out var certificate))
+            if (TryDescribeCertificate(data, format, out var certificate))
             {
-                description = "X.509 certificate\n" + certificate.TrimEnd();
+                if (format)
+                    description = "X.509 certificate\n" + certificate.TrimEnd();
                 return true;
             }
 
-            if (TryDescribeSubjectPublicKeyInfo(data.ToArray(), out var publicKey))
-            {
-                description = publicKey;
-                return true;
-            }
-
-            return false;
+            return TryDescribeSubjectPublicKeyInfo(data, format, out description);
         }
 
-        return TryDescribeCryptoApiPublicKey(data.ToArray(), out description);
+        return TryDescribeCryptoApiPublicKey(data, format, out description);
     }
 
-    private static bool TryDescribeSubjectPublicKeyInfo(byte[] data, out string description)
+    private static bool TryDescribeSubjectPublicKeyInfo(ReadOnlySpan<byte> data, bool format, out string description)
     {
         description = string.Empty;
         try
@@ -409,7 +412,9 @@ public static partial class Base64Detector
             if (read != data.Length)
                 return false;
 
-            description = "Public key (SubjectPublicKeyInfo): " + DescribePublicKey(publicKey);
+            var keyDescription = DescribePublicKey(publicKey, format);
+            if (format)
+                description = "Public key (SubjectPublicKeyInfo): " + keyDescription;
             return true;
         }
         catch (CryptographicException)
@@ -418,7 +423,7 @@ public static partial class Base64Detector
         }
     }
 
-    private static bool TryDescribeCryptoApiPublicKey(byte[] data, out string description)
+    private static bool TryDescribeCryptoApiPublicKey(ReadOnlySpan<byte> data, bool format, out string description)
     {
         const int headerLength = 20;
         description = string.Empty;
@@ -426,14 +431,16 @@ public static partial class Base64Detector
             data[8] != (byte)'R' || data[9] != (byte)'S' || data[10] != (byte)'A' || data[11] != (byte)'1')
             return false;
 
-        var algorithm = BitConverter.ToUInt32(data, 4);
-        var bitLength = BitConverter.ToInt32(data, 12);
-        var exponent = BitConverter.ToUInt32(data, 16);
+        var bitLength = BitConverter.ToInt32(data[12..]);
         var modulusLength = bitLength / 8;
         if (bitLength <= 0 || bitLength % 8 != 0 || data.Length < headerLength + modulusLength)
             return false;
+        if (!format)
+            return true;
 
-        var modulus = data.AsSpan(headerLength, modulusLength).ToArray();
+        var algorithm = BitConverter.ToUInt32(data[4..]);
+        var exponent = BitConverter.ToUInt32(data[16..]);
+        var modulus = data.Slice(headerLength, modulusLength).ToArray();
         Array.Reverse(modulus);
 
         var builder = new StringBuilder();
@@ -455,7 +462,7 @@ public static partial class Base64Detector
         return true;
     }
 
-    private static bool TryDecodeGluedToken(ReadOnlySpan<char> candidate, out int offset, out int length,
+    private static bool TryDecodeGluedToken(ReadOnlySpan<char> candidate, bool detectOnly, out int offset, out int length,
         out string decoded, out bool decodedPem)
     {
         offset = 0;
@@ -467,9 +474,24 @@ public static partial class Base64Detector
         void Consider(ReadOnlySpan<char> token, int tokenOffset,
             ref int offset, ref int length, ref string decoded, ref bool decodedPem)
         {
-            if (!TryDecodeTokenDeep(token, out var text, out var pem))
+            if (!TryDecodeToken(token, out var text))
                 return;
 
+            if (detectOnly && length == 0)
+            {
+                offset = tokenOffset;
+                length = token.Length;
+                decoded = text;
+                return;
+            }
+
+            if (length != 0 && bestScore == int.MinValue)
+            {
+                decodedPem = TryDecodePemBlocks(decoded, out decoded);
+                bestScore = GetTextScore(decoded);
+            }
+
+            var pem = TryDecodePemBlocks(text, out text);
             var score = GetTextScore(text);
             if (score <= bestScore)
                 return;
@@ -502,7 +524,11 @@ public static partial class Base64Detector
             Consider(candidate[..i], 0, ref offset, ref length, ref decoded, ref decodedPem);
         }
 
-        return bestScore != int.MinValue;
+        if (length == 0)
+            return false;
+        if (bestScore == int.MinValue)
+            decodedPem = HasDecodablePemBlocks(decoded);
+        return true;
     }
 
     private static bool IsGlueSeparator(char c) => c is '/' or '-' or '_' or '+';
@@ -520,21 +546,23 @@ public static partial class Base64Detector
         return score;
     }
 
-    private static bool TryDecodePem(Match pem, out string decoded)
+    private static bool TryDecodePem(Match pem, bool format, out string decoded)
     {
         decoded = string.Empty;
-        var label = pem.Groups["label"].Value;
         var body = PemBodySeparatorRegex().Replace(pem.Groups["body"].Value, string.Empty);
         if (body.Length == 0 || body.Length % 4 != 0)
             return false;
+        if (!format)
+            return Base64.IsValid(body, out var decodedLength) && decodedLength > 0;
 
         var bytes = new byte[body.Length / 4 * 3];
         if (!Convert.TryFromBase64String(body, bytes, out var written) || written == 0)
             return false;
 
+        var label = pem.Groups["label"].Value;
         var data = bytes.AsSpan(0, written);
         var content = TryGetReadableText(data, out var text) ? text
-            : IsCertificateLabel(label) && TryDescribeCertificate(data, out var description) ? description
+            : IsCertificateLabel(label) && TryDescribeCertificate(data, true, out var description) ? description
             : FormatHexDump(data);
 
         decoded = $"{PemBeginMarker}{label}-----\n{content.TrimEnd()}\n-----END {label}-----";
@@ -544,28 +572,42 @@ public static partial class Base64Detector
     private static bool IsCertificateLabel(string label) =>
         label is "CERTIFICATE" or "TRUSTED CERTIFICATE" or "X509 CERTIFICATE";
 
-    private static bool TryDescribeCertificate(ReadOnlySpan<byte> data, out string description)
+    private static bool TryDescribeCertificate(ReadOnlySpan<byte> data, bool format, out string description)
     {
         description = string.Empty;
         try
         {
             using var certificate = X509CertificateLoader.LoadCertificate(data);
-            var builder = new StringBuilder();
-            builder.Append("Subject: ").Append(certificate.Subject).Append('\n');
-            builder.Append("Issuer: ").Append(certificate.Issuer).Append('\n');
-            builder.Append("Serial number: ").Append(certificate.SerialNumber).Append('\n');
-            builder.Append("Not before: ").Append(FormatDate(certificate.NotBefore)).Append('\n');
-            builder.Append("Not after: ").Append(FormatDate(certificate.NotAfter)).Append('\n');
-            builder.Append("Thumbprint (SHA-1): ").Append(certificate.Thumbprint).Append('\n');
-            builder.Append("Signature algorithm: ")
-                .Append(certificate.SignatureAlgorithm.FriendlyName ?? certificate.SignatureAlgorithm.Value)
-                .Append('\n');
-            builder.Append("Public key: ").Append(DescribePublicKey(certificate.PublicKey)).Append('\n');
+            var subject = certificate.Subject;
+            var issuer = certificate.Issuer;
+            var serialNumber = certificate.SerialNumber;
+            var notBefore = certificate.NotBefore;
+            var notAfter = certificate.NotAfter;
+            var thumbprint = certificate.Thumbprint;
+            var signatureAlgorithm = certificate.SignatureAlgorithm;
+            var signatureName = signatureAlgorithm.FriendlyName ?? signatureAlgorithm.Value;
+            var publicKey = DescribePublicKey(certificate.PublicKey, format);
+            var alternativeNames = format ? new List<string>() : null;
+            foreach (var extension in certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>())
+            {
+                foreach (var name in extension.EnumerateDnsNames())
+                    alternativeNames?.Add(name);
+                foreach (var address in extension.EnumerateIPAddresses())
+                    alternativeNames?.Add(address.ToString());
+            }
 
-            var alternativeNames = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>()
-                .SelectMany(e => e.EnumerateDnsNames()
-                    .Concat(e.EnumerateIPAddresses().Select(a => a.ToString())))
-                .ToList();
+            if (alternativeNames is null)
+                return true;
+
+            var builder = new StringBuilder();
+            builder.Append("Subject: ").Append(subject).Append('\n');
+            builder.Append("Issuer: ").Append(issuer).Append('\n');
+            builder.Append("Serial number: ").Append(serialNumber).Append('\n');
+            builder.Append("Not before: ").Append(FormatDate(notBefore)).Append('\n');
+            builder.Append("Not after: ").Append(FormatDate(notAfter)).Append('\n');
+            builder.Append("Thumbprint (SHA-1): ").Append(thumbprint).Append('\n');
+            builder.Append("Signature algorithm: ").Append(signatureName).Append('\n');
+            builder.Append("Public key: ").Append(publicKey).Append('\n');
             if (alternativeNames.Count != 0)
                 builder.Append("Subject alternative names: ").AppendJoin(", ", alternativeNames).Append('\n');
 
@@ -581,9 +623,11 @@ public static partial class Base64Detector
     private static string FormatDate(DateTime date) =>
         date.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
 
-    private static string DescribePublicKey(PublicKey publicKey)
+    private static string DescribePublicKey(PublicKey publicKey, bool format)
     {
         var algorithm = publicKey.Oid.FriendlyName ?? publicKey.Oid.Value ?? "unknown";
+        if (!format)
+            return algorithm;
         int? keySize = null;
         try
         {
@@ -672,19 +716,25 @@ public static partial class Base64Detector
         return true;
     }
 
-    private static bool TryDecodeTokenDeep(ReadOnlySpan<char> token, out string decoded, out bool decodedPem)
+    private static bool TryDecodeTokenDeep(ReadOnlySpan<char> token, out string decoded, out bool decodedPem,
+        bool detectOnly)
     {
         decodedPem = false;
         if (!TryDecodeToken(token, out decoded))
             return false;
 
-        if (TryDecodePemBlocks(decoded, out var pemDecoded))
-        {
-            decoded = pemDecoded;
-            decodedPem = true;
-        }
-
+        decodedPem = detectOnly ? HasDecodablePemBlocks(decoded) : TryDecodePemBlocks(decoded, out decoded);
         return true;
+    }
+
+    private static bool HasDecodablePemBlocks(string text)
+    {
+        if (!text.Contains(PemBeginMarker, StringComparison.Ordinal))
+            return false;
+
+        var found = Base64Content.None;
+        CollectPlain(text, Base64Content.None, null, ref found);
+        return found.HasFlag(Base64Content.Pem);
     }
 
     private static bool TryDecodeBase64Bytes(ReadOnlySpan<char> token, out byte[] data)

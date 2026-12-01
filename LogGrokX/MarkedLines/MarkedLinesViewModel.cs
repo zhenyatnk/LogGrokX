@@ -14,6 +14,7 @@ namespace LogGrokX.MarkedLines
     public class MarkedLinesViewModel : ViewModelBase, IDisposable
     {
         private ObservableCollection<MarkedLineViewModel> _markedLines = new();
+        private Dictionary<DocumentViewModel, int> _firstLineByDocument = new();
         private readonly ObservableCollection<DocumentViewModel> _documents;
         private readonly HashSet<DocumentViewModel> _alreadySubscribed = new();
         private bool _disposed;
@@ -126,31 +127,46 @@ namespace LogGrokX.MarkedLines
             try
             {
                 var existingLines = _markedLines;
+                var existingStarts = _firstLineByDocument;
                 var updatedLines = new List<MarkedLineViewModel>();
-                var existingIndex = 0;
+                var updatedStarts = new Dictionary<DocumentViewModel, int>();
+                var buffer = new (int, string)[1];
+                DocumentViewModel? previousDocument = null;
+                var existingIndex = existingLines.Count;
                 await BulkSelection.ProcessAsync(_documents.SelectMany(
-                    document => document.MarkedLineViewModels.Select(line => (document, line))), item =>
+                    document => document.LoadedMarkedLineNumbers.Select(line => (document, line))), item =>
                 {
                     if (version != _updateVersion)
                         throw new OperationCanceledException();
-                    var (document, (lineNumber, text)) = item;
+                    var (document, lineNumber) = item;
+                    if (document != previousDocument)
+                    {
+                        previousDocument = document;
+                        existingIndex = existingStarts.GetValueOrDefault(document, existingLines.Count);
+                    }
+
                     while (existingIndex < existingLines.Count &&
-                           (existingLines[existingIndex].Document != document || existingLines[existingIndex].Index < lineNumber))
+                           existingLines[existingIndex].Document == document && existingLines[existingIndex].Index < lineNumber)
                         existingIndex++;
+
+                    MarkedLineViewModel line;
                     if (existingIndex < existingLines.Count && existingLines[existingIndex].Document == document &&
                         existingLines[existingIndex].Index == lineNumber)
-                    {
-                        updatedLines.Add(existingLines[existingIndex++]);
-                    }
+                        line = existingLines[existingIndex++];
+                    else if (document.TryGetTransformedLine(lineNumber, buffer, out var text))
+                        line = new MarkedLineViewModel(document, lineNumber, text);
                     else
-                    {
-                        updatedLines.Add(new MarkedLineViewModel(document, lineNumber, text));
-                    }
+                        return;
+
+                    if (updatedLines.Count == 0 || updatedLines[^1].Document != document)
+                        updatedStarts.TryAdd(document, updatedLines.Count);
+                    updatedLines.Add(line);
                 }, cancellationToken, BulkOperations.Report);
 
                 if (version != _updateVersion)
                     return;
                 _markedLines = new ObservableCollection<MarkedLineViewModel>(updatedLines);
+                _firstLineByDocument = updatedStarts;
                 InvokePropertyChanged(nameof(MarkedLines));
                 InvokePropertyChanged(nameof(HaveMarkedLines));
             }

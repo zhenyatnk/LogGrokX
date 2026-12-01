@@ -15,6 +15,7 @@ namespace LogGrokX.Data
         private Page? _lastPage;
         private int _count;
         private readonly List<int> _dayBoundaries = new();
+        private IReadOnlyList<int>? _dayBoundariesSnapshot;
         private long _lastTicks;
         private long _lastRawTicks;
         private long _lastDayNumber = long.MinValue;
@@ -31,7 +32,16 @@ namespace LogGrokX.Data
 
         public int Count { get { lock (_sync) return _count; } }
 
-        public IReadOnlyList<int> DayBoundaries { get { lock (_sync) return _dayBoundaries.ToArray(); } }
+        public IReadOnlyList<int> DayBoundaries
+        {
+            get
+            {
+                lock (_sync)
+                    return _dayBoundariesSnapshot ??= _dayBoundaries.Count == 0
+                        ? Array.Empty<int>()
+                        : Array.AsReadOnly(_dayBoundaries.ToArray());
+            }
+        }
 
         public long MinTicks { get { lock (_sync) return _minTicks; } }
 
@@ -45,6 +55,7 @@ namespace LogGrokX.Data
                 _lastPage = null;
                 _count = 0;
                 _dayBoundaries.Clear();
+                _dayBoundariesSnapshot = null;
                 _lastTicks = 0;
                 _lastRawTicks = 0;
                 _lastDayNumber = long.MinValue;
@@ -122,7 +133,10 @@ namespace LogGrokX.Data
 
             var dayNumber = normalized / TimeSpan.TicksPerDay;
             if (_count > 0 && dayNumber != _lastDayNumber)
+            {
                 _dayBoundaries.Add(_count);
+                _dayBoundariesSnapshot = null;
+            }
             _lastDayNumber = dayNumber;
 
             if (normalized < _minTicks) _minTicks = normalized;

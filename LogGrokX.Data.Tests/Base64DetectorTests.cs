@@ -143,7 +143,7 @@ public class Base64DetectorTests
         return $"-----BEGIN {label}-----{newLine}{string.Join(newLine, lines)}{newLine}-----END {label}-----";
     }
 
-    private static X509Certificate2 CreateCertificate()
+    private static X509Certificate2 CreateCertificate(bool malformedSan = false)
     {
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest("CN=loggrokx.test, O=LogGrokX", rsa,
@@ -151,7 +151,9 @@ public class Base64DetectorTests
         var san = new SubjectAlternativeNameBuilder();
         san.AddDnsName("loggrokx.test");
         san.AddDnsName("www.loggrokx.test");
-        request.CertificateExtensions.Add(san.Build());
+        request.CertificateExtensions.Add(malformedSan
+            ? new X509Extension("2.5.29.17", [0x30, 0x01, 0x00], false)
+            : san.Build());
         return request.CreateSelfSigned(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
             new DateTimeOffset(2027, 1, 2, 3, 4, 5, TimeSpan.Zero));
     }
@@ -322,6 +324,26 @@ public class Base64DetectorTests
         Assert.IsFalse(Base64Detector.TryDecode("-----BEGIN CERTIFICATE-----\nMIIB*AAA\n-----END CERTIFICATE-----", out _));
     }
 
+    [TestMethod]
+    [DataRow("logged -----BEGIN CERTIFICATE----- without an end")]
+    [DataRow("-----BEGIN MESSAGE-----\nSGVsbG8=\n-----END CERTIFICATE-----")]
+    [DataRow("-----BEGIN MESSAGE-----\nQ\n-----END MESSAGE-----")]
+    [DataRow("-----BEGIN MESSAGE-----\n====\n-----END MESSAGE-----")]
+    public void InvalidPemInsideBase64IsOnlyDetectedAsBase64(string text)
+    {
+        var source = Encode(text);
+        var json = JsonSerializer.Serialize(new { data = source });
+        var xml = $"<root><data>{source}</data></root>";
+        (string Text, StructuredSpan[]? Spans)[] cases = [(source, null), (json, Json(json)), (xml, Xml(xml))];
+
+        foreach (var (value, spans) in cases)
+        {
+            Assert.AreEqual(Base64Content.Base64, Base64Detector.Detect(value, spans));
+            Assert.IsFalse(Base64Detector.TryDecode(value, Base64Content.Pem, out _, out var found, spans));
+            Assert.AreEqual(Base64Content.Base64, found);
+        }
+    }
+
     private const string SampleJwtSignature = "8V4Y1ruXGUpmAM335npYmA==";
     private static readonly string SampleJwtHeader = Encode("{\"alg\":\"HS256\",\"typ\":\"JWT\",\"ser\":\"empty\"}");
     private static readonly string SampleJwt = SampleJwtHeader + "." + SampleJwtSignature + ".";
@@ -349,6 +371,21 @@ public class Base64DetectorTests
 
         Assert.IsTrue(Base64Detector.TryDecode($"value={token}_v2", out var decoded));
         Assert.AreEqual("value={\"user\":\"admin\",\"id\":42}_v2", decoded);
+    }
+
+    [TestMethod]
+    [DataRow(true, Base64Content.All)]
+    [DataRow(false, Base64Content.Base64)]
+    public void GluedPemDetectionUsesTheSameCandidateAsDecoding(bool binaryBody, Base64Content expected)
+    {
+        var body = binaryBody ? new byte[180] : Encoding.UTF8.GetBytes(new string('a', 180));
+        var pem = WrapPem("DATA", body);
+        var prefix = Encode(new string('p', binaryBody ? 330 : 255));
+        var source = $"{prefix}-{Encode(pem)}";
+
+        Assert.AreEqual(expected, Base64Detector.Detect(source));
+        Assert.AreEqual(binaryBody, Base64Detector.TryDecode(source, Base64Content.Pem, out _, out var found));
+        Assert.AreEqual(expected, found);
     }
 
     [TestMethod]
@@ -659,6 +696,17 @@ public class Base64DetectorTests
         Assert.IsTrue(Base64Detector.TryDecode(source, out var decoded));
         StringAssert.StartsWith(decoded, "server certificate X.509 certificate\nSubject: CN=loggrokx.test, O=LogGrokX");
         StringAssert.EndsWith(decoded, " accepted");
+    }
+
+    [TestMethod]
+    public void DerCertificateWithMalformedSanDoesNotAdvertisePem()
+    {
+        using var certificate = CreateCertificate(malformedSan: true);
+        var source = Convert.ToBase64String(certificate.RawData);
+
+        Assert.IsFalse(Base64Detector.TryDecode(source, Base64Content.Pem, out _, out var found));
+        Assert.IsFalse(found.HasFlag(Base64Content.Pem));
+        Assert.AreEqual(found, Base64Detector.Detect(source));
     }
 
     [TestMethod]

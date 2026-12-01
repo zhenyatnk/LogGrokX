@@ -23,6 +23,31 @@ namespace LogGrokX.Tests;
 public class FilterViewModelTests
 {
     [TestMethod]
+    public void ExclusionSnapshotsAreStableAcrossEdits()
+    {
+        var indexer = new TestIndexer(["INFO", "WARN"]);
+        var meta = new LogMetaInformation(new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] });
+        var settings = new FilterSettings(indexer, meta);
+        settings[(0, "INFO")] = true;
+        Assert.IsFalse(settings.HaveExclusions);
+
+        settings.SetExclusions(0, ["INFO"]);
+        var original = settings.Exclusions;
+        Assert.AreSame(original, settings.Exclusions);
+
+        settings[(0, "WARN")] = false;
+        var updated = settings.Exclusions;
+        CollectionAssert.AreEqual(new[] { "INFO" }, original[0].ToArray());
+        CollectionAssert.AreEquivalent(new[] { "INFO", "WARN" }, updated[0].ToArray());
+
+        settings[(0, "INFO")] = true;
+        settings[(0, "WARN")] = true;
+        Assert.IsFalse(settings.HaveExclusions);
+        Assert.AreEqual(0, settings.Exclusions.Count);
+        Assert.AreEqual(2, updated[0].Count());
+    }
+
+    [TestMethod]
     public void ValuesReportedBySeveralSourcesAppearOnlyOnce()
     {
         RunOnSta(() =>

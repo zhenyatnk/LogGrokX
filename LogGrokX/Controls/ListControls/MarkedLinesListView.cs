@@ -92,11 +92,16 @@ namespace LogGrokX.Controls.ListControls
             return new BaseLogListViewItem(this);
         }
 
-        protected override long GetSelectedCount() => ReadonlySelectedItems?.Cast<object>().Count() ?? 0;
+        protected override bool HasSelectedItems => SelectedItems.Count > 0;
+
+        protected override long GetSelectedCount() => SelectedItems.Count;
 
         protected override IEnumerable<int> GetSelectedIndices()
         {
-            var selectedItems = new HashSet<object>(ReadonlySelectedItems.Cast<object>());
+            if (!HasSelectedItems)
+                yield break;
+
+            var selectedItems = new HashSet<object>(SelectedItems.Cast<object>());
             for (var i = 0; i < Items.Count; i++)
             {
                 if (selectedItems.Contains(Items[i]))
