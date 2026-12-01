@@ -130,7 +130,17 @@ using System.Linq;
         {
         	while (_pageCache.Count > MaxCacheSize)
         	{
-                var oldestKey = _pageCache.OrderBy(pair => pair.Value.Item2).First().Key;
+                var oldestKey = 0;
+                var oldestGeneration = int.MaxValue;
+                foreach (var (key, (_, generation)) in _pageCache)
+                {
+                    if (generation < oldestGeneration)
+                    {
+                        oldestGeneration = generation;
+                        oldestKey = key;
+                    }
+                }
+
                 var (pageToReturn, _) = _pageCache[oldestKey];
                 _ = _pageCache.Remove(oldestKey);
                 pageToReturn.Dispose();

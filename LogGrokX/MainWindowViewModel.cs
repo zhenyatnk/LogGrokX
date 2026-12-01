@@ -55,16 +55,11 @@ namespace LogGrokX
 
         public BulkOperationService BulkOperations { get; }
         
-        public ICommand OpenFileCommand => new DelegateCommand(OpenFile);
+        public ICommand OpenFileCommand { get; }
 
-        public ICommand OnDocumentCloseCommand => DelegateCommand.Create((DocumentViewModel document) =>
-        {
-            document.CloseFile();
-        });
+        public ICommand OnDocumentCloseCommand { get; }
 
-        public ICommand DropCommand => new DelegateCommand(
-            obj=> OpenFiles((IEnumerable<string>)obj), 
-            o => o is IEnumerable<string>);
+        public ICommand DropCommand { get; }
 
         public MainWindowViewModel(ApplicationSettings applicationSettings, 
             SearchAutocompleteCache searchAutocompleteCache, 
@@ -109,6 +104,9 @@ namespace LogGrokX
             MarkedLinesViewModel = markedLinesViewModelFactory(Documents);
             MergedViewModel = new MergedViewModel(Documents, _searchAutocompleteCache, _savedSearchPatternStore, _applicationSettings, _threadGroupingService, _timelinePlacementService, _colorValidator, _dispatcher, _dialogs, BulkOperations) { IsActive = _mergedFilesViewService.IsEnabled };
             _applicationSettings.ProfilesChanged += OnProfilesChanged;
+            OpenFileCommand = new DelegateCommand(OpenFile);
+            OnDocumentCloseCommand = DelegateCommand.Create((DocumentViewModel document) => document.CloseFile());
+            DropCommand = new DelegateCommand(obj => OpenFiles((IEnumerable<string>)obj), o => o is IEnumerable<string>);
             OpenSettings = new DelegateCommand(OpenSettingsWindow);
             OpenSupportCommand = new DelegateCommand(OpenSupport);
             SetLightThemeCommand = new DelegateCommand(() => SetTheme(false));

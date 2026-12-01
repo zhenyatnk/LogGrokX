@@ -396,7 +396,8 @@ public class TextModel : IReadOnlyList<StringRange>
         }
         else
         {
-            var textLines = source.Tokenize()
+            var tokens = source.Tokenize().ToList();
+            var textLines = tokens
                 .SelectMany(c => TextOperations.Normalize(c, viewSettings).Tokenize())
                 .ToList();
             if (textLines.Count > 1)
@@ -404,7 +405,7 @@ public class TextModel : IReadOnlyList<StringRange>
                 _textLines = textLines;
             }
 
-            if (source.Tokenize().Count() > CollapseToLines + 1)
+            if (tokens.Count > CollapseToLines + 1)
             {
                 var linesToCollapse = textLines.Count - CollapseToLines;
                 CollapsibleRanges = new List<(int start, int length)>

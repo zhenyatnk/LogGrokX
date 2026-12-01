@@ -44,7 +44,7 @@ namespace LogGrokX
             {
                 await ProcessAsync(lines, line =>
                 {
-                    var value = line?.TrimEnd() ?? string.Empty;
+                    var value = (line?.TrimEnd() ?? string.Empty).Replace("\0", string.Empty);
                     if (text.Length + value.Length + 2 > MaxClipboardCharacters)
                         throw new ClipboardLimitException();
                     text.Append(value).Append("\r\n");
@@ -55,7 +55,7 @@ namespace LogGrokX
                 return BulkCopyResult.TooLarge;
             }
 
-            setClipboardText(text.Replace("\0", string.Empty).ToString());
+            setClipboardText(text.ToString());
             return BulkCopyResult.Copied;
         }
 
