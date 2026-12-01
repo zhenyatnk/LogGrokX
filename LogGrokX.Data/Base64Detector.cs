@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Buffers.Text;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -25,6 +26,13 @@ public static partial class Base64Detector
     private const int MinBinaryKeyLength = 64;
 
     private const string PemBeginMarker = "-----BEGIN ";
+
+    private enum DerKeyKind
+    {
+        None,
+        Certificate,
+        SubjectPublicKeyInfo
+    }
 
     [GeneratedRegex(@"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]+={0,2}(?![A-Za-z0-9+/=_-])", RegexOptions.CultureInvariant)]
     private static partial Regex CandidateRegex();
@@ -388,19 +396,69 @@ public static partial class Base64Detector
         if (data.Length < 2)
             return false;
 
-        if (data[0] == 0x30)
-        {
-            if (TryDescribeCertificate(data, format, out var certificate))
-            {
-                if (format)
-                    description = "X.509 certificate\n" + certificate.TrimEnd();
-                return true;
-            }
+        if (data[0] != 0x30)
+            return TryDescribeCryptoApiPublicKey(data, format, out description);
 
+        var kind = GetDerKeyKind(data);
+        if (kind == DerKeyKind.SubjectPublicKeyInfo)
             return TryDescribeSubjectPublicKeyInfo(data, format, out description);
-        }
+        if (kind != DerKeyKind.Certificate || !TryDescribeCertificate(data, format, out var certificate))
+            return false;
 
-        return TryDescribeCryptoApiPublicKey(data, format, out description);
+        if (format)
+            description = "X.509 certificate\n" + certificate.TrimEnd();
+        return true;
+    }
+
+    private static DerKeyKind GetDerKeyKind(ReadOnlySpan<byte> data)
+    {
+        if (!TryReadDerValue(data, Asn1Tag.Sequence, out var fields, out var encodedLength) ||
+            !TryReadDerValue(fields, Asn1Tag.Sequence, out var firstSequence, out var firstLength))
+            return DerKeyKind.None;
+
+        var remaining = fields[firstLength..];
+        if (firstSequence is [0x02 or 0xA0, ..] &&
+            TryReadDerValue(remaining, Asn1Tag.Sequence, out var signatureAlgorithm, out var algorithmLength) &&
+            IsDerAlgorithmIdentifier(signatureAlgorithm) && IsDerBitString(remaining[algorithmLength..]))
+            return DerKeyKind.Certificate;
+
+        return encodedLength == data.Length && IsDerBitString(remaining) && IsDerAlgorithmIdentifier(firstSequence)
+            ? DerKeyKind.SubjectPublicKeyInfo
+            : DerKeyKind.None;
+    }
+
+    private static bool TryReadDerValue(ReadOnlySpan<byte> data, Asn1Tag expectedTag,
+        out ReadOnlySpan<byte> content, out int length)
+    {
+        content = default;
+        if (!AsnDecoder.TryReadEncodedValue(data, AsnEncodingRules.DER, out var tag, out var offset, out var size,
+                out length) || tag != expectedTag)
+            return false;
+
+        content = data.Slice(offset, size);
+        return true;
+    }
+
+    private static bool IsDerAlgorithmIdentifier(ReadOnlySpan<byte> data)
+    {
+        if (!TryReadDerValue(data, Asn1Tag.ObjectIdentifier, out var oid, out var length) ||
+            oid.IsEmpty || (oid[^1] & 0x80) != 0)
+            return false;
+
+        var parameters = data[length..];
+        return parameters.IsEmpty ||
+            (AsnDecoder.TryReadEncodedValue(parameters, AsnEncodingRules.DER, out _, out _, out _, out var read) &&
+                read == parameters.Length);
+    }
+
+    private static bool IsDerBitString(ReadOnlySpan<byte> data)
+    {
+        if (!TryReadDerValue(data, Asn1Tag.PrimitiveBitString, out var bits, out var length) ||
+            length != data.Length || bits.IsEmpty)
+            return false;
+
+        var unused = bits[0];
+        return unused == 0 || (unused < 8 && bits.Length > 1 && (bits[^1] & ((1 << unused) - 1)) == 0);
     }
 
     private static bool TryDescribeSubjectPublicKeyInfo(ReadOnlySpan<byte> data, bool format, out string description)
@@ -562,7 +620,8 @@ public static partial class Base64Detector
         var label = pem.Groups["label"].Value;
         var data = bytes.AsSpan(0, written);
         var content = TryGetReadableText(data, out var text) ? text
-            : IsCertificateLabel(label) && TryDescribeCertificate(data, true, out var description) ? description
+            : IsCertificateLabel(label) && GetDerKeyKind(data) == DerKeyKind.Certificate &&
+                TryDescribeCertificate(data, true, out var description) ? description
             : FormatHexDump(data);
 
         decoded = $"{PemBeginMarker}{label}-----\n{content.TrimEnd()}\n-----END {label}-----";

@@ -1,5 +1,7 @@
 using System;
+using System.Formats.Asn1;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -748,13 +750,65 @@ public class Base64DetectorTests
     }
 
     [TestMethod]
+    [DataRow("30821122")]
+    [DataRow("302E3081FF")]
+    [DataRow("302E042C")]
+    public void InvalidDerIsRejectedWithoutAsn1Exceptions(string prefix)
+    {
+        var data = new byte[48];
+        Array.Fill(data, (byte)0xFF);
+        Convert.FromHexString(prefix).CopyTo(data, 0);
+        var token = Convert.ToBase64String(data);
+        var pem = WrapPem("CERTIFICATE", data);
+
+        AssertNoAsn1Exceptions(() =>
+        {
+            Assert.IsFalse(Base64Detector.TryDescribeBinaryKeyFromBytes(data, out _));
+            Assert.AreEqual(Base64Content.None, Base64Detector.Detect(token));
+            Assert.IsFalse(Base64Detector.TryDecode(token, out _));
+            Assert.IsTrue(Base64Detector.TryDecode(pem, out var decoded));
+            var expected = "-----BEGIN CERTIFICATE-----\n" + Base64Detector.FormatHexDump(data).TrimEnd() +
+                           "\n-----END CERTIFICATE-----";
+            Assert.AreEqual(expected, decoded);
+        });
+    }
+
+    [TestMethod]
     public void SubjectPublicKeyInfoIsDescribed()
     {
         using var rsa = RSA.Create(2048);
         var source = Convert.ToBase64String(rsa.ExportSubjectPublicKeyInfo());
 
-        Assert.IsTrue(Base64Detector.TryDecode(source, out var decoded));
-        Assert.AreEqual("Public key (SubjectPublicKeyInfo): RSA 2048 bits", decoded);
+        AssertNoAsn1Exceptions(() =>
+        {
+            Assert.AreEqual(Base64Content.Pem, Base64Detector.Detect(source));
+            Assert.IsTrue(Base64Detector.TryDecode(source, out var decoded));
+            Assert.AreEqual("Public key (SubjectPublicKeyInfo): RSA 2048 bits", decoded);
+        });
+    }
+
+    private static void AssertNoAsn1Exceptions(Action action)
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        var exceptions = 0;
+        AppDomain.CurrentDomain.FirstChanceException += CountExceptions;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.FirstChanceException -= CountExceptions;
+        }
+
+        Assert.AreEqual(0, exceptions);
+
+        void CountExceptions(object? sender, FirstChanceExceptionEventArgs args)
+        {
+            if (Environment.CurrentManagedThreadId == thread &&
+                args.Exception is AsnContentException or CryptographicException)
+                exceptions++;
+        }
     }
 
     [TestMethod]
