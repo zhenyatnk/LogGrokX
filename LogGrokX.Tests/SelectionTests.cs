@@ -45,6 +45,25 @@ public sealed class SelectionTests
     }
 
     [TestMethod]
+    public void IntersectionAndClippedSnapshotPreserveGapsAndEndpoints()
+    {
+        var selection = new Selection();
+        selection.SetRange(10, 20);
+        selection.Add(30);
+        selection.AddRangeToValue(40);
+
+        Assert.IsFalse(selection.Intersects(21, 29));
+        Assert.IsTrue(selection.Intersects(20, 21));
+        Assert.IsTrue(selection.Intersects(29, 30));
+        Assert.IsFalse(selection.Intersects(41, int.MaxValue));
+        Assert.IsFalse(selection.Intersects(25, 24));
+
+        var snapshot = selection.CaptureSnapshot(19, 31);
+        selection.Clear();
+        CollectionAssert.AreEqual(new[] { 19, 20, 30, 31 }, snapshot.ToArray());
+    }
+
+    [TestMethod]
     public void UnchangedSelectionDoesNotRaiseChangedAgain()
     {
         var selection = new Selection();

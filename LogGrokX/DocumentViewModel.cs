@@ -103,7 +103,7 @@ namespace LogGrokX
         private void OnLinesGrown(int _)
         {
             var count = _lineProvider.Count;
-            var haveNewMarkedLines = _markedLines.Any(number => number >= _lastPublishedLineCount && number < count);
+            var haveNewMarkedLines = _markedLines.Intersects(_lastPublishedLineCount, count - 1);
             _lastPublishedLineCount = count;
             if (haveNewMarkedLines)
                 MarkedLinesChanged?.Invoke();
@@ -179,16 +179,18 @@ namespace LogGrokX
         {
             get
             {
-                foreach (var lineNumber in _markedLines.Snapshot()
-                             .Where(number => number >= 0 && number < _lineProvider.Count))
+                var lines = new (int, string)[1];
+                foreach (var lineNumber in LoadedMarkedLineNumbers)
                 {
-                    var lines = new (int, string)[1];
-                    if (!TryFetchLines(lineNumber, lines))
+                    if (!TryGetTransformedLine(lineNumber, lines, out var text))
                         yield break;
-                    yield return (lineNumber, _transformationPerformer.Transform(lines[0].Item2));
+                    yield return (lineNumber, text);
                 }
             }
         }
+
+        internal Selection.SelectionSnapshot LoadedMarkedLineNumbers =>
+            _isClosed ? default : _markedLines.CaptureSnapshot(0, _lineProvider.Count - 1);
 
         public Selection MarkedLines => _markedLines;        
         
@@ -227,7 +229,20 @@ namespace LogGrokX
         public string GetTransformedLine(int lineNumber)
         {
             var lines = new (int, string)[1];
-            return TryFetchLines(lineNumber, lines) ? _transformationPerformer.Transform(lines[0].Item2) : string.Empty;
+            TryGetTransformedLine(lineNumber, lines, out var text);
+            return text;
+        }
+
+        internal bool TryGetTransformedLine(int lineNumber, Span<(int, string)> buffer, out string text)
+        {
+            if (TryFetchLines(lineNumber, buffer[..1]))
+            {
+                text = _transformationPerformer.Transform(buffer[0].Item2);
+                return true;
+            }
+
+            text = string.Empty;
+            return false;
         }
 
         private bool TryFetchLines(int start, Span<(int, string)> lines)

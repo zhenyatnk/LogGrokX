@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using LogGrokX.Data;
 using LogGrokX.Data.Index;
@@ -10,8 +11,9 @@ public class FilterSettings : IFilterSettings
 {
     private readonly Dictionary<int, HashSet<string>> _exclusions = new();
     private readonly IComponentIndexer _indexer;
+    private IReadOnlyDictionary<int, IEnumerable<string>>? _exclusionsSnapshot;
 
-        public bool HaveExclusions => _exclusions.Values.Any(exclusions => exclusions.Count > 0);
+        public bool HaveExclusions => _exclusions.Count != 0;
 
         public (long From, long To)? TimeRange { get; private set; }
 
@@ -32,17 +34,11 @@ public class FilterSettings : IFilterSettings
             _indexer = indexer;
         }
 
-        public IReadOnlyDictionary<int, IEnumerable<string>> Exclusions
-        {
-            get
-            {
-                return _exclusions
-                    .Where(kv => kv.Value.Count > 0)
-                    .ToDictionary(
-                        kv => kv.Key,
-                        kv => kv.Value as IEnumerable<string>);
-            }
-        }
+        public IReadOnlyDictionary<int, IEnumerable<string>> Exclusions =>
+            _exclusionsSnapshot ??= _exclusions.Count == 0
+                ? ReadOnlyDictionary<int, IEnumerable<string>>.Empty
+                : new ReadOnlyDictionary<int, IEnumerable<string>>(_exclusions.ToDictionary(
+                    pair => pair.Key, pair => (IEnumerable<string>)Array.AsReadOnly(pair.Value.ToArray())));
 
         public bool this[(int component, string value) arg]
         {
@@ -54,26 +50,24 @@ public class FilterSettings : IFilterSettings
             }
             set
             {
-                var areExclusionsExist = _exclusions.TryGetValue(arg.component, out var componentExclusions);
-
-                if (value && componentExclusions != null)
+                _exclusions.TryGetValue(arg.component, out var componentExclusions);
+                if (value)
                 {
-                    componentExclusions.Remove(arg.value);
-                    ExclusionsChanged?.Invoke();
+                    if (componentExclusions?.Remove(arg.value) != true)
+                        return;
+                    if (componentExclusions.Count == 0)
+                        _exclusions.Remove(arg.component);
+                    OnExclusionsChanged();
+                    return;
                 }
-                else
-                {
-                    if (!areExclusionsExist)
-                    {
-                        componentExclusions = new HashSet<string>();
-                        _exclusions[arg.component] = componentExclusions;
-                    }
 
-                    if (componentExclusions?.Add(arg.value) is true)
-                    {
-                        ExclusionsChanged?.Invoke();
-                    }
+                if (componentExclusions == null)
+                {
+                    componentExclusions = new HashSet<string>();
+                    _exclusions.Add(arg.component, componentExclusions);
                 }
+                if (componentExclusions.Add(arg.value))
+                    OnExclusionsChanged();
             }
         }
 
@@ -96,12 +90,22 @@ public class FilterSettings : IFilterSettings
         public void ClearAllExclusions()
         {
             _exclusions.Clear();
-            ExclusionsChanged?.Invoke();
+            OnExclusionsChanged();
         }
 
         public void SetExclusions(int indexedComponent, IEnumerable<string> componentValuesToExclude)
         {
-            _exclusions[indexedComponent] = componentValuesToExclude.ToHashSet();
+            var exclusions = componentValuesToExclude.ToHashSet();
+            if (exclusions.Count == 0)
+                _exclusions.Remove(indexedComponent);
+            else
+                _exclusions[indexedComponent] = exclusions;
+            OnExclusionsChanged();
+        }
+
+        private void OnExclusionsChanged()
+        {
+            _exclusionsSnapshot = null;
             ExclusionsChanged?.Invoke();
         }
 
