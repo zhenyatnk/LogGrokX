@@ -8,6 +8,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using LogGrokX.Controls.ListControls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests;
@@ -15,6 +16,17 @@ namespace LogGrokX.Tests;
 [TestClass]
 public sealed class BulkSelectionTests
 {
+    [STATestMethod]
+    public void MarkedLinesCopyAvailabilityUsesTheCurrentSelection()
+    {
+        var list = new MarkedLinesListView { ItemsSource = new[] { "first", "last" } };
+        Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+        list.SelectedIndex = 1;
+        Assert.IsTrue(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+        list.UnselectAll();
+        Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+    }
+
     [TestMethod]
     public async Task CopyUsesBoundedWorkAndPreservesLineFormatting()
     {

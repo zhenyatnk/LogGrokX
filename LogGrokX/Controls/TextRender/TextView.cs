@@ -460,7 +460,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             return new Size(0, 0);
         }
 
-        if (_textLines == null || _cachedTextModel != text || !_cachedWidth.Equals(constraint.Width) ||
+        if (_textLines == null || _cachedTextModel != text || _cachedWidth < constraint.Width ||
             _isCollapsibleStateDirty || Math.Abs(_cachedFontSize - FontSize) > 0.001)
         { 
             var canReuseTextLines = _textLines != null && _cachedTextModel == text &&

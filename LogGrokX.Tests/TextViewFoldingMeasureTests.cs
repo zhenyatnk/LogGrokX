@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media;
 using LogGrokX.Controls.TextRender;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -45,6 +46,27 @@ namespace LogGrokX.Tests
                 textView.FoldingManager.ResetToDefaultCommand!.Execute(null);
                 textView.Measure(Infinite);
                 Assert.AreEqual(defaultSize, textView.DesiredSize);
+            });
+        }
+
+        [TestMethod]
+        public void NarrowerMeasureReusesGlyphLinesUntilWidthExceedsCache()
+        {
+            RunOnSta(() =>
+            {
+                var view = new TextView { TextModel = new TextModel(9, new string('W', 512)) };
+                view.Measure(new Size(400, double.PositiveInfinity));
+                view.Arrange(new Rect(view.DesiredSize));
+                var content = (TextControl)VisualTreeHelper.GetChild(view, 0);
+                var original = content.TextLines![0].glyphLine;
+
+                view.Measure(new Size(200, double.PositiveInfinity));
+                Assert.AreSame(original, content.TextLines![0].glyphLine);
+                view.Measure(new Size(300, double.PositiveInfinity));
+                Assert.AreSame(original, content.TextLines![0].glyphLine);
+
+                view.Measure(new Size(600, double.PositiveInfinity));
+                Assert.AreNotSame(original, content.TextLines![0].glyphLine);
             });
         }
 

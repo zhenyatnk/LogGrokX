@@ -165,10 +165,7 @@ namespace LogGrokX.MarkedLines
 
                 if (version != _updateVersion)
                     return;
-                _markedLines = new ObservableCollection<MarkedLineViewModel>(updatedLines);
-                _firstLineByDocument = updatedStarts;
-                InvokePropertyChanged(nameof(MarkedLines));
-                InvokePropertyChanged(nameof(HaveMarkedLines));
+                PublishLines(updatedLines, updatedStarts);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -178,6 +175,52 @@ namespace LogGrokX.MarkedLines
                 _updateDepth--;
                 BulkOperations.Complete(cancellationToken);
             }
+        }
+
+        private void PublishLines(List<MarkedLineViewModel> updatedLines,
+            Dictionary<DocumentViewModel, int> updatedStarts)
+        {
+            var previousCount = _markedLines.Count;
+            var commonCount = Math.Min(previousCount, updatedLines.Count);
+            var firstChanged = 0;
+            while (firstChanged < commonCount && ReferenceEquals(_markedLines[firstChanged], updatedLines[firstChanged]))
+                firstChanged++;
+
+            var countChange = updatedLines.Count - previousCount;
+            if (countChange == 0 && firstChanged == commonCount)
+                return;
+
+            var singleEdit = countChange is -1 or 1;
+            if (singleEdit)
+            {
+                var previousOffset = countChange < 0 ? 1 : 0;
+                var updatedOffset = countChange > 0 ? 1 : 0;
+                for (var index = firstChanged; index < commonCount; index++)
+                {
+                    if (ReferenceEquals(_markedLines[index + previousOffset], updatedLines[index + updatedOffset]))
+                        continue;
+                    singleEdit = false;
+                    break;
+                }
+            }
+
+            _firstLineByDocument = updatedStarts;
+            if (!singleEdit)
+            {
+                _markedLines = new ObservableCollection<MarkedLineViewModel>(updatedLines);
+                InvokePropertyChanged(nameof(MarkedLines));
+            }
+            else if (countChange > 0)
+            {
+                _markedLines.Insert(firstChanged, updatedLines[firstChanged]);
+            }
+            else
+            {
+                _markedLines.RemoveAt(firstChanged);
+            }
+
+            if ((previousCount == 0) != (updatedLines.Count == 0))
+                InvokePropertyChanged(nameof(HaveMarkedLines));
         }
     }
 }

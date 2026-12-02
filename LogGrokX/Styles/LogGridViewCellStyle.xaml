@@ -90,7 +90,7 @@
     </DataTemplate>
     <DataTemplate x:Key="NormalTemplate" DataType="{x:Type logGrokCore:LinePartViewModel}">
         <textRender:TextView 
-            Tag="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type listControls:ListView}}}"
+            Tag="{Binding RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type listControls:BaseListView}}}"
             FontSize="{DynamicResource LogFontSize}"
             TextModel="{Binding TextModel, Mode=OneWay}" />
     </DataTemplate>

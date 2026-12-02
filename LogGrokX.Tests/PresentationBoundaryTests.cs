@@ -18,6 +18,8 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Threading;
 using System.Xml.Linq;
+using AvalonDock;
+using AvalonDock.Layout;
 using AvalonDock.Themes;
 using AvalonDock.Themes.VS2013.Themes;
 using LogGrokX.Controls;
@@ -245,7 +247,6 @@ public sealed class PresentationBoundaryTests
                 Assert.AreEqual(2, model.MarkedLinesViewModel.MarkedLines.Count);
 
                 var resources = LoadMarkedResources();
-                resources.MergedDictionaries.Insert(0, ProfileColumnSizingTests.LoadAppResources());
                 var host = new ContentControl
                 {
                     Content = model.MarkedLinesViewModel,
@@ -265,6 +266,9 @@ public sealed class PresentationBoundaryTests
                     Assert.AreEqual(2, list.Items.Count);
                     Assert.AreEqual(2, list.Items.Groups!.Count);
                     CollectionAssert.AreEquivalent(model.Documents.ToArray(), list.Items.Groups.Cast<CollectionViewGroup>().Select(group => group.Name).ToArray());
+                    var textViews = list.GetVisualChildren<TextView>().ToArray();
+                    Assert.AreEqual(4, textViews.Length);
+                    Assert.IsTrue(textViews.All(view => ReferenceEquals(list, view.Tag)));
                     var clearButtons = host.GetVisualChildren<Button>()
                         .Where(button => ReferenceEquals(button.Command, list.ClearDocumentMarksCommand)).ToArray();
                     Assert.AreEqual(2, clearButtons.Length);
@@ -285,6 +289,106 @@ public sealed class PresentationBoundaryTests
                     Assert.AreEqual(1, list.Items.Count);
                     Assert.AreEqual(1, list.Items.Groups.Count);
                     Assert.AreEqual(0, navigationCount, "Removing the current marked row must not activate another row.");
+                }
+                finally { window.Close(); }
+            }
+            finally
+            {
+                foreach (var path in Directory.GetFiles(directory)) File.Delete(path);
+                Directory.Delete(directory);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void DockedMarkedLinesKeepTheirRowsWhileSelectingAndChangingOneMark()
+    {
+        RunOnSta(() =>
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "loggrokx-docked-marks-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            try
+            {
+                var settingsPath = Path.Combine(directory, "settings.yaml");
+                File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
+                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                var path = Path.Combine(directory, "lines.log");
+                File.WriteAllLines(path, ["first", "middle", "last"]);
+                model.AddDocument(path);
+                var document = model.Documents.Single();
+                WaitFor(() => !document.LogViewModel.IsLoading);
+                using (document.MarkedLines.BeginBulkUpdate())
+                {
+                    document.MarkedLines.Add(0);
+                    document.MarkedLines.Add(2);
+                }
+
+                var marked = model.MarkedLinesViewModel;
+                var resources = LoadMarkedResources();
+                var host = new ContentControl
+                {
+                    Content = marked,
+                    ContentTemplate = (DataTemplate)resources[new DataTemplateKey(typeof(MarkedLinesViewModel))]
+                };
+                var panel = new LayoutAnchorable { Title = "Marked lines", Content = host };
+                var layout = new LayoutPanel(new LayoutDocumentPane());
+                layout.Children.Add(new LayoutAnchorablePane(panel));
+                var dock = new DockingManager
+                {
+                    Theme = new Vs2013LightTheme(),
+                    Layout = new LayoutRoot { RootPanel = layout }
+                };
+                var window = CreateWindow(dock);
+                window.Resources.MergedDictionaries.Add(resources);
+                try
+                {
+                    window.Show();
+                    window.UpdateLayout();
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Assert.IsFalse(panel.IsAutoHidden);
+                    var list = host.GetVisualChildren<MarkedLinesListView>().Single();
+                    var collection = marked.MarkedLines;
+                    var source = list.ItemsSource;
+                    var group = list.Items.Groups!.Cast<CollectionViewGroup>().Single();
+                    var first = collection[0];
+                    var last = collection[1];
+                    var firstContainer = ContainerFor(first);
+                    var lastContainer = ContainerFor(last);
+                    var changes = new List<NotifyCollectionChangedEventArgs>();
+                    ((INotifyCollectionChanged)list.Items).CollectionChanged += (_, change) => changes.Add(change);
+
+                    document.LogViewModel.CurrentItemIndex = 1;
+                    list.Items.MoveCurrentToPosition(1);
+                    window.UpdateLayout();
+                    Assert.AreSame(last, list.SelectedItem);
+                    Assert.AreEqual(0, changes.Count, "Moving the selection must not refresh the collection.");
+
+                    document.MarkedLines.Add(1);
+                    window.UpdateLayout();
+                    Assert.AreSame(collection, marked.MarkedLines);
+                    Assert.AreSame(source, list.ItemsSource);
+                    Assert.AreSame(group, list.Items.Groups!.Cast<CollectionViewGroup>().Single());
+                    Assert.AreSame(last, list.SelectedItem);
+                    Assert.AreSame(firstContainer, ContainerFor(first));
+                    Assert.AreSame(lastContainer, ContainerFor(last));
+                    var add = changes.Single();
+                    Assert.AreEqual(NotifyCollectionChangedAction.Add, add.Action);
+                    Assert.AreEqual(1, add.NewStartingIndex);
+                    Assert.AreEqual(1, ((MarkedLineViewModel)add.NewItems![0]!).Index);
+
+                    changes.Clear();
+                    document.MarkedLines.Remove(1);
+                    window.UpdateLayout();
+                    Assert.AreSame(collection, marked.MarkedLines);
+                    Assert.AreSame(last, list.SelectedItem);
+                    Assert.AreSame(firstContainer, ContainerFor(first));
+                    Assert.AreSame(lastContainer, ContainerFor(last));
+                    var remove = changes.Single();
+                    Assert.AreEqual(NotifyCollectionChangedAction.Remove, remove.Action);
+                    Assert.AreEqual(1, remove.OldStartingIndex);
+
+                    BaseLogListViewItem ContainerFor(MarkedLineViewModel item) =>
+                        list.GetVisualChildren<BaseLogListViewItem>().Single(row => ReferenceEquals(row.Content, item));
                 }
                 finally { window.Close(); }
             }
@@ -329,20 +433,6 @@ public sealed class PresentationBoundaryTests
             Assert.AreEqual(1, drawing.Children.Count);
             Assert.AreEqual(new Rect(0, 0, 500, 30), drawing.Bounds);
             Assert.AreEqual(9_999, minimap.Markers!.Cast<int>().Count());
-        });
-    }
-
-    [TestMethod]
-    public void MarkedLinesCopyAvailabilityUsesTheCurrentSelection()
-    {
-        RunOnSta(() =>
-        {
-            var list = new MarkedLinesListView { ItemsSource = new[] { "first", "last" } };
-            Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
-            list.SelectedIndex = 1;
-            Assert.IsTrue(RoutedCommands.CopyToClipboard.CanExecute(null, list));
-            list.UnselectAll();
-            Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
         });
     }
 
@@ -624,6 +714,7 @@ public sealed class PresentationBoundaryTests
 
     private static ResourceDictionary LoadMarkedResources()
     {
+        var appResources = ProfileColumnSizingTests.LoadAppResources();
         var root = LoadMarkedTemplate().Root!;
         XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -640,7 +731,9 @@ public sealed class PresentationBoundaryTests
                      attribute.Value.StartsWith("clr-namespace:LogGrokX", StringComparison.Ordinal)))
             attribute.Value += ";assembly=LogGrokX";
         var context = new ParserContext { BaseUri = new Uri("pack://application:,,,/LogGrokX;component/Styles/MarkedLinesViewTemplate.xaml") };
-        return (ResourceDictionary)XamlReader.Parse(root.ToString(), context);
+        var resources = (ResourceDictionary)XamlReader.Parse(root.ToString(), context);
+        resources.MergedDictionaries.Insert(0, appResources);
+        return resources;
     }
 
     private static Window CreateWindow(object content) => new()
