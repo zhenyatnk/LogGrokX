@@ -98,7 +98,28 @@ namespace LogGrokX.Tests
             const string markers = "[Thread-12] [INFO] [error] [12:30:45] [1..3] [true-ish] {CorrelationId}";
             string[] json = ["[-12.5e+3,0]", "[1/* note */,2,]", "[true,1]", "[false,2]", "[null,3]",
                 "[/* note */1,2,]", "{\"event\":1}"];
-            var source = markers + " " + string.Join(" ", json);
+            CollectionAssert.AreEqual(json, GetFoldableJsonWithoutExceptions(markers + " " + string.Join(" ", json)));
+        }
+
+        [TestMethod]
+        [DataRow("{\"number\":1..3}")]
+        [DataRow("{\"nested\":{\"number\":-12...}}")]
+        [DataRow("[\"value\", /* comment */ 3..5]")]
+        [DataRow("[2, // note\r\n -4..6]")]
+        [DataRow("{\"number\":123.}")]
+        [DataRow("[\"C:\\Program Files\"]")]
+        public void RejectsMalformedDecimalsAndEscapesWithoutJsonExceptions(string malformed)
+        {
+            string[] json = ["{\"message\":\"1..3\",\"path\":\"C:\\\\Program Files\",\"number\":-1.25e+2}", "[1.5 /* comment */,2e-6]",
+                "{\"number\":/* 5..7 */ 12.5}", "[0, // 5..7\r\n -2.25]"];
+
+            CollectionAssert.AreEqual(Array.Empty<string>(), GetFoldableJsonWithoutExceptions(malformed));
+            var source = malformed + " text " + string.Join(" text ", json);
+            CollectionAssert.AreEqual(json, GetFoldableJsonWithoutExceptions(source));
+        }
+
+        private static string[] GetFoldableJsonWithoutExceptions(string source)
+        {
             var threadId = Environment.CurrentManagedThreadId;
             var exceptions = 0;
             string[] detected;
@@ -115,7 +136,7 @@ namespace LogGrokX.Tests
             }
 
             Assert.AreEqual(0, exceptions);
-            CollectionAssert.AreEqual(json, detected);
+            return detected;
 
             void OnFirstChance(object sender, FirstChanceExceptionEventArgs args)
             {
