@@ -393,18 +393,28 @@ public class TextModel : IReadOnlyList<StringRange>
             if (enableOriginalTextSearch)
                 _originalStructuredSource = source;
             (_textLines, CollapsibleRanges) = GetStructuredProperties(source, structuredRanges);
+            return;
         }
-        else
+
+        _sourceText = StringRange.FromString(TextOperations.Normalize(source, viewSettings));
+        _plainSource = source;
+        if (source.Length >= viewSettings.BigLineSize || !StringRange.FromString(source).IsSingleLine())
         {
+            var normalizationSettings = viewSettings;
+            var sourceLineCount = 0;
             var textLines = source.Tokenize()
-                .SelectMany(c => TextOperations.Normalize(c, viewSettings).Tokenize())
+                .SelectMany(line =>
+                {
+                    sourceLineCount++;
+                    return TextOperations.Normalize(line, normalizationSettings).Tokenize();
+                })
                 .ToList();
             if (textLines.Count > 1)
             {
                 _textLines = textLines;
             }
 
-            if (source.Tokenize().Count() > CollapseToLines + 1)
+            if (sourceLineCount > CollapseToLines + 1)
             {
                 var linesToCollapse = textLines.Count - CollapseToLines;
                 CollapsibleRanges = new List<(int start, int length)>
@@ -416,11 +426,7 @@ public class TextModel : IReadOnlyList<StringRange>
                 {
                     { CollapseToLines, StringRange.FromString(Localization.Strings.Format("MoreLines", linesToCollapse)) }
                 };
-
             }
-            
-            _sourceText = StringRange.FromString(TextOperations.Normalize(source, viewSettings));
-            _plainSource = source;
         }
     }
 
