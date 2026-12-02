@@ -47,7 +47,7 @@ namespace LogGrokX.Controls.ListControls
 
         private void CanExecuteCopyToClipboard(object _, CanExecuteRoutedEventArgs args)
         {
-            args.CanExecute = GetSelectedIndices().Any();
+            args.CanExecute = HasSelectedItems;
             args.Handled = true;
         }
 
@@ -118,6 +118,8 @@ namespace LogGrokX.Controls.ListControls
             _selectionOperationCancellation?.Dispose();
             _selectionOperationCancellation = null;
         }
+
+        protected virtual bool HasSelectedItems => GetSelectedIndices().Any();
 
         protected abstract IEnumerable<int> GetSelectedIndices();
 
