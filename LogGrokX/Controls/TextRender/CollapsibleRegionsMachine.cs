@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -6,7 +6,9 @@ namespace LogGrokX.Controls.TextRender;
 
 public abstract class Outline
 {
-    public static Outline None => new None();
+    private static readonly Outline NoneInstance = new None();
+
+    public static Outline None => NoneInstance;
 }
 
 public sealed class None : Outline

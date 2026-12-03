@@ -22,6 +22,7 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
         private FieldValueMapper[]? _resolvedValueMappers;
         private int _resolvedValueMappersVersion = -1;
         private LinePartViewModel? _emptyPart;
+        private string? _trimmed;
 
         public LineViewModel(int index, string sourceString, ILineParser parser, Selection markedLines,
             TransformationPerformer transformationPerformer, DisplaySettingsMonitor displaySettings, FieldValueMapper[]? valueMappers = null,
@@ -127,7 +128,7 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
 
         public override string ToString()
         {
-            return _transformResult.TrimEnd();
+            return _trimmed ??= _transformResult.TrimEnd();
         }
 
         public override string GetDisplayText(TextViewSharedFoldingState? foldingState)

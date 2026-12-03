@@ -12,6 +12,27 @@ namespace LogGrokX.Tests
         private const string Json = "{\"a\":1,\"b\":[1,2]}";
 
         [TestMethod]
+        [DataRow("", "")]
+        [DataRow("message \t\r\n", "message")]
+        public void ShortSingleLineRetainsItsTrimmedDisplay(string source, string expected)
+        {
+            var model = new TextModel(1, source);
+
+            Assert.AreEqual(1, model.Count);
+            Assert.AreEqual(expected, model[0].ToString());
+            Assert.IsNull(model.CollapsibleRanges);
+        }
+
+        [TestMethod]
+        public void ShortPlainTextKeepsAWhitespaceOnlySecondVisualLine()
+        {
+            var model = new TextModel(1, "message\n  ");
+
+            Assert.AreEqual(2, model.Count);
+            Assert.AreEqual("  ", model[1].ToString());
+        }
+
+        [TestMethod]
         public void CollapsedTailOfManyLinesIsCopiedFully()
         {
             var lines = Enumerable.Range(0, 50).Select(i => $"line {i}").ToArray();
