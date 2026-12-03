@@ -218,6 +218,16 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        [DataRow("{\"payload\":\"<ok><item>1</item></ok>\\n<root>\\n<item>value\\n</root>\"}")]
+        [DataRow("{\"payload\":\"<ok><item>1</item></ok>\\n<a>\\ntext\\n</a>\"}")]
+        public void OnlyValidatedXmlInsideJsonStringGetsFolding(string source)
+        {
+            var model = new TextModel(1, source);
+
+            Assert.AreEqual(2, model.CollapsibleRanges!.Count);
+        }
+
+        [TestMethod]
         public void XmlInsideJsonStringPreservesLiteralBackslashN()
         {
             const string source = "{\"payload\":\"literal \\\\n before <root><item>value</item></root> literal \\\\n after\"}";
