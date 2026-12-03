@@ -1,0 +1,7 @@
+{"event":"soap.request","payload":"<soap:Envelope xmlns:soap=\"https://schemas.xmlsoap.org/soap/envelope/\"><soap:Header><messageId>req-2001</messageId></soap:Header><soap:Body><getOrder><orderId>2001</orderId></getOrder></soap:Body></soap:Envelope>"}
+{"event":"xml.cdata","payload":"<message><metadata><createdBy>demo</createdBy></metadata><content><![CDATA[<raw><text>unchanged</text></raw>]]></content><!-- trailing note --></message>"}
+{"event":"xml.multiple_values","request":"<request><id>2002</id><options><verbose>true</verbose></options></request>","response":"<response><status>ok</status><elapsedMs>17</elapsedMs></response>"}
+{"event":"xml.inline","payload":"prefix <root><first>1</first><second>2</second></root> suffix"}
+{"event":"xml.literal_newline","payload":"literal \\n before <root><item>value</item></root> literal \\n after"}
+{"event":"xml.unicode","payload":"<документ><пользователь имя=\"Алиса\"><сообщение>Привет 😀</сообщение></пользователь></документ>","status":"ok"}
+{"event":"xml.invalid","payload":"<root><item>unclosed</root>","note":"This line intentionally stays compact"}

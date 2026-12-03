@@ -66,8 +66,11 @@ JSON folding lives in `Controls/TextRender` (`TextView`,
 JSON and XML fragments are detected by `TextOperations.GetStructuredRanges`
 (outer range wins on overlap), formatted by `FormatInlineStructured`, and
 `TextModel` builds collapsible line ranges from braces and brackets (JSON) or
-`GetXmlElementRanges` (XML). XML is recognized only when the root element has
-child elements, so text like `List<int>` or `<br/>` stays plain (#49).
+`GetXmlElementRanges` (XML). XML fragments inside JSON string values are also
+formatted and folded, retaining JSON string escaping and original-source mapping
+through whitespace and XML attribute quote normalization. XML is recognized only
+when the root element has child elements, so text like `List<int>` or `<br/>`
+stays plain (#49).
 `ViewSettings.UseMessageFoldingGutter` (Settings -> View, default on) reserves
 the 12 DIP folding gutter for every Message line, including plain text. It is
 published through `FoldingLayoutOptions.Instance.UseMessageGutter` on settings
@@ -553,8 +556,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   mixed JSON+XML. The XML builder preserves text-node whitespace and fails
   closed on entity/attribute normalization. `TextView` merges these with direct
   matches and deduplicates/clips them; `TextControl` invalidates highlight
-  geometry when `TextLines` changes. Non-whitespace changes, plain, decoded and
-  value-mapped models use only displayed-text matching and fall back to the
+  geometry when `TextLines` changes. Unsupported non-whitespace changes, plain,
+  decoded and value-mapped models use only displayed-text matching and fall back to the
   displayed term for Alt+click. `SearchHighlightPattern` instruments consuming
   `.*` / `.*?` in a secondary regex only for presentation: explicit ranges use
   `HighlightBrush`, wildcard captures use the dimmer `WildcardHighlightBrush`

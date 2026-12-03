@@ -1,0 +1,5 @@
+2026-12-03 12:00:00.100 INF Thread-01 SoapClient Request created {"requestId":"req-1001","payload":"<envelope><header><messageId>req-1001</messageId></header><body><order id=\"1001\"><customer>Alice</customer><total currency=\"USD\">42.50</total></order></body></envelope>"}
+2026-12-03 12:00:00.245 INF Thread-01 SoapClient Response received {"requestId":"req-1001","payload":"<?xml version=\"1.0\" encoding=\"utf-8\"?><response><status>accepted</status><items><item id=\"1\">first</item><item id=\"2\">second</item></items></response>"}
+2026-12-03 12:00:00.410 DBG Thread-02 XmlTransformer Transformation finished {"source":"<catalog><book id=\"b1\"><title>LogGrokX</title><tags><tag>logs</tag><tag>xml</tag></tags></book></catalog>","result":"<report><summary><count>1</count></summary></report>"}
+2026-12-03 12:00:00.575 WRN Thread-03 SoapClient Invalid XML kept compact {"requestId":"req-1004","payload":"<root><item>unfinished</root>"}
+2026-12-03 12:00:00.740 INF Thread-04 TextProcessor Plain comparisons stay unchanged {"expression":"left < right && right > 0","payload":"<a>text without child elements</a>"}

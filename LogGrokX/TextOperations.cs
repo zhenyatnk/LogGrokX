@@ -28,6 +28,10 @@ namespace LogGrokX
             AllowTrailingCommas = true,
             CommentHandling = JsonCommentHandling.Skip,
         };
+        private static readonly JsonSerializerOptions JsonStringSerializerOptions = new()
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
 
         public static StringRange Normalize(StringRange stringRange, ViewSettings settings)
         {
@@ -260,10 +264,16 @@ namespace LogGrokX
         }
 
         public static (string text, List<(int start, int length, StructuredTextKind kind)> ranges) FormatInlineStructured(
-            string source, IReadOnlyList<(int start, int length, StructuredTextKind kind)> ranges)
+            string source, IReadOnlyList<(int start, int length, StructuredTextKind kind)> ranges) =>
+            FormatInlineStructured(source, ranges, out _);
+
+        internal static (string text, List<(int start, int length, StructuredTextKind kind)> ranges) FormatInlineStructured(
+            string source, IReadOnlyList<(int start, int length, StructuredTextKind kind)> ranges,
+            out List<(int start, int length)> embeddedXmlRanges)
         {
             var builder = new StringBuilder();
             var formattedRanges = new List<(int start, int length, StructuredTextKind kind)>(ranges.Count);
+            embeddedXmlRanges = new List<(int start, int length)>();
             var position = 0;
             for (var i = 0; i < ranges.Count; i++)
             {
@@ -273,7 +283,16 @@ namespace LogGrokX
                     builder.Append(Environment.NewLine);
 
                 var text = source.AsMemory(start, length);
-                var formatted = kind == StructuredTextKind.Json ? FormatJsonText(text) : FormatXmlText(text.ToString());
+                string formatted;
+                if (kind == StructuredTextKind.Json)
+                {
+                    formatted = FormatJsonText(text, out var jsonXmlRanges);
+                    embeddedXmlRanges.AddRange(jsonXmlRanges.Select(r => (builder.Length + r.start, r.length)));
+                }
+                else
+                {
+                    formatted = FormatXmlText(text.ToString());
+                }
                 formattedRanges.Add((builder.Length, formatted.Length, kind));
                 builder.Append(formatted);
                 position = start + length;
@@ -781,8 +800,125 @@ namespace LogGrokX
 
         private static string FormatJsonText(string jsonString) => FormatJsonText(jsonString.AsMemory());
 
-        private static string FormatJsonText(ReadOnlyMemory<char> json) =>
-            ContainsJsonComment(json.Span) ? FormatJsonWithComments(json.ToString()) : FormatJsonTextCore(json);
+        private static string FormatJsonText(ReadOnlyMemory<char> json) => FormatJsonText(json, out _);
+
+        private static string FormatJsonText(ReadOnlyMemory<char> json,
+            out List<(int start, int length)> embeddedXmlRanges)
+        {
+            var formatted = ContainsJsonComment(json.Span)
+                ? FormatJsonWithComments(json.ToString())
+                : FormatJsonTextCore(json);
+            return FormatXmlInsideJsonStrings(formatted, out embeddedXmlRanges);
+        }
+
+        private static string FormatXmlInsideJsonStrings(string json,
+            out List<(int start, int length)> embeddedXmlRanges)
+        {
+            embeddedXmlRanges = new List<(int start, int length)>();
+            if (json.IndexOf('<') < 0 && json.IndexOf("\\u003c", StringComparison.OrdinalIgnoreCase) < 0)
+                return json;
+
+            var bytes = Encoding.UTF8.GetBytes(json);
+            var reader = new Utf8JsonReader(bytes, JsonRangeReaderOptions);
+            using var result = new MemoryStream(bytes.Length);
+            var position = 0;
+            var outputChars = 0;
+            var changed = false;
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.String)
+                    continue;
+
+                var value = reader.GetString();
+                if (value == null)
+                    continue;
+
+                var xmlRanges = GetXmlRanges(value)
+                    .Select(r => (r.start, r.length, StructuredTextKind.Xml))
+                    .ToList();
+                if (xmlRanges.Count == 0)
+                    continue;
+
+                var formatted = FormatInlineStructured(value, xmlRanges);
+                var indentation = GetJsonIndentation(bytes, (int)reader.TokenStartIndex);
+                var token = JsonSerializer.Serialize(formatted.text, JsonStringSerializerOptions);
+                token = ExpandJsonLineBreaks(token, indentation);
+                var tokenRanges = GetJsonTokenRanges(formatted.text, formatted.ranges, indentation);
+
+                var start = (int)reader.TokenStartIndex;
+                result.Write(bytes, position, start - position);
+                outputChars += Encoding.UTF8.GetCharCount(bytes, position, start - position);
+                embeddedXmlRanges.AddRange(tokenRanges.Select(r => (outputChars + r.start, r.length)));
+                var replacement = Encoding.UTF8.GetBytes(token);
+                result.Write(replacement, 0, replacement.Length);
+                outputChars += token.Length;
+                position = (int)reader.BytesConsumed;
+                changed = true;
+            }
+
+            if (!changed)
+                return json;
+
+            result.Write(bytes, position, bytes.Length - position);
+            return Encoding.UTF8.GetString(result.GetBuffer(), 0, (int)result.Length);
+        }
+
+        private static string GetJsonIndentation(byte[] json, int position)
+        {
+            var lineStart = position;
+            while (lineStart > 0 && json[lineStart - 1] != (byte)'\n')
+                lineStart--;
+
+            var length = 0;
+            while (lineStart + length < position && json[lineStart + length] is (byte)' ' or (byte)'\t')
+                length++;
+            return Encoding.UTF8.GetString(json, lineStart, length);
+        }
+
+        private static string ExpandJsonLineBreaks(string value, string indentation)
+        {
+            var builder = new StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] != '\\' || i + 1 == value.Length)
+                {
+                    builder.Append(value[i]);
+                    continue;
+                }
+
+                var escape = value[++i];
+                if (escape is not ('r' or 'n'))
+                {
+                    builder.Append('\\').Append(escape);
+                    continue;
+                }
+
+                if (escape == 'r' && i + 2 < value.Length && value[i + 1] == '\\' && value[i + 2] == 'n')
+                    i += 2;
+                builder.Append(Environment.NewLine).Append(indentation);
+            }
+
+            return builder.ToString();
+        }
+
+        private static List<(int start, int length)> GetJsonTokenRanges(string value,
+            IReadOnlyList<(int start, int length, StructuredTextKind kind)> ranges, string indentation)
+        {
+            var result = new List<(int start, int length)>(ranges.Count);
+            foreach (var range in ranges)
+            {
+                var start = GetJsonTokenPosition(value, range.start, indentation);
+                var end = GetJsonTokenPosition(value, range.start + range.length, indentation);
+                result.Add((start, end - start));
+            }
+            return result;
+        }
+
+        private static int GetJsonTokenPosition(string value, int position, string indentation)
+        {
+            var prefix = JsonSerializer.Serialize(value.Substring(0, position), JsonStringSerializerOptions);
+            return ExpandJsonLineBreaks(prefix, indentation).Length - 1;
+        }
 
         private static string FormatJsonTextCore(ReadOnlyMemory<char> json)
         {

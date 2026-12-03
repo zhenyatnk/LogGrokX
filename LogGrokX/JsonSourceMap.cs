@@ -25,6 +25,46 @@ internal sealed class JsonSourceMap : StructuredSourceMap
                 SkipWhitespace(source, ref sourceIndex);
                 SkipWhitespace(formatted, ref formattedIndex);
             }
+            else
+            {
+                var sourceNewline = JsonEscapedNewlineLength(source, sourceIndex);
+                var formattedNewline = NewlineLength(formatted, formattedIndex);
+                if (sourceNewline > 0 && formattedNewline > 0)
+                {
+                    sourceIndex += sourceNewline;
+                    formattedIndex += formattedNewline;
+                    continue;
+                }
+
+                if (sourceIndex < source.Length && formattedIndex < formatted.Length &&
+                    source[sourceIndex] != formatted[formattedIndex])
+                {
+                    if (char.IsWhiteSpace(source[sourceIndex]))
+                    {
+                        sourceIndex++;
+                        continue;
+                    }
+
+                    if (char.IsWhiteSpace(formatted[formattedIndex]))
+                    {
+                        formattedIndex++;
+                        continue;
+                    }
+                }
+
+                if (sourceIndex < source.Length && formattedIndex + 1 < formatted.Length &&
+                    source[sourceIndex] == '\'' && formatted[formattedIndex] == '\\' &&
+                    formatted[formattedIndex + 1] == '"')
+                {
+                    sourcePositions.Add(sourceIndex);
+                    formattedPositions.Add(formattedIndex);
+                    sourcePositions.Add(sourceIndex);
+                    formattedPositions.Add(formattedIndex + 1);
+                    sourceIndex++;
+                    formattedIndex += 2;
+                    continue;
+                }
+            }
 
             if (sourceIndex >= source.Length || formattedIndex >= formatted.Length)
                 break;
@@ -65,6 +105,22 @@ internal sealed class JsonSourceMap : StructuredSourceMap
         return TryCreate(source, formatted, out var map) &&
                map!.TryGetSubstring(start, length, out result);
     }
+
+    private static int JsonEscapedNewlineLength(string text, int position)
+    {
+        if (position + 1 >= text.Length || text[position] != '\\')
+            return 0;
+        if (text[position + 1] == 'n')
+            return 2;
+        return text[position + 1] == 'r'
+            ? position + 3 < text.Length && text[position + 2] == '\\' && text[position + 3] == 'n' ? 4 : 2
+            : 0;
+    }
+
+    private static int NewlineLength(string text, int position) =>
+        position < text.Length && text[position] == '\n' ? 1 :
+        position + 1 < text.Length && text[position] == '\r' && text[position + 1] == '\n' ? 2 :
+        position < text.Length && text[position] == '\r' ? 1 : 0;
 
     private static void SkipWhitespace(string text, ref int position)
     {

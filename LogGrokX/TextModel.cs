@@ -433,20 +433,22 @@ public class TextModel : IReadOnlyList<StringRange>
     private (List<StringRange> textLines, List<(int start, int length)> collapsibleRanges)
         GetStructuredProperties(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges)
     {
-        var (text, formattedRanges) = TextOperations.FormatInlineStructured(source, structuredRanges);
+        var (text, formattedRanges) = TextOperations.FormatInlineStructured(source, structuredRanges,
+            out var embeddedXmlRanges);
         if (_originalStructuredSource != null)
         {
             _formattedStructuredText = text;
             _originalStructuredRanges = structuredRanges;
             _formattedStructuredRanges = formattedRanges;
         }
-        return GetCollapsibleRanges(text, formattedRanges);
+        return GetCollapsibleRanges(text, formattedRanges, embeddedXmlRanges);
     }
 
     private static readonly SearchValues<char> StructuredScanChars = SearchValues.Create("{}[]\"/");
 
     private static (List<StringRange> textLines, List<(int start, int length)> ranges)
-        GetCollapsibleRanges(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges)
+        GetCollapsibleRanges(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges,
+            IReadOnlyList<(int start, int length)> embeddedXmlRanges)
     {
         var lines = source.Tokenize().ToList();
         var lengthsByStart = new Dictionary<int, int>();
@@ -476,6 +478,10 @@ public class TextModel : IReadOnlyList<StringRange>
             bracesStack.Pop();
             return prev.position;
         }
+
+        foreach (var (offset, length) in embeddedXmlRanges)
+        foreach (var (open, close) in TextOperations.GetXmlElementRanges(source.AsSpan(offset, length)))
+            AddInterval(open + offset, close - open);
 
         foreach (var (offset, length, kind) in structuredRanges)
         {
