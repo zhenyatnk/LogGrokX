@@ -524,9 +524,8 @@ namespace LogGrokX.MergedView
                 var schema = data != null ? _cachedSchema! : MergedSchema.Build(AvailableDocuments);
                 var schemaChanged = !HasSameSchema(schema);
                 var exclusions = schemaChanged
-                    ? new Dictionary<int, IEnumerable<string>>()
-                    : _filterSettings.Exclusions.ToDictionary(pair => pair.Key,
-                        pair => (IEnumerable<string>)pair.Value.ToArray());
+                    ? ReadOnlyDictionary<int, IEnumerable<string>>.Empty
+                    : _filterSettings.Exclusions;
                 var range = CaptureRange();
                 if (data == null)
                 {

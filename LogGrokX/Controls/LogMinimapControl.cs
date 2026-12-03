@@ -148,6 +148,8 @@ namespace LogGrokX.Controls
 
         private INotifyCollectionChanged? _observableMarkers;
         private INotifyCollectionChanged? _observableMatchBuckets;
+        private DrawingGroup? _markerDrawing;
+        private (double Width, double Height, int Count, Brush Brush, bool Opaque) _markerDrawingOptions;
 
         private DragHandle _dragHandle;
         private double _dragLowerValue;
@@ -583,20 +585,79 @@ namespace LogGrokX.Controls
         {
             var markers = Markers;
             var count = ItemCount;
-            if (markers == null || count <= 0)
+            var brush = MarkerBrush;
+            if (markers == null || count <= 0 || brush == null)
                 return;
 
             var markerWidth = Math.Min(2.0, width);
+            if (markers is not Selection.SelectionSnapshot && _observableMarkers == null)
+            {
+                DrawMarkerPositions(drawingContext, markers, count, width, height, markerWidth, brush);
+                return;
+            }
+
+            var opaque = brush is SolidColorBrush { Color.A: byte.MaxValue, Opacity: 1.0 };
+            var options = (width, height, count, brush, opaque);
+            if (_markerDrawing == null || _markerDrawingOptions != options)
+            {
+                var drawing = new DrawingGroup();
+                using (var context = drawing.Open())
+                {
+                    if (opaque && width / count <= markerWidth && markers is Selection.SelectionSnapshot snapshot)
+                        DrawMarkerRanges(context, snapshot.Ranges, count, width, height, markerWidth, brush);
+                    else
+                        DrawMarkerPositions(context, markers, count, width, height, markerWidth, brush);
+                }
+
+                _markerDrawing = drawing;
+                _markerDrawingOptions = options;
+            }
+
+            drawingContext.DrawDrawing(_markerDrawing);
+        }
+
+        private static double MarkerLeft(int index, int count, double width, double markerWidth) =>
+            Math.Clamp(CenterOf(index, count, width) - markerWidth / 2, 0, width - markerWidth);
+
+        private static void DrawMarkerPositions(DrawingContext context, IEnumerable markers,
+            int count, double width, double height, double markerWidth, Brush brush)
+        {
             foreach (var item in markers)
             {
                 if (item is not int index || index < 0 || index >= count)
                     continue;
 
-                var center = CenterOf(index, count, width);
-                var left = Math.Clamp(center - markerWidth / 2, 0, Math.Max(0, width - markerWidth));
-                drawingContext.DrawRectangle(MarkerBrush, null, new Rect(left, 0, markerWidth, height));
+                var left = MarkerLeft(index, count, width, markerWidth);
+                context.DrawRectangle(brush, null, new Rect(left, 0, markerWidth, height));
             }
         }
+
+        private static void DrawMarkerRanges(DrawingContext context, Selection.SelectionRange[] ranges,
+            int count, double width, double height, double markerWidth, Brush brush)
+        {
+            var left = 0.0;
+            var right = 0.0;
+            foreach (var range in ranges)
+            {
+                var first = Math.Max(0, range.Start);
+                var last = Math.Min(count - 1, range.End);
+                if (first > last)
+                    continue;
+
+                var nextLeft = MarkerLeft(first, count, width, markerWidth);
+                if (nextLeft > right)
+                {
+                    if (right > left)
+                        context.DrawRectangle(brush, null, new Rect(left, 0, right - left, height));
+                    left = nextLeft;
+                }
+                right = MarkerLeft(last, count, width, markerWidth) + markerWidth;
+            }
+
+            if (right > left)
+                context.DrawRectangle(brush, null, new Rect(left, 0, right - left, height));
+        }
+
         private void DrawSelection(DrawingContext drawingContext, double width, double height, double lowerX, double upperX)
         {
             var dim = DimBrush;
@@ -989,7 +1050,7 @@ namespace LogGrokX.Controls
             if (control._observableMarkers != null)
                 control._observableMarkers.CollectionChanged += control.OnMarkersCollectionChanged;
 
-            control.InvalidateVisual();
+            control.InvalidateMarkerDrawing();
         }
 
         private static void OnMatchBucketsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1008,7 +1069,13 @@ namespace LogGrokX.Controls
         }
 
         private void OnMarkersCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+            InvalidateMarkerDrawing();
+
+        private void InvalidateMarkerDrawing()
+        {
+            _markerDrawing = null;
             InvalidateVisual();
+        }
 
         private void OnMatchBucketsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
             InvalidateVisual();

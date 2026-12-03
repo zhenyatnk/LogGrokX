@@ -35,6 +35,8 @@ namespace LogGrokX
         private readonly TimelinePlacementService _timelinePlacementService;
         private readonly ThreadGroupingService _threadGroupingService;
         private readonly int _threadFieldIndex;
+        private IReadOnlyDictionary<int, IEnumerable<string>>? _markerExclusions;
+        private int _lastMarkerLine = -1;
         private int _currentItemIndex = -1;
         private readonly IReadOnlyList<ItemViewModel> _headerCollection;
         private readonly CancellationTokenSource _loadingCancellation = new();
@@ -73,7 +75,7 @@ namespace LogGrokX
             filterSettings.ExclusionsChanged += RefreshActiveFilters;
             filterSettings.TimeRangeChanged += UpdateFilteredCollection;
             filterSettings.LineRangeChanged += UpdateFilteredCollection;
-            markedLines.Changed += RefreshMarkers;
+            markedLines.Changed += OnMarkedLinesChanged;
 
             IReadOnlyList<ItemViewModel> lineCollection;
             (_headerCollection, lineCollection, _getIndexByValue) 
@@ -117,7 +119,7 @@ namespace LogGrokX
 
         public ObservableCollection<FilterChipViewModel> ActiveFilters { get; } = new();
 
-        public ObservableCollection<int> Markers { get; } = new();
+        public Selection.SelectionSnapshot Markers { get; private set; }
 
         public ICommand NavigateToMarkerCommand { get; }
 
@@ -237,7 +239,7 @@ namespace LogGrokX
             _filterSettings.ExclusionsChanged -= RefreshActiveFilters;
             _filterSettings.TimeRangeChanged -= UpdateFilteredCollection;
             _filterSettings.LineRangeChanged -= UpdateFilteredCollection;
-            _markedLines.Changed -= RefreshMarkers;
+            _markedLines.Changed -= OnMarkedLinesChanged;
         }
 
         public bool HaveExclusions => _filterSettings.HaveExclusions;
@@ -258,22 +260,48 @@ namespace LogGrokX
             InvokePropertyChanged(nameof(HaveExclusions));
         }
 
+        private void OnMarkedLinesChanged()
+        {
+            _markerExclusions = null;
+            RefreshMarkers();
+        }
+
         private void RefreshMarkers()
         {
-            Markers.Clear();
-
-            var totalLineCount = TotalLineCount;
+            var lastLine = TotalLineCount > 0 ? TotalLineCount - 1 : int.MaxValue;
             var exclusions = _filterSettings.Exclusions;
-            foreach (var logLineIndex in _markedLines)
+            if (ReferenceEquals(exclusions, _markerExclusions) &&
+                (lastLine == _lastMarkerLine ||
+                 !_markedLines.Intersects(Math.Min(lastLine, _lastMarkerLine) + 1, Math.Max(lastLine, _lastMarkerLine))))
             {
-                if (logLineIndex < 0 || (totalLineCount > 0 && logLineIndex >= totalLineCount))
-                    continue;
-
-                if (!_logModelFacade.Indexer.IsLineIncluded(logLineIndex, exclusions))
-                    continue;
-
-                Markers.Add(logLineIndex);
+                _lastMarkerLine = lastLine;
+                return;
             }
+
+            var canReuse = exclusions.Count == 0 || _logModelFacade.IsLoaded;
+            var markers = _markedLines.CaptureSnapshot(0, lastLine);
+            if (exclusions.Count > 0 && markers.Ranges.Length > 0)
+            {
+                var included = new List<Selection.SelectionRange>();
+                foreach (var line in markers)
+                {
+                    if (!_logModelFacade.Indexer.IsLineIncluded(line, exclusions))
+                        continue;
+                    if (included.Count > 0 && included[^1].End == line - 1)
+                        included[^1] = included[^1] with { End = line };
+                    else
+                        included.Add(new Selection.SelectionRange(line, line));
+                }
+                markers = Selection.SelectionSnapshot.Create(included.ToArray());
+            }
+
+            _lastMarkerLine = lastLine;
+            _markerExclusions = canReuse ? exclusions : null;
+            if (Markers.Ranges.AsSpan().SequenceEqual(markers.Ranges))
+                return;
+
+            Markers = markers;
+            InvokePropertyChanged(nameof(Markers));
         }
 
         public ColumnSettings ColumnSettings
@@ -487,31 +515,23 @@ namespace LogGrokX
             }
         }
 
-        private static bool HaveSameExclusions(IReadOnlyDictionary<int, IEnumerable<string>> snapshot,
-            IReadOnlyDictionary<int, IEnumerable<string>> current) =>
-            snapshot.Count == current.Count &&
-            snapshot.All(kv => current.TryGetValue(kv.Key, out var values) && values.ToHashSet().SetEquals(kv.Value));
-
         private async void UpdateFilteredCollection()
         {
             var currentItemIndex = CurrentItemIndex;
             var item = currentItemIndex > 0 && currentItemIndex < Lines.Count ? Lines[currentItemIndex] : null;
             var originalLineIndex = (item as LineViewModel)?.Index;
 
-            // Exclusions values are live HashSet<string> instances; copy them so the background
-            // task never enumerates a set that the UI thread is modifying.
-            var exclusionsCopy = _filterSettings.Exclusions.ToDictionary(kv => kv.Key,
-                kv => (IEnumerable<string>)kv.Value.ToArray());
+            var exclusions = _filterSettings.Exclusions;
             var timeRangeCopy = _filterSettings.TimeRange;
             var lineRangeCopy = _filterSettings.LineRange;
             var (headerCollection, linesCollection, getIndexByValue) 
                 = await Task.Factory.StartNew(() => _lineViewModelCollectionProvider.GetLogLinesCollection(
                     _logModelFacade.Indexer,
-                    exclusionsCopy,
+                    exclusions,
                     timeRangeCopy,
                     lineRangeCopy));
 
-            if (!HaveSameExclusions(exclusionsCopy, _filterSettings.Exclusions) ||
+            if (!ReferenceEquals(exclusions, _filterSettings.Exclusions) ||
                 _filterSettings.TimeRange != timeRangeCopy ||
                 _filterSettings.LineRange != lineRangeCopy)
             {
