@@ -132,7 +132,7 @@ namespace LogGrokX.Controls.ListControls
                 },
                 (_, args) =>
                 {
-                    args.CanExecute = GetSelectedIndices().Any();
+                    args.CanExecute = HasSelectedItems;
                     args.Handled = true;
                 }));
             ScheduleResetColumnsWidth();
@@ -376,6 +376,8 @@ namespace LogGrokX.Controls.ListControls
             ScheduleRemeasure(0);
         }
         
+        protected override bool HasSelectedItems => GetPanel()?.HasSelection == true;
+
         protected override IEnumerable<int> GetSelectedIndices() => GetPanel()?.SelectedIndices ?? Enumerable.Empty<int>();
 
         protected override long GetSelectedCount() => GetPanel()?.SelectedCount ?? 0;

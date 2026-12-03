@@ -72,6 +72,8 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         public IEnumerable<int> SelectedIndices => _selection.Snapshot();
 
+        internal bool HasSelection => _selection.Bounds.HasValue;
+
         public long SelectedCount => _selection.Count;
 
         public event Action? SelectionChanged;

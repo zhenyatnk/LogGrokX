@@ -8,6 +8,7 @@ using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
+using LogGrokX.Controls.ListControls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests;
@@ -15,16 +16,39 @@ namespace LogGrokX.Tests;
 [TestClass]
 public sealed class BulkSelectionTests
 {
+    [STATestMethod]
+    public void MarkedLinesCopyAvailabilityUsesTheCurrentSelection()
+    {
+        var list = new MarkedLinesListView { ItemsSource = new[] { "first", "last" } };
+        Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+        list.SelectedIndex = 1;
+        Assert.IsTrue(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+        list.UnselectAll();
+        Assert.IsFalse(RoutedCommands.CopyToClipboard.CanExecute(null, list));
+    }
+
     [TestMethod]
     public async Task CopyUsesBoundedWorkAndPreservesLineFormatting()
     {
         var clipboard = string.Empty;
 
-        var result = await BulkSelection.CopyAsync(new[] { "one  ", "two\0" },
+        var result = await BulkSelection.CopyAsync(new[] { "one  ", "t\0w\0\0o\0", null, "three \0 " },
             text => clipboard = text, CancellationToken.None);
 
         Assert.AreEqual(BulkCopyResult.Copied, result);
-        Assert.AreEqual("one\r\ntwo\r\n", clipboard);
+        Assert.AreEqual("one\r\ntwo\r\n\r\nthree \r\n", clipboard);
+    }
+
+    [TestMethod]
+    public async Task ClipboardLimitUsesCleanedTextLength()
+    {
+        var clipboard = string.Empty;
+        var lines = new[] { new string('\0', BulkSelection.MaxClipboardCharacters) };
+
+        var result = await BulkSelection.CopyAsync(lines, value => clipboard = value, CancellationToken.None);
+
+        Assert.AreEqual(BulkCopyResult.Copied, result);
+        Assert.AreEqual("\r\n", clipboard);
     }
 
     [TestMethod]

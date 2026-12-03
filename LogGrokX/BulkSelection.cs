@@ -44,10 +44,11 @@ namespace LogGrokX
             {
                 await ProcessAsync(lines, line =>
                 {
-                    var value = line?.TrimEnd() ?? string.Empty;
-                    if (text.Length + value.Length + 2 > MaxClipboardCharacters)
+                    var value = line.AsSpan().TrimEnd();
+                    var remaining = MaxClipboardCharacters - text.Length - 2;
+                    if (remaining < 0 || value.Length > remaining && value.Length - value.Count('\0') > remaining)
                         throw new ClipboardLimitException();
-                    text.Append(value).Append("\r\n");
+                    AppendLine(text, value);
                 }, cancellationToken, report);
             }
             catch (ClipboardLimitException)
@@ -55,7 +56,7 @@ namespace LogGrokX
                 return BulkCopyResult.TooLarge;
             }
 
-            setClipboardText(text.Replace("\0", string.Empty).ToString());
+            setClipboardText(text.ToString());
             return BulkCopyResult.Copied;
         }
 
@@ -68,17 +69,28 @@ namespace LogGrokX
             using var enumerator = lines.GetEnumerator();
             while (!cancellationToken.IsCancellationRequested && enumerator.MoveNext())
             {
-                batch.Append(enumerator.Current?.TrimEnd()).Append("\r\n");
+                AppendLine(batch, enumerator.Current.AsSpan().TrimEnd());
                 if (++count % BatchSize != 0)
                     continue;
-                await writer.WriteAsync(batch.Replace("\0", string.Empty).ToString());
+                await writer.WriteAsync(batch.ToString());
                 batch.Clear();
                 report?.Invoke(count);
                 await YieldToUiAsync();
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (batch.Length > 0)
-                await writer.WriteAsync(batch.Replace("\0", string.Empty).ToString());
+                await writer.WriteAsync(batch.ToString());
+        }
+
+        private static void AppendLine(StringBuilder target, ReadOnlySpan<char> value)
+        {
+            for (var index = value.IndexOf('\0'); index >= 0; index = value.IndexOf('\0'))
+            {
+                target.Append(value[..index]);
+                value = value[(index + 1)..].TrimStart('\0');
+            }
+
+            target.Append(value).Append("\r\n");
         }
 
         private static async Task YieldToUiAsync()
