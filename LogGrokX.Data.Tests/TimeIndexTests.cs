@@ -90,6 +90,30 @@ public class TimeIndexTests
     }
 
     [TestMethod]
+    public void DayBoundariesSnapshotChangesOnlyWhenBoundariesChange()
+    {
+        const int secondsPerDay = 86_400;
+        var index = new TimeIndex();
+        index.Add(At(0));
+        index.Add(At(secondsPerDay));
+
+        var first = index.DayBoundaries;
+        index.Add(At(secondsPerDay + 1));
+        Assert.AreSame(first, index.DayBoundaries);
+
+        index.Add(At(secondsPerDay * 2));
+        var second = index.DayBoundaries;
+        Assert.AreEqual(2, second.Count);
+        Assert.AreEqual(3, second[1]);
+        Assert.AreEqual(1, first.Count);
+        Assert.AreEqual(1, first[0]);
+
+        index.Clear();
+        Assert.AreEqual(0, index.DayBoundaries.Count);
+        Assert.AreEqual(2, second.Count);
+    }
+
+    [TestMethod]
     public void MissingTimestampReusesPreviousValue()
     {
         var index = new TimeIndex();

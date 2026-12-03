@@ -113,7 +113,7 @@ namespace LogGrokX.Data
         {
             cancellationToken.ThrowIfCancellationRequested();
             target.Clear();
-            target.AddRange(lines, static line => line.Ticks, cancellationToken);
+            target.AddRange(lines, cancellationToken);
 
             return target;
         }
