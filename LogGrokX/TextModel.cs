@@ -488,9 +488,6 @@ public class TextModel : IReadOnlyList<StringRange>
                 continue;
             }
 
-            foreach (var (open, close) in TextOperations.GetXmlElementRanges(span))
-                AddInterval(open + offset, close - open);
-
             bracesStack.Clear();
             var position = 0;
             while (position < length)
@@ -503,7 +500,10 @@ public class TextModel : IReadOnlyList<StringRange>
 
                 if (current == '"')
                 {
-                    position = SkipString(span, position);
+                    var end = SkipString(span, position);
+                    foreach (var (open, close) in TextOperations.GetXmlElementRanges(span[position..end]))
+                        AddInterval(position + open + offset, close - open);
+                    position = end;
                     continue;
                 }
 

@@ -58,7 +58,7 @@ internal class StructuredSourceMap
             return false;
 
         var sourceEnd = sourceStart + sourceLength;
-        var index = _sourcePositions.BinarySearch(sourceStart);
+        var index = FindFirst(_sourcePositions, sourceStart);
         if (index >= 0)
             formattedStart = _formattedPositions[index];
         else
@@ -68,12 +68,12 @@ internal class StructuredSourceMap
         }
 
         int formattedEnd;
-        index = _sourcePositions.BinarySearch(sourceEnd - 1);
+        index = FindLast(_sourcePositions, sourceEnd - 1);
         if (index >= 0)
             formattedEnd = _formattedPositions[index] + 1;
         else
         {
-            index = _sourcePositions.BinarySearch(sourceEnd);
+            index = FindFirst(_sourcePositions, sourceEnd);
             if (index >= 0)
                 formattedEnd = _formattedPositions[index];
             else
@@ -87,6 +87,26 @@ internal class StructuredSourceMap
             return false;
         formattedLength = formattedEnd - formattedStart;
         return true;
+    }
+
+    private static int FindFirst(List<int> positions, int value)
+    {
+        var index = positions.BinarySearch(value);
+        if (index < 0)
+            return index;
+        while (index > 0 && positions[index - 1] == value)
+            index--;
+        return index;
+    }
+
+    private static int FindLast(List<int> positions, int value)
+    {
+        var index = positions.BinarySearch(value);
+        if (index < 0)
+            return index;
+        while (index + 1 < positions.Count && positions[index + 1] == value)
+            index++;
+        return index;
     }
 
     private int MapStart(int start)

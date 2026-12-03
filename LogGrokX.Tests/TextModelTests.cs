@@ -195,8 +195,100 @@ namespace LogGrokX.Tests
             var xmlItemLine = Enumerable.Range(0, model.Count).Single(i => model[i].ToString().Contains("<item"));
 
             Assert.AreEqual(3, model.CollapsibleRanges!.Count);
-            Assert.IsTrue(model.CollapsibleRanges.Any(r => r.start == xmlRootLine && r.length > 1));
-            Assert.IsTrue(model.CollapsibleRanges.Any(r => r.start == xmlItemLine && r.length > 1));
+            var xmlRoot = model.CollapsibleRanges.Single(r => r.start == xmlRootLine && r.length > 1);
+            var xmlItem = model.CollapsibleRanges.Single(r => r.start == xmlItemLine && r.length > 1);
+
+            var collapsedRoot = model.GetDisplayedText(new HashSet<int> { xmlRoot.start });
+            StringAssert.Contains(collapsedRoot,
+                "\"payload\": \"<root><item id=\\\"1\\\"><name>a</name></item></root>\"");
+
+            var collapsedItem = model.GetDisplayedText(new HashSet<int> { xmlItem.start });
+            StringAssert.Contains(collapsedItem, "<item id=\\\"1\\\"><name>a</name></item>");
+            StringAssert.Contains(collapsedItem, Environment.NewLine + "  </root>");
+        }
+
+        [TestMethod]
+        public void XmlLikeTextInsideJsonCommentDoesNotGetFolding()
+        {
+            const string source = "{\"a\":1, /* <root>\n<item>value</item>\n</root> */ \"b\":2}";
+
+            var model = new TextModel(1, source);
+
+            Assert.AreEqual(1, model.CollapsibleRanges!.Count);
+        }
+
+        [TestMethod]
+        public void XmlInsideJsonStringPreservesLiteralBackslashN()
+        {
+            const string source = "{\"payload\":\"literal \\\\n before <root><item>value</item></root> literal \\\\n after\"}";
+
+            var displayed = new TextModel(1, source).GetDisplayedText(null);
+
+            StringAssert.Contains(displayed, "literal \\\\n before <root>");
+            StringAssert.Contains(displayed, "</root> literal \\\\n after");
+        }
+
+        [TestMethod]
+        public void XmlInsideJsonStringSupportsUnicodeAndMultipleValues()
+        {
+            const string source = "{\"first\":\"<root><item>Алиса 😀</item></root>\",\"second\":\"<root><item>東京</item></root>\"}";
+
+            var displayed = new TextModel(1, source).GetDisplayedText(null);
+
+            StringAssert.Contains(displayed, "<item>Алиса \\uD83D\\uDE00</item>");
+            StringAssert.Contains(displayed, "<item>東京</item>");
+            Assert.IsTrue(displayed.IndexOf("<item>Алиса \\uD83D\\uDE00</item>", StringComparison.Ordinal) <
+                          displayed.IndexOf("<item>東京</item>", StringComparison.Ordinal));
+        }
+
+        [TestMethod]
+        public void XmlInsideJsonStringSupportsCommentsAndTrailingCommas()
+        {
+            const string source = "{\"payload\":\"<root><item>1</item></root>\", /* note */ \"enabled\":true,}";
+
+            var displayed = new TextModel(1, source).GetDisplayedText(null);
+
+            StringAssert.Contains(displayed, Environment.NewLine + "      <item>1</item>");
+            StringAssert.Contains(displayed, "/* note */");
+        }
+
+        [TestMethod]
+        [DataRow("{\"<root><item>1</item></root>\":\"value\"}")]
+        [DataRow("{\"payload\":\"<root><item>unfinished</root>\"}")]
+        [DataRow("{\"payload\":\"<a>text</a>\"}")]
+        public void XmlInsideJsonStringRejectsPropertyNamesMalformedAndChildlessXml(string source)
+        {
+            var model = new TextModel(1, source);
+
+            Assert.AreEqual(1, model.CollapsibleRanges!.Count);
+        }
+
+        [TestMethod]
+        public void XmlInsideJsonStringKeepsDeclarationAndCdata()
+        {
+            const string source = "{\"payload\":\"<?xml version=\\\"1.0\\\"?><root><item><![CDATA[<raw>]]></item></root>\"}";
+
+            var displayed = new TextModel(1, source).GetDisplayedText(null);
+
+            StringAssert.Contains(displayed, "<?xml version=\\\"1.0\\\"?>");
+            StringAssert.Contains(displayed, "<![CDATA[<raw>]]>");
+        }
+
+        [TestMethod]
+        public void OriginalTextAndHighlightPreserveJsonWithEmbeddedXml()
+        {
+            const string source = "{\"payload\":\"<root><item id = '1'><name>a</name></item></root>\",\"alpha\" : 1}";
+            var model = new TextModel(1, source, true);
+
+            AssertOriginalText(source, "id=\\\"1\\\"", "id = '1'");
+            AssertOriginalText(source, "\"alpha\": 1", "\"alpha\" : 1");
+
+            var regex = new Regex("id = '1'|\"alpha\" : 1");
+            var matches = Enumerable.Range(0, model.Count)
+                .SelectMany(i => model.GetOriginalHighlightRanges(i, false, regex)
+                    .Select(r => model[i].ToString().Substring(r.start, r.length)))
+                .ToList();
+            CollectionAssert.AreEquivalent(new[] { "id=\\\"1\\\"", "\"alpha\": 1" }, matches);
         }
 
         [TestMethod]
