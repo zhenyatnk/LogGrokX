@@ -488,6 +488,9 @@ public class TextModel : IReadOnlyList<StringRange>
                 continue;
             }
 
+            foreach (var (open, close) in TextOperations.GetXmlElementRanges(span))
+                AddInterval(open + offset, close - open);
+
             bracesStack.Clear();
             var position = 0;
             while (position < length)

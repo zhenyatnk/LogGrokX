@@ -174,6 +174,32 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void XmlInsideJsonStringIsIndented()
+        {
+            const string source = "{\"payload\":\"<root><item id=\\\"1\\\"><name>a</name></item></root>\"}";
+
+            var displayed = new TextModel(1, source).GetDisplayedText(null);
+
+            StringAssert.Contains(displayed, "\"payload\": \"<root>");
+            StringAssert.Contains(displayed, "    <item id=\\\"1\\\">");
+            StringAssert.Contains(displayed, "      <name>a</name>");
+        }
+
+        [TestMethod]
+        public void XmlInsideJsonStringHasCollapsibleElements()
+        {
+            const string source = "{\"payload\":\"<root><item id=\\\"1\\\"><name>a</name></item></root>\"}";
+            var model = new TextModel(1, source);
+
+            var xmlRootLine = Enumerable.Range(0, model.Count).Single(i => model[i].ToString().Contains("<root>"));
+            var xmlItemLine = Enumerable.Range(0, model.Count).Single(i => model[i].ToString().Contains("<item"));
+
+            Assert.AreEqual(3, model.CollapsibleRanges!.Count);
+            Assert.IsTrue(model.CollapsibleRanges.Any(r => r.start == xmlRootLine && r.length > 1));
+            Assert.IsTrue(model.CollapsibleRanges.Any(r => r.start == xmlItemLine && r.length > 1));
+        }
+
+        [TestMethod]
         public void CollapsedOuterJsonIsInlined()
         {
             var model = new TextModel(1, Json);

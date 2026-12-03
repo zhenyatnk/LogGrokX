@@ -66,8 +66,10 @@ JSON folding lives in `Controls/TextRender` (`TextView`,
 JSON and XML fragments are detected by `TextOperations.GetStructuredRanges`
 (outer range wins on overlap), formatted by `FormatInlineStructured`, and
 `TextModel` builds collapsible line ranges from braces and brackets (JSON) or
-`GetXmlElementRanges` (XML). XML is recognized only when the root element has
-child elements, so text like `List<int>` or `<br/>` stays plain (#49).
+`GetXmlElementRanges` (XML). XML fragments inside JSON string values are also
+formatted and folded, retaining JSON string escaping. XML is recognized only
+when the root element has child elements, so text like `List<int>` or `<br/>`
+stays plain (#49).
 `ViewSettings.UseMessageFoldingGutter` (Settings -> View, default on) reserves
 the 12 DIP folding gutter for every Message line, including plain text. It is
 published through `FoldingLayoutOptions.Instance.UseMessageGutter` on settings

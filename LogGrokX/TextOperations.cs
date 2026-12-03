@@ -28,6 +28,10 @@ namespace LogGrokX
             AllowTrailingCommas = true,
             CommentHandling = JsonCommentHandling.Skip,
         };
+        private static readonly JsonSerializerOptions JsonStringSerializerOptions = new()
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
 
         public static StringRange Normalize(StringRange stringRange, ViewSettings settings)
         {
@@ -781,8 +785,95 @@ namespace LogGrokX
 
         private static string FormatJsonText(string jsonString) => FormatJsonText(jsonString.AsMemory());
 
-        private static string FormatJsonText(ReadOnlyMemory<char> json) =>
-            ContainsJsonComment(json.Span) ? FormatJsonWithComments(json.ToString()) : FormatJsonTextCore(json);
+        private static string FormatJsonText(ReadOnlyMemory<char> json)
+        {
+            var formatted = ContainsJsonComment(json.Span)
+                ? FormatJsonWithComments(json.ToString())
+                : FormatJsonTextCore(json);
+            return FormatXmlInsideJsonStrings(formatted);
+        }
+
+        private static string FormatXmlInsideJsonStrings(string json)
+        {
+            if (json.IndexOf('<') < 0 && json.IndexOf("\\u003c", StringComparison.OrdinalIgnoreCase) < 0)
+                return json;
+
+            var bytes = Encoding.UTF8.GetBytes(json);
+            var reader = new Utf8JsonReader(bytes, JsonRangeReaderOptions);
+            using var result = new MemoryStream(bytes.Length);
+            var position = 0;
+            var changed = false;
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.String)
+                    continue;
+
+                var value = reader.GetString();
+                if (value == null)
+                    continue;
+
+                var xmlRanges = GetXmlRanges(value)
+                    .Select(r => (r.start, r.length, StructuredTextKind.Xml))
+                    .ToList();
+                if (xmlRanges.Count == 0)
+                    continue;
+
+                var formatted = FormatInlineStructured(value, xmlRanges).text;
+                var token = JsonSerializer.Serialize(formatted, JsonStringSerializerOptions);
+                token = ExpandJsonLineBreaks(token, GetJsonIndentation(bytes, (int)reader.TokenStartIndex));
+
+                var start = (int)reader.TokenStartIndex;
+                result.Write(bytes, position, start - position);
+                var replacement = Encoding.UTF8.GetBytes(token);
+                result.Write(replacement, 0, replacement.Length);
+                position = (int)reader.BytesConsumed;
+                changed = true;
+            }
+
+            if (!changed)
+                return json;
+
+            result.Write(bytes, position, bytes.Length - position);
+            return Encoding.UTF8.GetString(result.GetBuffer(), 0, (int)result.Length);
+        }
+
+        private static string GetJsonIndentation(byte[] json, int position)
+        {
+            var lineStart = position;
+            while (lineStart > 0 && json[lineStart - 1] != (byte)'\n')
+                lineStart--;
+
+            var length = 0;
+            while (lineStart + length < position && json[lineStart + length] is (byte)' ' or (byte)'\t')
+                length++;
+            return Encoding.UTF8.GetString(json, lineStart, length);
+        }
+
+        private static string ExpandJsonLineBreaks(string value, string indentation)
+        {
+            var builder = new StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] != '\\' || i + 1 == value.Length)
+                {
+                    builder.Append(value[i]);
+                    continue;
+                }
+
+                var escape = value[++i];
+                if (escape is not ('r' or 'n'))
+                {
+                    builder.Append('\\').Append(escape);
+                    continue;
+                }
+
+                if (escape == 'r' && i + 2 < value.Length && value[i + 1] == '\\' && value[i + 2] == 'n')
+                    i += 2;
+                builder.Append(Environment.NewLine).Append(indentation);
+            }
+
+            return builder.ToString();
+        }
 
         private static string FormatJsonTextCore(ReadOnlyMemory<char> json)
         {
