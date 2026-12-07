@@ -78,6 +78,55 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void FoldGuideSpanningViewportRemainsVisible()
+        {
+            RunOnSta(() =>
+            {
+                var json = "{" + string.Join(",", Enumerable.Range(0, 100).Select(i => $"\"k{i}\":{i}")) + "}";
+                var state = new TextViewSharedFoldingState();
+                state.ExpandAll();
+                var textView = CreateTextView(state, json);
+                textView.Height = 500;
+                textView.Margin = new Thickness(0, -100, 0, 0);
+                textView.VerticalAlignment = VerticalAlignment.Top;
+                var container = new Grid();
+                container.Children.Add(textView);
+                ClippingRectProviderBehavior.SetClippingRectProvider(textView, container);
+                container.Measure(new Size(200, 40));
+                container.Arrange(new Rect(0, 0, 200, 40));
+                textView.OnChildRectChanged(new Rect(0, 100, 200, 40));
+                textView.Arrange(new Rect(0, 0, 200, 40));
+
+                var guides = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(textView))
+                    .Select(i => VisualTreeHelper.GetChild(textView, i))
+                    .OfType<GuideLinesControl>()
+                    .Single();
+
+                Assert.HasCount(1, guides.Lines!);
+            });
+        }
+
+        [TestMethod]
+        public void FoldGuideHitTestIsLimitedToOutlines()
+        {
+            RunOnSta(() =>
+            {
+                var guide = new GuideLinesControl
+                {
+                    Outlines = [(new Rect(0, 0, 8, 8), OutlineExpanderState.Collapsed)]
+                };
+                guide.Measure(new Size(100, 100));
+                guide.Arrange(new Rect(0, 0, 100, 100));
+                var hitTest = typeof(GuideLinesControl).GetMethod("HitTestCore", BindingFlags.Instance | BindingFlags.NonPublic,
+                    null, [typeof(PointHitTestParameters)], null);
+                Assert.IsNotNull(hitTest);
+
+                Assert.IsNull(hitTest.Invoke(guide, new object[] { new PointHitTestParameters(new Point(20, 20)) }));
+                Assert.IsNotNull(hitTest.Invoke(guide, new object[] { new PointHitTestParameters(new Point(4, 4)) }));
+            });
+        }
+
+        [TestMethod]
         public void FoldGuidesHaveHitTestBackground()
         {
             RunOnSta(() => Assert.IsNotNull(new GuideLinesControl().Background));

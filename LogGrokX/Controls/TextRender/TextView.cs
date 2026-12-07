@@ -48,6 +48,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         public readonly bool[] CollapsibleLines;
         public bool IsCollapsible(int index) => (uint)index < (uint)CollapsibleLines.Length && CollapsibleLines[index];
         public readonly Dictionary<int, Rect> ChildrenRectangles = new();
+        public readonly Dictionary<int, Rect> GuideRectangles = new();
         public readonly Dictionary<int, Outline> VisibleOutlines = new();
     }
 
@@ -509,7 +510,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         if (_guideLinesControl is not { } guideLinesControl)
             return;
 
-        var sortedRectangles = outlineData.ChildrenRectangles.OrderBy(kv => kv.Key)
+        var sortedRectangles = outlineData.GuideRectangles.OrderBy(kv => kv.Key)
             .Select(kv => kv.Value).ToList();
         guideLinesControl.Arrange(new Rect(0, 0, ExpanderSize, arrangeBounds.Height));
 
@@ -551,6 +552,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         var (firstLine, lastLine) = TextControl.GetVisibleLineRange(offsets, clippingRect, lineCount);
 
         outlineData.ChildrenRectangles.Clear();
+        outlineData.GuideRectangles.Clear();
         outlineData.VisibleOutlines.Clear();
         
         for (var i = firstLine; i < lastLine; i++)
@@ -572,11 +574,38 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
                         && (rect.IntersectsWith(clip) || clip.Contains(rect) || rect.Contains(clip)))
                 {
                     outlineData.ChildrenRectangles[index] = rect;
+                    outlineData.GuideRectangles[index] = rect;
                     outlineData.VisibleOutlines[index] = outline;
                 }
             }
 
             verticalPosition += textLine.AdvanceHeight;
+        }
+
+        if (offsets != null)
+        {
+            AddNearestGuide(firstLine - 1, -1);
+            AddNearestGuide(lastLine, 1);
+        }
+
+        void AddNearestGuide(int position, int step)
+        {
+            var machine = outlineData.CollapsibleRegionsMachine;
+            for (; (uint)position < (uint)lineCount; position += step)
+            {
+                var (outline, index) = machine[position];
+                if (outline is None)
+                    continue;
+                if (!outlineData.GuideRectangles.ContainsKey(index))
+                {
+                    var height = _textLines[index]?.Size.Height ?? offsets[position + 1] - offsets[position];
+                    var yCenter = Math.Round((offsets[position] + height / 2) * pixelsPerDip,
+                        MidpointRounding.ToEven) / pixelsPerDip;
+                    outlineData.GuideRectangles[index] = new Rect(0, yCenter - ExpanderSize / 2,
+                        ExpanderSize, ExpanderSize);
+                }
+                break;
+            }
         }
     }
     

@@ -88,15 +88,19 @@ namespace LogGrokX
                 ? 4
                 : logFile.Encoding.CodePage is 1200 or 1201 ? 2 : 1;
             var maxOffset = logFile.FileSize - ProbeSizeBytes;
+            var targetCount = (int)Math.Min(ProbeBlockCount, maxOffset / codeUnitSize + 1);
             var random = new Random(42);
             var offsets = new HashSet<long> { 0 };
-            while (offsets.Count < ProbeBlockCount)
+            var attempts = 0;
+            while (offsets.Count < targetCount && attempts++ < ProbeBlockCount * 4)
             {
                 var offset = random.NextInt64(maxOffset + 1);
                 offset -= offset % codeUnitSize;
                 offsets.Add(offset);
             }
 
+            for (var offset = 0L; offsets.Count < targetCount; offset += codeUnitSize)
+                offsets.Add(offset);
             return offsets.OrderBy(offset => offset).ToArray();
         }
 

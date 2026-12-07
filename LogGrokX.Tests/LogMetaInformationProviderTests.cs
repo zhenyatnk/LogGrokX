@@ -1,7 +1,10 @@
+#nullable enable
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Threading;
 using LogGrokX.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -55,6 +58,43 @@ public sealed class LogMetaInformationProviderTests
             var meta = LogMetaInformationProvider.GetLogMetaInformation(path, formats);
 
             Assert.AreEqual("^MATCH", meta.LineRegex);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1, "utf-8")]
+    [DataRow(2, "unicode")]
+    [DataRow(4, "utf-32")]
+    public void ProbeOffsetsAreBoundedWhenOnlyTwoPositionsExist(int extraBytes, string encodingName)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var encoding = Encoding.GetEncoding(encodingName);
+            var preamble = encoding.Preamble.ToArray();
+            var content = new byte[1024 * 1024 + extraBytes];
+            preamble.CopyTo(content, 0);
+            for (var i = preamble.Length; i < content.Length; i++)
+                content[i] = (byte)'x';
+            File.WriteAllBytes(path, content);
+            System.Collections.Generic.IReadOnlyList<long>? offsets = null;
+            var worker = new Thread(() =>
+            {
+                offsets = (System.Collections.Generic.IReadOnlyList<long>)typeof(LogMetaInformationProvider)
+                    .GetMethod("GetProbeOffsets", BindingFlags.Static | BindingFlags.NonPublic)!
+                    .Invoke(null, new object[] { new LogFile(path, 0) })!;
+            })
+            { IsBackground = true };
+            worker.Start();
+
+            Assert.IsTrue(worker.Join(2000), "Offset calculation did not finish.");
+            Assert.IsNotNull(offsets);
+            Assert.AreEqual(2, offsets.Count);
+            Assert.AreEqual(extraBytes, offsets[^1]);
         }
         finally
         {
