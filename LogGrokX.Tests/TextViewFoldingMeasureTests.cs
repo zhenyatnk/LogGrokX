@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using LogGrokX.Controls.TextRender;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -50,6 +53,126 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void FoldGuidesOutsideClippingRectAreNotRetained()
+        {
+            RunOnSta(() =>
+            {
+                var json = string.Join("\n", Enumerable.Range(0, 500)
+                    .Select(i => $"{{\"k{i}\":{{\"a\":{i}}}}}"));
+                var state = new TextViewSharedFoldingState();
+                var textView = CreateTextView(state, json);
+                var container = new Grid();
+                container.Children.Add(textView);
+                ClippingRectProviderBehavior.SetClippingRectProvider(textView, container);
+
+                container.Measure(new Size(200, 40));
+                container.Arrange(new Rect(0, 0, 200, 40));
+
+                var guides = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(textView))
+                    .Select(i => VisualTreeHelper.GetChild(textView, i))
+                    .OfType<GuideLinesControl>()
+                    .Single();
+                Assert.IsGreaterThan(100, textView.TextModel!.Count);
+                Assert.IsLessThan(100, guides.Lines!.Count);
+            });
+        }
+
+        [TestMethod]
+        public void FoldGuidesHaveHitTestBackground()
+        {
+            RunOnSta(() => Assert.IsNotNull(new GuideLinesControl().Background));
+        }
+
+        [TestMethod]
+        public void FoldToggleUsesDirectRenderingAndKeepsClickBehavior()
+        {
+            RunOnSta(() =>
+            {
+                var state = new TextViewSharedFoldingState();
+                var textView = CreateTextView(state, "{\"a\":{\"b\":1}}");
+                var container = new Grid();
+                container.Children.Add(textView);
+                ClippingRectProviderBehavior.SetClippingRectProvider(textView, container);
+                var window = new Window
+                {
+                    Content = container, Width = 200, Height = 200, Left = -10000, Top = -10000,
+                    ShowActivated = false, ShowInTaskbar = false
+                };
+                try
+                {
+                    window.Show();
+                    container.UpdateLayout();
+                    var root = textView.TextModel!.CollapsibleRanges!.OrderByDescending(range => range.length).First().start;
+                    Assert.IsTrue(state[textView.TextModel.UniqueId]!.Contains(root));
+
+                    var outlineData = typeof(TextView).GetField("_outlineData", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .GetValue(textView)!;
+                    var rectangles = (System.Collections.IDictionary)outlineData.GetType()
+                        .GetField("ChildrenRectangles")!.GetValue(outlineData)!;
+                    var outlineRect = rectangles.Values.Cast<Rect>().First();
+                    var outlinePoint = new Point(outlineRect.X + outlineRect.Width / 2,
+                        outlineRect.Y + outlineRect.Height / 2);
+                    var click = typeof(TextView).GetMethod("HandleOutlineClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                    Assert.IsNotNull(click);
+                    Assert.AreEqual(true, click.Invoke(textView, new object[] { outlinePoint }));
+
+                    Assert.IsFalse(state[textView.TextModel.UniqueId]!.Contains(root));
+                    var expanders = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(textView))
+                        .Select(i => VisualTreeHelper.GetChild(textView, i))
+                        .OfType<System.Windows.Controls.Primitives.ButtonBase>();
+                    Assert.IsFalse(expanders.Any());
+                }
+                finally { window.Close(); }
+            });
+        }
+
+        [TestMethod]
+        public void LostMouseCaptureCancelsPressedOutline()
+        {
+            RunOnSta(() =>
+            {
+                var textView = new TextView();
+                var field = typeof(TextView).GetField("_pressedOutlineIndex", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(field);
+                field.SetValue(textView, 1);
+                var lostCapture = typeof(TextView).GetMethod("OnLostMouseCapture", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(lostCapture);
+
+                lostCapture.Invoke(textView, new object[] { new MouseEventArgs(Mouse.PrimaryDevice, 0) });
+
+                Assert.IsNull(field.GetValue(textView));
+            });
+        }
+
+        [TestMethod]
+        public void ArrangeDoesNotMaterializeFoldLinesOutsideClippingRect()
+        {
+            RunOnSta(() =>
+            {
+                var json = string.Join("\n", Enumerable.Range(0, 500)
+                    .Select(i => $"{{\"k{i}\":{{\"a\":{i}}}}}"));
+                var state = new TextViewSharedFoldingState();
+                var textView = CreateTextView(state, json);
+                var container = new Grid();
+                container.Children.Add(textView);
+                ClippingRectProviderBehavior.SetClippingRectProvider(textView, container);
+                container.Measure(new Size(200, 40));
+                container.Arrange(new Rect(0, 0, 200, 40));
+
+                var field = typeof(TextView).GetField("_textLines", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(field);
+                var lines = (GlyphLine[])field.GetValue(textView)!;
+                for (var i = 20; i < lines.Length; i++)
+                    lines[i] = null;
+
+                textView.InvalidateArrange();
+                textView.Arrange(new Rect(0, 0, 200, 40));
+
+                Assert.IsNull(lines[100]);
+            });
+        }
+
+        [TestMethod]
         public void NarrowerMeasureReusesGlyphLinesUntilWidthExceedsCache()
         {
             RunOnSta(() =>
@@ -67,6 +190,42 @@ namespace LogGrokX.Tests
 
                 view.Measure(new Size(600, double.PositiveInfinity));
                 Assert.AreNotSame(original, content.TextLines![0].glyphLine);
+            });
+        }
+
+        [TestMethod]
+        public void InfiniteMeasureIsRebuiltForFiniteColumnWidth()
+        {
+            RunOnSta(() =>
+            {
+                var view = new TextView { TextModel = new TextModel(9, new string('W', 8192)) };
+                view.Measure(Infinite);
+                view.Arrange(new Rect(view.DesiredSize));
+                var content = (TextControl)VisualTreeHelper.GetChild(view, 0);
+                var original = content.TextLines![0].glyphLine;
+
+                view.Measure(new Size(200, double.PositiveInfinity));
+
+                Assert.AreNotSame(original, content.TextLines![0].glyphLine);
+                Assert.IsLessThan(original.Size.Width, content.TextLines![0].glyphLine.Size.Width);
+            });
+        }
+
+        [TestMethod]
+        public void LargeWidthReductionRebuildsGlyphLines()
+        {
+            RunOnSta(() =>
+            {
+                var view = new TextView { TextModel = new TextModel(9, new string('W', 8192)) };
+                view.Measure(new Size(4000, double.PositiveInfinity));
+                view.Arrange(new Rect(view.DesiredSize));
+                var content = (TextControl)VisualTreeHelper.GetChild(view, 0);
+                var original = content.TextLines![0].glyphLine;
+
+                view.Measure(new Size(200, double.PositiveInfinity));
+
+                Assert.AreNotSame(original, content.TextLines![0].glyphLine);
+                Assert.IsLessThan(original.Size.Width, content.TextLines![0].glyphLine.Size.Width);
             });
         }
 

@@ -509,7 +509,7 @@ namespace LogGrokX.Controls.ListControls
             {
                 return string.IsNullOrEmpty(text)
                     ? 0
-                    : GlyphLine.MeasureWidth(text.AsSpan(), typeface, fontSize);
+                    : GlyphLine.MeasureWidth(text.AsSpan(0, Math.Min(text.Length, TextView.MaxLineLength)), typeface, fontSize);
             }
 
             void MeasureItem(int index)
@@ -548,12 +548,15 @@ namespace LogGrokX.Controls.ListControls
                 }
             }
 
+            var viewportWidth = double.IsFinite(ActualWidth) && ActualWidth > 0
+                ? ActualWidth
+                : double.PositiveInfinity;
             for (var c = 0; c < columnCount; c++)
             {
                 if (columns[c] is not LogGridViewColumn { FitToContent: true, ContentTextProvider: not null })
                     continue;
 
-                columns[c].Width = Math.Max(widths[c] + HorizontalPadding, MinColumnWidth);
+                columns[c].Width = Math.Min(Math.Max(widths[c] + HorizontalPadding, MinColumnWidth), viewportWidth);
             }
 
             EnsureHeaderWidths(gridView);
