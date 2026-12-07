@@ -16,7 +16,7 @@ namespace LogGrokX.Controls.TextRender;
 
 public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 {
-    private const int MaxLineLength = 8192;  
+    internal const int MaxLineLength = 8192;
     private class OutlineData
     {
         public OutlineData(int lineCount,
@@ -48,7 +48,8 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         public readonly bool[] CollapsibleLines;
         public bool IsCollapsible(int index) => (uint)index < (uint)CollapsibleLines.Length && CollapsibleLines[index];
         public readonly Dictionary<int, Rect> ChildrenRectangles = new();
-        public Dictionary<int, OutlineExpander> ChildrenByPosition = new();
+        public readonly Dictionary<int, Rect> GuideRectangles = new();
+        public readonly Dictionary<int, Outline> VisibleOutlines = new();
     }
 
     private OutlineData? _outlineData;
@@ -61,7 +62,6 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     private UIElementCollection? _children;
 
-    private static readonly Brush OutlineBrush = Brushes.Gray;
     private readonly TextControl _textControl;
     private GuideLinesControl? _guideLinesControl;
     
@@ -72,6 +72,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     private TextViewSharedFoldingState? _registeredFoldingState;
     private bool _suppressFoldingNotification;
     private FrameworkElement? _clippingRectProvider;
+    private int? _pressedOutlineIndex;
 
     private UIElementCollection Children
     {
@@ -412,34 +413,6 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         return _children[index];
     }
 
-    private OutlineExpander AddAndMeasureChild(Outline outline, int index, OutlineData outlineData)
-    {
-        var expanderState = outline switch
-        {
-            Collapsed => OutlineExpanderState.Collapsed,
-            ExpandedUpper => OutlineExpanderState.ExpandedUpper,
-            ExpandedLower => OutlineExpanderState.ExpandedLower,
-            _ => throw new NotSupportedException()
-        };
-
-        var newChildCreated = false;
-        if (!outlineData.ChildrenByPosition.TryGetValue(index, out var expander))
-        {
-            expander = new OutlineExpander() {Foreground = OutlineBrush};
-            newChildCreated = true;
-        }
-
-        expander.State = expanderState;
-        expander.Expandable = outline as Expandable;
-
-        if (newChildCreated)
-            Children.Add(expander);
-        
-        expander.Measure(new Size(ExpanderSize, double.PositiveInfinity));
-        outlineData.ChildrenByPosition[index] = expander;
-        return expander;
-    }
-
     internal Rect? GetClippingRect()
     {
         _clippingRectProvider ??= ClippingRectProviderBehavior.GetClippingRectProvider(this);
@@ -460,8 +433,10 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             return new Size(0, 0);
         }
 
+        var trimToWidth = double.IsFinite(constraint.Width) &&
+                          (double.IsPositiveInfinity(_cachedWidth) || _cachedWidth - constraint.Width > 1024);
         if (_textLines == null || _cachedTextModel != text || _cachedWidth < constraint.Width ||
-            _isCollapsibleStateDirty || Math.Abs(_cachedFontSize - FontSize) > 0.001)
+            trimToWidth || _isCollapsibleStateDirty || Math.Abs(_cachedFontSize - FontSize) > 0.001)
         { 
             var canReuseTextLines = _textLines != null && _cachedTextModel == text &&
                                     _cachedWidth.Equals(constraint.Width) &&
@@ -527,50 +502,17 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     {
         if (_outlineData is not { } outlineData)
         {
-            var children = Children;
-            for (var i = children.Count - 1; i >= 0; i--)
-            {
-                if (children[i] is OutlineExpander)
-                    children.RemoveAt(i);
-            }
+            _ = Children;
             return;
         }
 
-        var (newChildren, newChildrenByPosition) =
-            UpdateChildren(clippingRect, _outlineData);
-
-        outlineData.ChildrenByPosition = newChildrenByPosition;
-
-        var toDelete = Children.OfType<OutlineExpander>().Except(newChildren).ToList();
-        var toAdd = newChildren.Except(Children.OfType<OutlineExpander>()).ToList();
-        foreach (var outlineExpander in toDelete)
-        {
-            _children?.Remove(outlineExpander);
-        }
-
-        foreach (var outlineExpander in toAdd)
-        {
-            _children?.Add(outlineExpander);
-        }
-
-        foreach (var (index, expander) in outlineData.ChildrenByPosition)
-        {
-            expander.Arrange(outlineData.ChildrenRectangles[index]);
-        }
-
-        var childrenRectangles = _outlineData?.ChildrenRectangles;
-
-        if (childrenRectangles is not { } || _guideLinesControl is not { } guideLinesControl)
-        {
+        UpdateChildren(clippingRect, outlineData);
+        if (_guideLinesControl is not { } guideLinesControl)
             return;
-        }
 
-        var sortedRectangles =
-            childrenRectangles.OrderBy(kv => kv.Key)
-                .Select(kv => kv.Value).ToList();
-
-        guideLinesControl.Arrange(new 
-            Rect(0, 0, ExpanderSize, arrangeBounds.Height));
+        var sortedRectangles = outlineData.GuideRectangles.OrderBy(kv => kv.Key)
+            .Select(kv => kv.Value).ToList();
+        guideLinesControl.Arrange(new Rect(0, 0, ExpanderSize, arrangeBounds.Height));
 
         var newLines = new List<(double, double)>();
         for (var i = 1; i < sortedRectangles.Count; i++)
@@ -581,26 +523,42 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         }
 
         if (!(guideLinesControl.Lines?.SequenceEqual(newLines) ?? false))
-        {
             guideLinesControl.Lines = newLines;
-        }
+
+        var outlines = outlineData.VisibleOutlines.OrderBy(kv => kv.Key).Select(kv =>
+        {
+            var state = kv.Value switch
+            {
+                Collapsed => OutlineExpanderState.Collapsed,
+                ExpandedUpper => OutlineExpanderState.ExpandedUpper,
+                ExpandedLower => OutlineExpanderState.ExpandedLower,
+                _ => throw new NotSupportedException()
+            };
+            return (outlineData.ChildrenRectangles[kv.Key], state);
+        }).ToList();
+        if (!(guideLinesControl.Outlines?.SequenceEqual(outlines) ?? false))
+            guideLinesControl.Outlines = outlines;
     }
 
-    private (HashSet<OutlineExpander> newChildren, 
-        Dictionary<int, OutlineExpander> newChildrenByPosition) UpdateChildren(Rect? clippingRect, OutlineData outlineData)
+    private void UpdateChildren(Rect? clippingRect, OutlineData outlineData)
     {
         if (_textLines == null || TextModel is not { } textModel)
             throw new InvalidOperationException();
         
         double verticalPosition = 0;
         var pixelsPerDip = (float)VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var offsets = _textControl.LineOffsets;
+        var lineCount = outlineData.CollapsibleRegionsMachine.LineCount;
+        var (firstLine, lastLine) = TextControl.GetVisibleLineRange(offsets, clippingRect, lineCount);
 
         outlineData.ChildrenRectangles.Clear();
-        HashSet<OutlineExpander> newChildren = new(); 
-        Dictionary<int, OutlineExpander> newChildrenByPosition = new();
+        outlineData.GuideRectangles.Clear();
+        outlineData.VisibleOutlines.Clear();
         
-        for (var i = 0; i < outlineData.CollapsibleRegionsMachine.LineCount; i++)
+        for (var i = firstLine; i < lastLine; i++)
         {
+            if (offsets != null)
+                verticalPosition = offsets[i];
             var (outline, index) = outlineData.CollapsibleRegionsMachine[i];
             if ((uint)index >= (uint)_textLines.Length)
                 break;
@@ -610,32 +568,45 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
             if (outline is not None)
             {
-                var ySize = ExpanderSize;
-                var xSize = ExpanderSize;
-                var rect = new Rect(0, yCenter - ySize / 2, xSize, ySize);
-
+                var rect = new Rect(0, yCenter - ExpanderSize / 2, ExpanderSize, ExpanderSize);
                 if (clippingRect == null ||
                     clippingRect is {} clip 
                         && (rect.IntersectsWith(clip) || clip.Contains(rect) || rect.Contains(clip)))
                 {
-                    var newChild = AddAndMeasureChild(outline, index, outlineData);
-                    newChildren.Add(newChild);
-                    newChildrenByPosition[index] = newChild;
-                    var desiredSize = newChild.DesiredSize;
-                    xSize = desiredSize.Width;
-                    ySize = desiredSize.Height;
+                    outlineData.ChildrenRectangles[index] = rect;
+                    outlineData.GuideRectangles[index] = rect;
+                    outlineData.VisibleOutlines[index] = outline;
                 }
-                
-                rect = new Rect(0, 
-                    yCenter - ySize / 2, 
-                    xSize, ySize);
-                outlineData.ChildrenRectangles[index] = rect;
             }
 
             verticalPosition += textLine.AdvanceHeight;
         }
 
-        return (newChildren, newChildrenByPosition);
+        if (offsets != null)
+        {
+            AddNearestGuide(firstLine - 1, -1);
+            AddNearestGuide(lastLine, 1);
+        }
+
+        void AddNearestGuide(int position, int step)
+        {
+            var machine = outlineData.CollapsibleRegionsMachine;
+            for (; (uint)position < (uint)lineCount; position += step)
+            {
+                var (outline, index) = machine[position];
+                if (outline is None)
+                    continue;
+                if (!outlineData.GuideRectangles.ContainsKey(index))
+                {
+                    var height = _textLines[index]?.Size.Height ?? offsets[position + 1] - offsets[position];
+                    var yCenter = Math.Round((offsets[position] + height / 2) * pixelsPerDip,
+                        MidpointRounding.ToEven) / pixelsPerDip;
+                    outlineData.GuideRectangles[index] = new Rect(0, yCenter - ExpanderSize / 2,
+                        ExpanderSize, ExpanderSize);
+                }
+                break;
+            }
+        }
     }
     
     private void ResetText()
@@ -793,6 +764,75 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             return;
         
         InvalidateArrange();
+    }
+
+    private (int index, Rect rect)? HitOutline(Point point)
+    {
+        if (_outlineData is not { } outlineData)
+            return null;
+        foreach (var (index, outline) in outlineData.VisibleOutlines)
+        {
+            if (outline is Expandable && outlineData.ChildrenRectangles[index].Contains(point))
+                return (index, outlineData.ChildrenRectangles[index]);
+        }
+        return null;
+    }
+
+    private bool HandleOutlineClick(Point point)
+    {
+        if (_outlineData is not { } outlineData)
+            return false;
+        foreach (var (index, outline) in outlineData.VisibleOutlines)
+        {
+            if (outline is Expandable expandable && outlineData.ChildrenRectangles[index].Contains(point))
+            {
+                expandable.Toggle();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (HitOutline(e.GetPosition(this)) is { } hit)
+        {
+            _pressedOutlineIndex = hit.index;
+            CaptureMouse();
+            e.Handled = true;
+        }
+        base.OnMouseLeftButtonDown(e);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (_pressedOutlineIndex is { } index)
+        {
+            _pressedOutlineIndex = null;
+            if (HitOutline(e.GetPosition(this)) is { } hit && hit.index == index)
+                HandleOutlineClick(e.GetPosition(this));
+            ReleaseMouseCapture();
+            e.Handled = true;
+        }
+        base.OnMouseLeftButtonUp(e);
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        _pressedOutlineIndex = null;
+        base.OnLostMouseCapture(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        Cursor = HitOutline(e.GetPosition(this)) != null ? Cursors.Hand : null;
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        Cursor = null;
+        base.OnMouseLeave(e);
     }
 
     public void ResetFoldingToDefault()

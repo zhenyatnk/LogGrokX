@@ -13,6 +13,11 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
     private double _width;
     private readonly HashSet<(double, double)> _renderedLines = new();
 
+    public GuideLinesControl()
+    {
+        Background = Brushes.Transparent;
+    }
+
     public static readonly DependencyProperty LinesProperty = DependencyProperty.Register(
         nameof(Lines), typeof(List<(double, double)>), typeof(GuideLinesControl), 
         new FrameworkPropertyMetadata(default(List<(double, double)>), FrameworkPropertyMetadataOptions.AffectsRender));
@@ -21,6 +26,17 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
     {
         get => (List<(double, double)>?)GetValue(LinesProperty);
         set => SetValue(LinesProperty, value);
+    }
+
+    public static readonly DependencyProperty OutlinesProperty = DependencyProperty.Register(
+        nameof(Outlines), typeof(List<(Rect rect, OutlineExpanderState state)>), typeof(GuideLinesControl),
+        new FrameworkPropertyMetadata(default(List<(Rect, OutlineExpanderState)>),
+            FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public List<(Rect rect, OutlineExpanderState state)>? Outlines
+    {
+        get => (List<(Rect, OutlineExpanderState)>?)GetValue(OutlinesProperty);
+        set => SetValue(OutlinesProperty, value);
     }
 
     protected override Size ArrangeOverride(Size arrangeBounds)
@@ -64,7 +80,7 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
     
     protected override void OnRender(DrawingContext drawingContext)
     {
-        if (Lines == null) 
+        if (Lines == null && Outlines == null)
             return;
         
         var clippingRect = GetClippingRect();
@@ -81,7 +97,7 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
         drawingContext.PushGuidelineSet(guidelines);
         
         
-        var lines = inflated != null ? EnumerateLinesInRect(Lines, inflated.Value) : Lines;
+        var lines = inflated != null ? EnumerateLinesInRect(Lines, inflated.Value) : Lines ?? [];
         _renderedLines.Clear();
         
         foreach (var (y1, y2) in lines)
@@ -97,6 +113,10 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
             
             _renderedLines.Add((y1, y2));
         }
+
+        var expanderPen = new Pen(OutlineBrush, 1);
+        foreach (var (rect, state) in Outlines ?? [])
+            OutlineExpander.Draw(drawingContext, rect, state, expanderPen, pixelsPerDip);
         
         drawingContext.Pop();
     }

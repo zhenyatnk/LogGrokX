@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Reflection;
 using System.Globalization;
 using System.Threading;
 using System.Windows;
@@ -7,11 +8,13 @@ using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Threading;
+using System.Windows.Media;
 using System.Windows.Controls;
 using LogGrokX.Controls;
 using LogGrokX.Controls.GridView;
 using LogGrokX.Controls.TextRender;
 using ColumnSettings = LogGrokX.Controls.ListControls.ColumnSettings;
+using LogListView = LogGrokX.Controls.ListControls.ListView;
 using LogGrokX.Data;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -189,6 +192,60 @@ namespace LogGrokX.Tests
             var parser = new RegexBasedLineParser(meta);
             return new LineViewModel(0, source, parser, new Selection(),
                 new TransformationPerformer(Array.Empty<string>()), TestServices.DisplaySettings);
+        }
+
+        [TestMethod]
+        public void ContentFitDoesNotMeasureBeyondRenderedLineLimit()
+        {
+            RunOnSta(() =>
+            {
+                var meta = new LogMetaInformation(new LogFormat { Regex = "^(?<Message>.*)$" });
+                using var model = new LogGridModel(meta, new ColumnSettings());
+                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model, null);
+                var source = new string('x', 20_000);
+                var list = new LogListView
+                {
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 12,
+                    ItemsSource = new[] { CreateLine(meta, source) },
+                    View = view
+                };
+
+                var fit = typeof(LogListView).GetMethod("FitColumnsToContent", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(fit);
+                Assert.AreEqual(true, fit.Invoke(list, new object[] { view }));
+
+                Assert.IsTrue(new Typeface("Consolas").TryGetGlyphTypeface(out var typeface));
+                var expected = GlyphLine.MeasureWidth(source.AsSpan(0, 8192), typeface, 12) + 16;
+                Assert.AreEqual(expected, view.Columns[^1].Width, 0.001);
+            });
+        }
+
+        [TestMethod]
+        public void ContentFitDoesNotExtendMessageBeyondViewport()
+        {
+            RunOnSta(() =>
+            {
+                var meta = new LogMetaInformation(new LogFormat { Regex = "^(?<Message>.*)$" });
+                using var model = new LogGridModel(meta, new ColumnSettings());
+                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model, null);
+                var list = new LogListView
+                {
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 12,
+                    ItemsSource = new[] { CreateLine(meta, new string('x', 20_000)) },
+                    View = view
+                };
+                list.Measure(new Size(600, 100));
+                list.Arrange(new Rect(0, 0, 600, 100));
+
+                var fit = typeof(LogListView).GetMethod("FitColumnsToContent", BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert.IsNotNull(fit);
+                Assert.AreEqual(true, fit.Invoke(list, new object[] { view }));
+
+                Assert.AreEqual(600, list.ActualWidth);
+                Assert.IsLessThanOrEqualTo(600, view.Columns[^1].Width);
+            });
         }
 
         [TestMethod]

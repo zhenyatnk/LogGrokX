@@ -18,6 +18,7 @@ public class TextControl : Control
     private Point? _startSelectionPoint;
     private bool _altClickAppended;
     private Rect? _altHoverBounds;
+    private double[]? _lineOffsets;
     private Window? _window;
     private ScrollViewer? _scrollViewer;
 
@@ -35,6 +36,7 @@ public class TextControl : Control
     }
 
     internal Rect? AltHoverBounds => _altHoverBounds;
+    internal double[]? LineOffsets => _lineOffsets;
     
     public TextControl(TextView textView)
     {
@@ -50,6 +52,63 @@ public class TextControl : Control
         _cachedClippingRect = null;
         _cachedGeometry = null;
         _cachedWildcardGeometry = null;
+
+        var textLines = TextLines;
+        if (textLines == null)
+        {
+            _lineOffsets = null;
+            return;
+        }
+
+        _lineOffsets = new double[textLines.Count + 1];
+        for (var i = 0; i < textLines.Count; i++)
+            _lineOffsets[i + 1] = _lineOffsets[i] + textLines[i].glyphLine.AdvanceHeight;
+    }
+
+    internal static (int first, int last) GetVisibleLineRange(double[]? offsets, Rect? clippingRect, int lineCount)
+    {
+        if (lineCount <= 0 || clippingRect is { IsEmpty: true })
+            return (0, 0);
+        if (clippingRect == null || offsets == null || offsets.Length < lineCount + 1)
+            return (0, lineCount);
+
+        var clip = clippingRect.Value;
+        var top = Math.Min(clip.Top, clip.Bottom);
+        var bottom = Math.Max(clip.Top, clip.Bottom);
+
+        int LowerBound(double value)
+        {
+            var low = 0;
+            var high = offsets.Length;
+            while (low < high)
+            {
+                var mid = low + (high - low) / 2;
+                if (offsets[mid] < value)
+                    low = mid + 1;
+                else
+                    high = mid;
+            }
+            return low;
+        }
+
+        int UpperBound(double value)
+        {
+            var low = 0;
+            var high = offsets.Length;
+            while (low < high)
+            {
+                var mid = low + (high - low) / 2;
+                if (offsets[mid] <= value)
+                    low = mid + 1;
+                else
+                    high = mid;
+            }
+            return low;
+        }
+
+        var first = Math.Clamp(LowerBound(top) - 1, 0, lineCount - 1);
+        var last = Math.Clamp(UpperBound(bottom), first + 1, lineCount);
+        return (first, last);
     }
 
     protected override Size MeasureOverride(Size constraint)
@@ -116,11 +175,13 @@ public class TextControl : Control
                 GeometryFromRect(altHoverBounds));
         }
 
-        var verticalPosition = 0.0;
+        var (firstLine, lastLine) = GetVisibleLineRange(_lineOffsets, clippingRect, textLines.Count);
+        var verticalPosition = _lineOffsets?[firstLine] ?? 0.0;
         var pixelsPerDip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var foreground = Foreground;
-        foreach (var textLine in textLines)
+        for (var lineIndex = firstLine; lineIndex < lastLine; lineIndex++)
         {
+            var textLine = textLines[lineIndex];
             var lineHeight = textLine.glyphLine.AdvanceHeight;
             if (IsLineVisible(clippingRect, verticalPosition, lineHeight))
             {
@@ -250,10 +311,12 @@ public class TextControl : Control
 
         GeometryGroup? accumulatedGeometry = null; // = new GeometryGroup {FillRule = FillRule.Nonzero};
 
-        var verticalOffset = 0.0;
+        var (firstLine, lastLine) = GetVisibleLineRange(_lineOffsets, clippingRect, textLines.Count);
+        var verticalOffset = _lineOffsets?[firstLine] ?? 0.0;
 
-        foreach (var (glyphLine, isCollapsible) in textLines)
+        for (var lineIndex = firstLine; lineIndex < lastLine; lineIndex++)
         {
+            var (glyphLine, isCollapsible) = textLines[lineIndex];
             var lineHeight = glyphLine.AdvanceHeight;
             if (!IsLineVisible(clippingRect, verticalOffset, lineHeight))
             {
