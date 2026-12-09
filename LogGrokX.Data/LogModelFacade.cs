@@ -20,6 +20,7 @@ namespace LogGrokX.Data
             LogFile = logFile;
             LineIndex = lineIndex;
             LineProvider = lineProvider;
+            DisplayLines = lineProvider.DisplayLines;
             LineParser = lineParser;
             Indexer = indexer;
             MetaInformation = metaInformation;
@@ -32,6 +33,7 @@ namespace LogGrokX.Data
         public ILineParser LineParser { get; }
         
         public IItemProvider<(int, string)> LineProvider { get; }
+        public IItemProvider<(int, string)> DisplayLines { get; }
         
         internal LineIndex LineIndex { get; }
 

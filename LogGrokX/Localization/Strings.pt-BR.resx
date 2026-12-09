@@ -720,6 +720,9 @@
   <data xml:space="preserve" name="EmptyFileDescription">
     <value>O arquivo de log aberto não contém dados.</value>
   </data>
+  <data xml:space="preserve" name="LogFileReadFailed">
+    <value>O arquivo de log foi alterado ou está indisponível. Feche-o e abra-o novamente.</value>
+  </data>
   <data xml:space="preserve" name="TimelineTitle">
     <value>Linha do tempo</value>
   </data>

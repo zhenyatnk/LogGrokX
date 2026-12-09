@@ -77,6 +77,26 @@
                                Content="{loc:Loc OpenLogLabel}" />
                 </StackPanel>
             </Border>
+            <Border Grid.RowSpan="3"
+                    Padding="16"
+                    Background="{DynamicResource ApplicationBackgroundBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasFileReadError}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock MaxWidth="420"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           TextAlignment="Center"
+                           TextWrapping="Wrap"
+                           Text="{loc:Loc LogFileReadFailed}" />
+            </Border>
         </Grid>
         </controls:RootDocumentControl>
     </DataTemplate>

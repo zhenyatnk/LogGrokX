@@ -67,7 +67,7 @@ namespace LogGrokX
             _timelinePlacementService.Changed += OnTimelinePlacementChanged;
             _threadGroupingService.Changed += OnThreadGroupingChanged;
             
-            var lineProvider = _logModelFacade.LineProvider;
+            var lineProvider = _logModelFacade.DisplayLines;
             var lineParser = _logModelFacade.LineParser;
             
             _lineViewModelCollectionProvider = lineViewModelCollectionProvider;

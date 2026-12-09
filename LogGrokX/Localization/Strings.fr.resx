@@ -720,6 +720,9 @@
   <data xml:space="preserve" name="EmptyFileDescription">
     <value>Le fichier journal ouvert ne contient aucune donnée.</value>
   </data>
+  <data xml:space="preserve" name="LogFileReadFailed">
+    <value>Le fichier journal a changé ou est indisponible. Fermez-le et rouvrez-le.</value>
+  </data>
   <data xml:space="preserve" name="TimelineTitle">
     <value>Chronologie</value>
   </data>

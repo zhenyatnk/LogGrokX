@@ -720,6 +720,9 @@
   <data xml:space="preserve" name="EmptyFileDescription">
     <value>Die geöffnete Protokolldatei enthält keine Daten.</value>
   </data>
+  <data xml:space="preserve" name="LogFileReadFailed">
+    <value>Die Protokolldatei wurde geändert oder ist nicht verfügbar. Schließen und öffnen Sie sie erneut.</value>
+  </data>
   <data xml:space="preserve" name="TimelineTitle">
     <value>Zeitleiste</value>
   </data>

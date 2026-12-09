@@ -720,6 +720,9 @@
   <data xml:space="preserve" name="EmptyFileDescription">
     <value>El archivo de registro abierto no contiene datos.</value>
   </data>
+  <data xml:space="preserve" name="LogFileReadFailed">
+    <value>El archivo de registro ha cambiado o no está disponible. Ciérrelo y vuelva a abrirlo.</value>
+  </data>
   <data xml:space="preserve" name="TimelineTitle">
     <value>Línea de tiempo</value>
   </data>

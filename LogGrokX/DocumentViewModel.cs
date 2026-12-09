@@ -12,6 +12,7 @@ using LogGrokX.Colors;
 using LogGrokX.Controls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
+using LogGrokX.Diagnostics;
 using LogGrokX.Platform;
 using LogGrokX.Data.Index;
 using LogGrokX.Search;
@@ -20,7 +21,9 @@ namespace LogGrokX
 {
     public class DocumentViewModel : ViewModelBase
     {
+        private static readonly Logger Logger = Logger.Get(nameof(DocumentViewModel));
         private readonly IDesktopService _desktop;
+        private readonly IUiDispatcher _dispatcher;
         private readonly Selection _markedLines;
         private bool _isCurrentDocument;
         private readonly LineProvider _lineProvider;
@@ -42,10 +45,11 @@ namespace LogGrokX
             ColorRuleSet colorSettings,
             TransformationPerformer transformationPerformer,
             TextViewSharedFoldingState foldingState,
-            TimeIndex timeIndex, IDesktopService desktop, DisplaySettingsMonitor displaySettings)
+            TimeIndex timeIndex, IDesktopService desktop, IUiDispatcher dispatcher, DisplaySettingsMonitor displaySettings)
         {
             DisplaySettings = displaySettings ?? throw new ArgumentNullException(nameof(displaySettings));
             _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
+            _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             var logFileFilePath = logModelFacade.LogFile.FilePath;
             
             Title = 
@@ -83,6 +87,7 @@ namespace LogGrokX
             FindNextCommand = new DelegateCommand(() => SearchViewModel.FindNext(GetSearchAnchor()));
             FindPreviousCommand = new DelegateCommand(() => SearchViewModel.FindPrevious(GetSearchAnchor()));
             DocumentId = logFileFilePath;
+            _lineProvider.ReadFailed += OnReadFailed;
         }
 
         private int GetSearchAnchor()
@@ -225,6 +230,17 @@ namespace LogGrokX
         public int LineCount => _logModelFacade.LineCount;
 
         public bool IsFileEmpty => _logModelFacade.LogFile.FileSize == 0;
+        public bool HasFileReadError => _lineProvider.HasReadError;
+
+        private void OnReadFailed(IOException error)
+        {
+            Logger.Error("Failed to read indexed lines from '{0}': {1}", DocumentId, error);
+            _dispatcher.Post(() =>
+            {
+                if (!_isClosed)
+                    InvokePropertyChanged(nameof(HasFileReadError));
+            });
+        }
 
         public string GetTransformedLine(int lineNumber)
         {
@@ -235,7 +251,7 @@ namespace LogGrokX
 
         internal bool TryGetTransformedLine(int lineNumber, Span<(int, string)> buffer, out string text)
         {
-            if (TryFetchLines(lineNumber, buffer[..1]))
+            if (TryFetchLines(lineNumber, buffer[..1], forDisplay: true))
             {
                 text = _transformationPerformer.Transform(buffer[0].Item2);
                 return true;
@@ -245,13 +261,16 @@ namespace LogGrokX
             return false;
         }
 
-        private bool TryFetchLines(int start, Span<(int, string)> lines)
+        private bool TryFetchLines(int start, Span<(int, string)> lines, bool forDisplay)
         {
             if (_isClosed)
                 return false;
 
             try
             {
+                if (forDisplay)
+                    return _lineProvider.TryFetchForDisplay(start, lines);
+
                 _lineProvider.Fetch(start, lines);
                 return true;
             }
@@ -273,7 +292,7 @@ namespace LogGrokX
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var count = Math.Min(chunkSize, total - start);
-                if (!TryFetchLines(start, buffer.AsSpan(0, count)))
+                if (!TryFetchLines(start, buffer.AsSpan(0, count), forDisplay: false))
                     return Array.Empty<int>();
 
                 for (var i = 0; i < count; i++)
@@ -318,6 +337,7 @@ namespace LogGrokX
                 return;
 
             _isClosed = true;
+            _lineProvider.ReadFailed -= OnReadFailed;
             if (_restorePositionAfterLoading != null)
             {
                 LogViewModel.LoadingCompleted -= _restorePositionAfterLoading;

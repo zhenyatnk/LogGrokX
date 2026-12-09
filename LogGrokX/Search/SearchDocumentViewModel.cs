@@ -370,7 +370,7 @@ namespace LogGrokX.Search
 
             IReadOnlyDictionary<int, IEnumerable<string>> exclusions)
         {
-            var lineProvider = _logModelFacade.LineProvider; // originalLogLineNumber -> string 
+            var lineProvider = _logModelFacade.DisplayLines;
             var lineParser = _logModelFacade.LineParser;
             var fieldNames = _logModelFacade.MetaInformation.FieldNames;
 

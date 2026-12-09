@@ -20,7 +20,7 @@ namespace LogGrokX
         private readonly DecodedPartsState _decodedParts = new();
 
         public LineViewModelCollectionProvider(
-            IItemProvider<(int index, string str)> lineProvider,
+            LineProvider lineProvider,
             ILineParser lineParser,             
             LogHeaderCollection headerCollection,
             Selection markedLines, 
@@ -30,7 +30,7 @@ namespace LogGrokX
         {
             _displaySettings = displaySettings;
             _fieldNames = metaInformation.FieldNames;
-            _lineProvider = lineProvider;
+            _lineProvider = lineProvider.DisplayLines;
             _lineParser = lineParser;
             _headerCollection = headerCollection;
 
