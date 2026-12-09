@@ -30,7 +30,7 @@
 
 | № | Действие | Ожидаемый результат |
 |---|---|---|
-| 1 | Закрыть приложение, подложить `testdata\config\appsettings.badprofile.yaml` как `%APP%\appsettings.yaml`, запустить. | Приложение стартует без аварии; выбран профиль `Broken`. |
+| 1 | Закрыть приложение, подложить `testdata\config\appsettings.badprofile.yaml` как `%CONFIG%\appsettings.yaml`, запустить. | Приложение стартует без аварии; выбран профиль `Broken`. |
 | 2 | Открыть `tab-basic.log`. | Невалидный формат пропущен (в диагностическом логе предупреждение `Skipping invalid log format`); файл открыт как текст (одна колонка с целой строкой), без аварии. |
 | 3 | Переключить профиль на `Classic` через селектор. | Документ перечитан, колонки Classic появились. |
 | 4 | Открыть Settings → Profiles → Log formats профиля `Broken` и нажать `Save`. | Сохранение блокируется: в списке ошибок `Profile 'Broken', log format 1: A log format has an invalid regular expression.`; автоисправление недоступно для regex формата. |

@@ -67,8 +67,6 @@ Name: "{commonappdata}\LogGrokX\Users"; Permissions: users-modify
 
 [Files]
 Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "appsettings.yaml"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Never overwrite user settings on upgrade, and keep them on uninstall.
-Source: "{#MySourceDir}\appsettings.yaml"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -127,9 +125,6 @@ brazilianportuguese.Updates=Atualizações:
 brazilianportuguese.AutoInstallUpdates=Instalar atualizações automaticamente
 
 [Code]
-var
-  HadSettingsBeforeInstall: Boolean;
-
 function AppLanguage: String;
 begin
   case ActiveLanguage of
@@ -190,11 +185,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Value: String;
+  Value, DefaultsFile: String;
 begin
-  if CurStep = ssInstall then
-    HadSettingsBeforeInstall := FileExists(ExpandConstant('{app}\appsettings.yaml'));
-
   if (CurStep <> ssPostInstall) or IsAutoUpdateRun then
     Exit;
 
@@ -202,7 +194,7 @@ begin
     Value := 'install'
   else
     Value := 'check';
-  SetViewSetting(ExpandConstant('{app}\appsettings.yaml'), 'UpdateMode', Value);
-  if not HadSettingsBeforeInstall then
-    SetViewSetting(ExpandConstant('{app}\appsettings.yaml'), 'Language', AppLanguage);
+  DefaultsFile := ExpandConstant('{app}\appsettings.defaults.yaml');
+  SetViewSetting(DefaultsFile, 'UpdateMode', Value);
+  SetViewSetting(DefaultsFile, 'Language', AppLanguage);
 end;

@@ -1,6 +1,9 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using System.Windows;
+using LogGrokX.Diagnostics;
+using LogGrokX.Localization;
 using LogGrokX.Platform;
 
 namespace LogGrokX.Bootstrap
@@ -23,7 +26,19 @@ namespace LogGrokX.Bootstrap
 
             var dumpCommand = command == EnableWerOnly ? CrashDumpCommand.Enable
                 : command == DisableWerOnly ? CrashDumpCommand.Disable : CrashDumpCommand.Configure;
-            var settings = ApplicationSettings.Instance().DebugSettings;
+            DebugSettings settings;
+            try
+            {
+                settings = ApplicationSettings.Instance().DebugSettings;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Get(nameof(EntryPoint)).Error("Cannot initialize application settings: {0}", e);
+                MessageBox.Show(Strings.Format("SaveSettingsFailed", e.Message), "LogGrokX",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                Environment.ExitCode = 1;
+                return;
+            }
             ICrashDumpService dumps = new WindowsCrashDumpService();
             dumps.Configure(settings.EnableCrashDumps, settings.MaxDumpsCount, dumpCommand);
 

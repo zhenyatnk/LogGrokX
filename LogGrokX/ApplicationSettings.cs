@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using LogGrokX.Platform;
 using LogGrokX.Platform.Colors.Configuration;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
@@ -24,7 +25,7 @@ namespace LogGrokX
         private IDisposable? _configuration;
         private volatile bool _disposed;
 
-        public static string SettingsFileName => PathHelpers.GetLocalFilePath("appsettings.yaml");
+        public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
         public DebugSettings DebugSettings { get; set; } = new();
 
@@ -214,7 +215,11 @@ namespace LogGrokX
         }
 
         private static ApplicationSettings Load()
-            => LoadFromFile(SettingsFileName, true);
+        {
+            var location = SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory);
+            location.Initialize();
+            return LoadFromFile(location.UserFilePath, true);
+        }
 
         internal static ApplicationSettings LoadFromFile(string fileName, bool reloadOnChange = false)
         {
@@ -241,7 +246,7 @@ namespace LogGrokX
                 if (settings._disposed || source.LastLoadFailed)
                     return;
 
-                var newSettings = BindSettings(configuration);
+                var newSettings = BindSettings(configuration, fileName);
                 settings.ColorSettings = newSettings.ColorSettings;
                 settings.LogFormats = newSettings.LogFormats;
                 settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
@@ -275,7 +280,7 @@ namespace LogGrokX
             GC.SuppressFinalize(this);
         }
 
-        private static ApplicationSettings BindSettings(IConfiguration configuration, string? fileName = null)
+        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName)
         {
             var settings = new ApplicationSettings(fileName);
             var section = configuration.GetSection("Settings");

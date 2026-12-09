@@ -96,7 +96,8 @@ python tests\regression\tools\generate_testdata.py       # перегенери�
 | Переменная | Значение |
 |---|---|
 | `%RT%` | Абсолютный путь к `tests\regression` в рабочей копии репозитория. |
-| `%APP%` | Папка, где лежит тестируемый `LogGrokX.exe` (рядом лежит `appsettings.yaml`). |
+| `%APP%` | Папка, где лежит тестируемый `LogGrokX.exe`. |
+| `%CONFIG%` | `%LOCALAPPDATA%\LogGrokX`: каталог пользовательского `appsettings.yaml`. |
 | `%DATA%` | `%LOCALAPPDATA%\LogGrokX\Data`: тема, сохранённые поиски, кэш автодополнения, состояние обновлений. |
 | `%LOGS%` | `%LOCALAPPDATA%\LogGrokX\`: диагностические логи приложения. |
 | `%TEMP%` | Временная папка пользователя. Сюда пишутся большие и сгенерированные файлы. |
@@ -108,11 +109,12 @@ python tests\regression\tools\generate_testdata.py       # перегенери�
 
 1. Закрыть все экземпляры LogGrokX: `Get-Process LogGrokX -ErrorAction SilentlyContinue | Stop-Process`.
 2. Сделать резервную копию пользовательского состояния в `%TEMP%\lgx-backup\`:
-   - `%APP%\appsettings.yaml`;
+   - `%CONFIG%\appsettings.yaml`;
    - из `%DATA%`: `Theme.json`, `SavedSearches.json`, `AutocompleteCache.json`,
      `last-update-check.settings`, `skipped-update.settings`, `available-update.json`,
      `pending-update.json`, `update-restart.json`.
-3. Скопировать `%RT%\testdata\config\appsettings.regression.yaml` в `%APP%\appsettings.yaml`. Это
+3. Создать каталог `%CONFIG%` при необходимости и скопировать в него
+   `%RT%\testdata\config\appsettings.regression.yaml` как `appsettings.yaml`. Это
    поставляемые профили `Classic`, `Venn`, `Plain text` плюс тестовый профиль `Regression`,
    `Language: en`, `UpdateMode: disabled`, `BigLine: prune`, `BigLineSize: 4096`.
 4. Удалить перечисленные выше файлы из `%DATA%`, чтобы прогон начинался с чистого состояния

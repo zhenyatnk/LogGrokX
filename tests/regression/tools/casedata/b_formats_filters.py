@@ -95,7 +95,7 @@ CASES = [
 
     C("RT-FMT-006", "Некорректный формат в выбранном профиле", "P1", "Негативный",
       ["REQ-FMT-07"],
-      [("Закрыть приложение, подложить `testdata\\config\\appsettings.badprofile.yaml` как `%APP%\\appsettings.yaml`, запустить.",
+      [("Закрыть приложение, подложить `testdata\\config\\appsettings.badprofile.yaml` как `%CONFIG%\\appsettings.yaml`, запустить.",
         "Приложение стартует без аварии; выбран профиль `Broken`."),
        ("Открыть `tab-basic.log`.",
         "Невалидный формат пропущен (в диагностическом логе предупреждение `Skipping invalid log format`); файл открыт как текст (одна колонка с целой строкой), без аварии."),

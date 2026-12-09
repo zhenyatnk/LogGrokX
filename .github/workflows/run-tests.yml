@@ -78,7 +78,7 @@ jobs:
       shell: pwsh
       run: |
         New-Item -ItemType Directory -Force -Path ./installer/publish-x64 | Out-Null
-        Copy-Item ./LogGrokX/appsettings.yaml ./installer/publish-x64/
+        Copy-Item ./LogGrokX/appsettings.yaml ./installer/publish-x64/appsettings.defaults.yaml
         Set-Content ./installer/publish-x64/LogGrokX.exe "stub"
         & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.0.0 /O"./artifacts" "./installer/LogGrokX.iss"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
