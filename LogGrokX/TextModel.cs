@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LogGrokX.Data;
 using LogGrokX.Data.Index;
-using Microsoft.Toolkit.HighPerformance;
 
 namespace LogGrokX;
 
