@@ -42,7 +42,7 @@
     <PackageReference Include="Dirkster.AvalonDock.Serializer.Xml" Version="5.0.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.Metro" Version="5.0.0" />
     <PackageReference Include="Dirkster.AvalonDock.Themes.VS2013" Version="5.0.0" />
-    <PackageReference Include="DryIoc.dll" Version="5.4.3" />
+    <PackageReference Include="DryIoc.dll" Version="6.0.1" />
     <PackageReference Include="GitInfo" Version="3.6.1">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

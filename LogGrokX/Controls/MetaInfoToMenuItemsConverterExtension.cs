@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
-using DryIoc.ImTools;
 using LogGrokX.Data;
 
 namespace LogGrokX.Controls
@@ -20,7 +19,7 @@ namespace LogGrokX.Controls
             if (values.Length != 3)
                 return null;
 
-            if (values[2] is not IEnumerable<object> selectedItems || !selectedItems.Any())
+            if (values[2] is not IEnumerable<object> selectedItems)
                 return null;
 
             return (values[0], values[1]) switch
@@ -33,7 +32,12 @@ namespace LogGrokX.Controls
 
         private static object? ConvertCore(LogMetaInformation meta, ICommand command, IEnumerable<object> selectedItems)
         {
-            var singleObject = selectedItems.SingleOrDefaultIfMany();
+            using var items = selectedItems.GetEnumerator();
+            if (!items.MoveNext())
+                return null;
+
+            var firstItem = items.Current;
+            var singleObject = items.MoveNext() ? null : firstItem;
             if (singleObject is LogHeaderViewModel)
                 return null;
 
