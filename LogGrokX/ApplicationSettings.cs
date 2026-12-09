@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using LogGrokX.Platform.Colors.Configuration;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
+using LogGrokX.Diagnostics;
 using LogGrokX.Settings;
 using LogGrokX.Symbols;
 using Microsoft.Extensions.Configuration;
@@ -18,6 +18,7 @@ namespace LogGrokX
     public class ApplicationSettings : IDisposable
     {
         public const string LegacyProfileName = "Default";
+        private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
         private static ApplicationSettings? instance;
         private readonly string _fileName;
         private IDisposable? _reloadSubscription;
@@ -88,7 +89,7 @@ namespace LogGrokX
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Trace.TraceError($"Cannot save selected profile: {e}");
+                Logger.Error("Cannot save selected profile to '{0}': {1}", _fileName, e);
             }
         }
 
@@ -200,9 +201,9 @@ namespace LogGrokX
                 file.SetScalar("ViewSettings", key, value);
                 file.Save();
             }
-            catch (Exception)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // ignored
+                Logger.Error("Cannot save view setting '{0}' to '{1}': {2}", key, _fileName, e);
             }
         }
 

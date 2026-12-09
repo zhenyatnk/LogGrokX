@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using LogGrokX.Platform;
 
 namespace LogGrokX.Settings
 {
@@ -114,7 +115,12 @@ namespace LogGrokX.Settings
             if (!HasChanges)
                 return;
 
-            File.WriteAllLines(_fileName, _lines, new UTF8Encoding(false));
+            AtomicFile.Write(_fileName, stream =>
+            {
+                using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true);
+                foreach (var line in _lines)
+                    writer.WriteLine(line);
+            }, overwrite: true);
         }
 
         private bool TryFindKey(string section, string key, out int keyIndex, out int sectionEnd)

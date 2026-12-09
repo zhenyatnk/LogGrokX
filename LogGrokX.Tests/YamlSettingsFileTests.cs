@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using LogGrokX.Settings;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Primitives;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests
@@ -15,16 +17,70 @@ namespace LogGrokX.Tests
         [TestInitialize]
         public void Setup()
         {
-            var directory = Path.Combine(Path.GetTempPath(), "LogGrokX.SettingsTests");
-            Directory.CreateDirectory(directory);
-            _tempFile = Path.Combine(directory, $"{Guid.NewGuid():N}.yaml");
+            var directory = Directory.CreateTempSubdirectory("LogGrokX.SettingsTests-");
+            _tempFile = Path.Combine(directory.FullName, "appsettings.yaml");
         }
 
         [TestCleanup]
         public void Cleanup()
         {
-            if (File.Exists(_tempFile))
-                File.Delete(_tempFile);
+            Directory.Delete(Path.GetDirectoryName(_tempFile)!, recursive: true);
+        }
+
+        [TestMethod]
+        [DataRow(true)]
+        [DataRow(false)]
+        public void SaveReplacesExistingFileOrCreatesNewFile(bool existing)
+        {
+            if (existing)
+                WriteFile("Settings:\n  SelectedProfile: old-profile-that-is-longer\n");
+
+            var file = new YamlSettingsFile(_tempFile);
+            file.SetScalar("Settings", "SelectedProfile", "new");
+            file.Save();
+
+            var configuration = new ConfigurationBuilder().AddYamlFile(_tempFile, false, false).Build();
+            Assert.AreEqual("new", configuration["Settings:SelectedProfile"]);
+            CollectionAssert.AreEqual(new[] { _tempFile }, Directory.GetFiles(Path.GetDirectoryName(_tempFile)!));
+        }
+
+        [TestMethod]
+        public void FailedReplacementPreservesOriginalAndCanBeRetried()
+        {
+            const string original = "Settings:\n  SelectedProfile: old\n";
+            WriteFile(original);
+            var file = new YamlSettingsFile(_tempFile);
+            file.SetScalar("Settings", "SelectedProfile", "new");
+
+            using (File.Open(_tempFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                var error = Assert.Throws<Exception>(file.Save);
+                Assert.IsTrue(error is IOException or UnauthorizedAccessException, error.ToString());
+                Assert.AreEqual(original, File.ReadAllText(_tempFile));
+                CollectionAssert.AreEqual(new[] { _tempFile }, Directory.GetFiles(Path.GetDirectoryName(_tempFile)!));
+            }
+
+            file.Save();
+            var configuration = new ConfigurationBuilder().AddYamlFile(_tempFile, false, false).Build();
+            Assert.AreEqual("new", configuration["Settings:SelectedProfile"]);
+        }
+
+        [TestMethod]
+        public async Task WatcherReloadsAfterAtomicReplacement()
+        {
+            WriteFile("Settings:\n  SelectedProfile: old\n");
+            var source = new ProfileYamlConfigurationSource { Path = _tempFile, ReloadOnChange = true };
+            using var configuration = (ConfigurationRoot)new ConfigurationBuilder().Add(source).Build();
+            var reloaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var subscription = ChangeToken.OnChange(configuration.GetReloadToken,
+                () => reloaded.TrySetResult());
+
+            var file = new YamlSettingsFile(_tempFile);
+            file.SetScalar("Settings", "SelectedProfile", "new");
+            file.Save();
+
+            await reloaded.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.AreEqual("new", configuration["Settings:SelectedProfile"]);
         }
 
         [TestMethod]
