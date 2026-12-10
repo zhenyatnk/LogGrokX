@@ -46,8 +46,8 @@ public class PooledList<T> : IList<T>, IList, IDisposable
     {
         var data = _data;
         var pool = ArrayPool<T>.Shared;
-        _data = pool.Rent(data.Length * 2);
-        data.AsSpan().CopyTo(_data);
+        _data = pool.Rent(Math.Max(1, data.Length * 2));
+        data.AsSpan(0, _count).CopyTo(_data);
         pool.Return(data, clearArray: true);
     }
 

@@ -8,6 +8,20 @@ namespace LogGrokX.Data.Tests;
 public class PooledListEdgeTests
 {
     [TestMethod]
+    public void ZeroCapacityGrowsAndKeepsExistingItems()
+    {
+        using var list = new PooledList<int>(0);
+        list.Add(42);
+
+        var span = list.AllocateSpan(1000);
+        Assert.AreEqual(42, span[0]);
+        span[999] = 100;
+
+        Assert.AreEqual(1000, list.Count);
+        Assert.AreEqual(100, list[999]);
+    }
+
+    [TestMethod]
     public void AllocateSpanGrowsPooledArray()
     {
         using var list = new PooledList<int>(2);
