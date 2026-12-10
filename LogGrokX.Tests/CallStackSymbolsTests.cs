@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -183,7 +184,7 @@ public sealed class CallStackSymbolsTests
     }
 
     [TestMethod]
-    public void SelectingFrameLoadsHighlightedSourceAndMarksFrameLine()
+    public async Task SelectingFrameLoadsHighlightedSourceAndMarksFrameLine()
     {
         var source = Path.Combine(_root, "src", "main.cpp");
         Directory.CreateDirectory(Path.GetDirectoryName(source)!);
@@ -193,17 +194,38 @@ public sealed class CallStackSymbolsTests
             new NotFoundHandler());
         service.ShowCallStack(Message);
         var viewModel = presenter.Shown.Single();
-        Assert.IsTrue(viewModel.Completion.Wait(TimeSpan.FromSeconds(10)));
+        await viewModel.Completion.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, viewModel.SourceLines.Count);
 
-        viewModel.SelectedFrame = viewModel.Frames[0];
+        var sourceLineSelected = new TaskCompletionSource<SourceLineViewModel>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnPropertyChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(CallStackViewModel.CurrentSourceLine) &&
+                viewModel.CurrentSourceLine is { } line)
+            {
+                sourceLineSelected.TrySetResult(line);
+            }
+        }
 
-        Assert.IsTrue(SpinWait.SpinUntil(() => viewModel.SourceLines.Count > 0, TimeSpan.FromSeconds(10)));
+        SourceLineViewModel currentLine;
+        viewModel.PropertyChanged += OnPropertyChanged;
+        try
+        {
+            viewModel.SelectedFrame = viewModel.Frames[0];
+            currentLine = await sourceLineSelected.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            viewModel.PropertyChanged -= OnPropertyChanged;
+        }
+
         Assert.AreEqual(source, viewModel.SourcePath);
         Assert.AreEqual(60, viewModel.SourceLines.Count);
-        Assert.AreEqual(42, viewModel.CurrentSourceLine!.Number);
-        Assert.IsTrue(viewModel.CurrentSourceLine.IsCurrent);
-        var tokens = viewModel.CurrentSourceLine.Tokens!;
+        Assert.AreEqual(42, currentLine.Number);
+        Assert.IsTrue(currentLine.IsCurrent);
+        var tokens = currentLine.Tokens;
+        Assert.IsNotNull(tokens);
         CollectionAssert.Contains(tokens.Select(token => token.Kind).ToArray(), SourceTokenKind.Keyword);
         CollectionAssert.Contains(tokens.Select(token => token.Kind).ToArray(), SourceTokenKind.Comment);
     }
