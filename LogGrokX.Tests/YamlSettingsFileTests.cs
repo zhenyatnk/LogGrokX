@@ -28,6 +28,17 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void InvalidSettingsPathDoesNotThrowWhenChangingViewSetting()
+        {
+            using var settings = new ApplicationSettings("\0");
+            var atTop = !settings.ViewSettings.TimelineAtTop;
+
+            settings.SetTimelineAtTop(atTop);
+
+            Assert.AreEqual(atTop, settings.ViewSettings.TimelineAtTop);
+        }
+
+        [TestMethod]
         [DataRow(true)]
         [DataRow(false)]
         public void SaveReplacesExistingFileOrCreatesNewFile(bool existing)

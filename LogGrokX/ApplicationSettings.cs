@@ -201,7 +201,7 @@ namespace LogGrokX
                 file.SetScalar("ViewSettings", key, value);
                 file.Save();
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            catch (Exception e)
             {
                 Logger.Error("Cannot save view setting '{0}' to '{1}': {2}", key, _fileName, e);
             }
