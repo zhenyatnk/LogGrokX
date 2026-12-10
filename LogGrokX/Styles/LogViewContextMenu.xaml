@@ -7,8 +7,10 @@
                     xmlns:logGrokCore="clr-namespace:LogGrokX"
                     xmlns:localControls="clr-namespace:LogGrokX.Controls"
                     xmlns:listControls="clr-namespace:LogGrokX.Controls.ListControls"
+                    xmlns:textRender="clr-namespace:LogGrokX.Controls.TextRender"
                     mc:Ignorable="d">
 
+    <localControls:AsTypeConverter x:Key="AsTypeConverter" />
     <localControls:IsNullToVisibilityConverter x:Key="IsNullToVisibilityConverter"/>
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
@@ -32,10 +34,21 @@
             </DataTrigger>
         </Style.Triggers>
     </Style>
+    <Style x:Key="LinePartContextMenuItem"
+           TargetType="MenuItem"
+           BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Setter Property="DataContext"
+                Value="{Binding PlacementTarget.DataContext,
+                                RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}},
+                                Converter={StaticResource AsTypeConverter},
+                                ConverterParameter={x:Type logGrokCore:LinePartViewModel}}" />
+    </Style>
     <ContextMenu
         d:DataContext="{d:DesignInstance Type={x:Type listControls:ListView}, IsDesignTimeCreatable=False}"
         x:Key="LogViewContextMenu"
-        DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+        DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
+        Tag="{Binding PlacementTarget, RelativeSource={RelativeSource Self},
+                      Converter={StaticResource AsTypeConverter}, ConverterParameter={x:Type textRender:TextView}}">
         <MenuItem Command="logGrokCore:RoutedCommands.CopyAsDisplayed"
                   Header="{loc:Loc Copy}"
                   Visibility="{Binding RelativeSource={RelativeSource Self},
@@ -64,11 +77,11 @@
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Command="logGrokCore:RoutedCommands.SearchText"
-                  Header="{Binding PlacementTarget.SelectedText,
+                  Header="{Binding Tag.SelectedText,
                             Converter={localControls:FormatText},
                             ConverterParameter={loc:Loc SearchSelected},
                             RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                            CommandParameter="{Binding PlacementTarget.SelectedText,
+                            CommandParameter="{Binding Tag.SelectedText,
                             RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
 
                   Visibility="{Binding RelativeSource={RelativeSource Self},
@@ -79,60 +92,55 @@
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc DecodePem}"
+                  Style="{StaticResource LinePartContextMenuItem}"
                   IsCheckable="True"
-                  IsChecked="{Binding PlacementTarget.DataContext.IsPemDecoded, Mode=TwoWay,
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                  Visibility="{Binding PlacementTarget.DataContext.IsPem,
+                  IsChecked="{Binding IsPemDecoded, Mode=TwoWay}"
+                  Visibility="{Binding IsPem,
                             Converter={StaticResource BooleanToVisibilityConverter},
-                            FallbackValue={x:Static Visibility.Collapsed},
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}">
+                            FallbackValue={x:Static Visibility.Collapsed}}">
             <MenuItem.Icon>
                 <ui:SymbolIcon Symbol="Certificate24" />
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc DecodeBase64}"
+                  Style="{StaticResource LinePartContextMenuItem}"
                   IsCheckable="True"
-                  IsChecked="{Binding PlacementTarget.DataContext.IsBase64Decoded, Mode=TwoWay,
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                  Visibility="{Binding PlacementTarget.DataContext.IsBase64,
+                  IsChecked="{Binding IsBase64Decoded, Mode=TwoWay}"
+                  Visibility="{Binding IsBase64,
                             Converter={StaticResource BooleanToVisibilityConverter},
-                            FallbackValue={x:Static Visibility.Collapsed},
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}">
+                            FallbackValue={x:Static Visibility.Collapsed}}">
             <MenuItem.Icon>
                 <ui:SymbolIcon Symbol="Code24" />
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc DecodeHex}"
+                  Style="{StaticResource LinePartContextMenuItem}"
                   IsCheckable="True"
-                  IsChecked="{Binding PlacementTarget.DataContext.IsHexDecoded, Mode=TwoWay,
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                  Visibility="{Binding PlacementTarget.DataContext.IsHex,
+                  IsChecked="{Binding IsHexDecoded, Mode=TwoWay}"
+                  Visibility="{Binding IsHex,
                             Converter={StaticResource BooleanToVisibilityConverter},
-                            FallbackValue={x:Static Visibility.Collapsed},
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}">
+                            FallbackValue={x:Static Visibility.Collapsed}}">
             <MenuItem.Icon>
                 <ui:SymbolIcon Symbol="NumberSymbol24" />
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc ResolveCallStack}"
+                  Style="{StaticResource LinePartContextMenuItem}"
                   IsCheckable="True"
-                  IsChecked="{Binding PlacementTarget.DataContext.IsSymbolsResolved, Mode=TwoWay,
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                  Visibility="{Binding PlacementTarget.DataContext.IsCallStack,
+                  IsChecked="{Binding IsSymbolsResolved, Mode=TwoWay}"
+                  Visibility="{Binding IsCallStack,
                             Converter={StaticResource BooleanToVisibilityConverter},
-                            FallbackValue={x:Static Visibility.Collapsed},
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}">
+                            FallbackValue={x:Static Visibility.Collapsed}}">
             <MenuItem.Icon>
                 <ui:SymbolIcon Symbol="BranchFork24" />
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc ShowCallStack}"
-                  Command="{Binding PlacementTarget.DataContext.ShowCallStackCommand,
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
-                  Visibility="{Binding PlacementTarget.DataContext.IsCallStack,
+                  Style="{StaticResource LinePartContextMenuItem}"
+                  Command="{Binding ShowCallStackCommand}"
+                  Visibility="{Binding IsCallStack,
                             Converter={StaticResource BooleanToVisibilityConverter},
-                            FallbackValue={x:Static Visibility.Collapsed},
-                            RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}">
+                            FallbackValue={x:Static Visibility.Collapsed}}">
             <MenuItem.Icon>
                 <ui:SymbolIcon Symbol="Code24" />
             </MenuItem.Icon>
@@ -176,7 +184,7 @@
             </MenuItem.Icon>
         </MenuItem>
         <MenuItem Header="{loc:Loc Folding}"
-                  DataContext="{Binding PlacementTarget.FoldingManager, 
+                  DataContext="{Binding Tag.FoldingManager,
                             RelativeSource={RelativeSource FindAncestor, AncestorType={x:Type ContextMenu}}}"
               Visibility="{Binding  
                             Converter={StaticResource IsNullToVisibilityConverter}, 
