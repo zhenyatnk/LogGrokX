@@ -336,6 +336,46 @@ public sealed class PlatformBoundaryTests
     }
 
     [TestMethod]
+    public void ClearingSearchTextKeepsOtherSearchTabsVisible()
+    {
+        var dispatcher = new ManualDispatcher();
+        using var viewModel = new SearchViewModel(pattern => new SearchDocument { SearchPattern = pattern },
+            new SearchAutocompleteCache(), new SavedSearchPatternStore(), dispatcher, TestServices.Dialogs);
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
+
+        viewModel.TextToSearch = "abc";
+        dispatcher.Tick();
+        var first = viewModel.CurrentDocument;
+        viewModel.AddNewSearchCommand.Execute(null);
+        viewModel.TextToSearch = "def";
+        dispatcher.Tick();
+        Assert.AreEqual(2, viewModel.Documents.Count);
+        Assert.IsTrue(viewModel.IsFilterEnabled);
+
+        changed.Clear();
+        viewModel.TextToSearch = string.Empty;
+        dispatcher.Tick();
+
+        CollectionAssert.AreEqual(new[] { first }, viewModel.Documents.ToArray());
+        Assert.IsNull(viewModel.CurrentDocument);
+        Assert.IsTrue(viewModel.IsFilterEnabled);
+        Assert.IsFalse(viewModel.IsFilterDisabled);
+        CollectionAssert.Contains(changed, nameof(SearchViewModel.IsFilterEnabled));
+
+        viewModel.TextToSearch = "ghi";
+        dispatcher.Tick();
+        Assert.AreEqual(2, viewModel.Documents.Count);
+        Assert.AreEqual("ghi", viewModel.CurrentDocument!.SearchPattern.Pattern);
+        Assert.AreEqual("abc", viewModel.Documents[0].SearchPattern.Pattern);
+
+        viewModel.CloseDocumentCommand.Execute(viewModel.Documents[0]);
+        viewModel.CloseDocumentCommand.Execute(viewModel.Documents[0]);
+        Assert.IsFalse(viewModel.IsFilterEnabled);
+        Assert.IsTrue(viewModel.IsFilterDisabled);
+    }
+
+    [TestMethod]
     [DataRow(false, 10, 20, CrashDumpCommand.Configure, CrashDumpCommand.Disable)]
     [DataRow(false, 10, null, CrashDumpCommand.Configure, CrashDumpCommand.Configure)]
     [DataRow(true, 10, null, CrashDumpCommand.Configure, CrashDumpCommand.Enable)]
