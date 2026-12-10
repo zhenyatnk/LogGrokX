@@ -45,6 +45,7 @@ namespace LogGrokX.MergedView
         public LinePartViewModel Text { get; }
 
         public string TimeText { get; }
+        internal override bool IsReadUnavailable => Source.Document.HasFileReadError;
 
         public LinePartViewModel this[int mergedFieldIndex] => GetFieldPart(mergedFieldIndex);
 

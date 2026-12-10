@@ -83,6 +83,73 @@ public class DocumentLoadingLifecycleTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void TruncatedLogReportsReadErrorAndCanBeReopened(bool useGrid)
+    {
+        RunOnDispatcher(() =>
+        {
+            var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-truncate-{Guid.NewGuid():N}.log");
+            try
+            {
+                const int lineCount = 300;
+                File.WriteAllLines(fileName, Enumerable.Range(0, lineCount).Select(index => $"line {index}"));
+                using var settings = new ApplicationSettings();
+                using var viewModel = TestServices.CreateMain(settings);
+                viewModel.AddDocument(fileName);
+                var document = viewModel.CurrentDocument;
+                Assert.IsNotNull(document);
+                Assert.IsTrue(PumpUntil(() => !document.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+                Assert.AreEqual(lineCount, document.LineCount);
+                StringAssert.Contains(document.GetTransformedLine(0), "line 0");
+                Assert.IsFalse(document.HasFileReadError);
+                var notifications = 0;
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                document.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(DocumentViewModel.HasFileReadError))
+                    {
+                        Assert.IsTrue(dispatcher.CheckAccess());
+                        notifications++;
+                    }
+                };
+
+                using (var stream = new FileStream(fileName, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                    stream.SetLength(0);
+
+                if (useGrid)
+                {
+                    var grid = document.LogViewModel.Lines;
+                    var row = (BaseLogLineViewModel)grid[grid.Count - 1];
+                    Assert.ThrowsExactly<IOException>(() => row.GetCopyText(false, null));
+                    Assert.ThrowsExactly<IOException>(() => row.GetCopyText(true, null));
+                }
+                else
+                {
+                    Assert.AreEqual(string.Empty, document.GetTransformedLine(lineCount - 1));
+                }
+
+                Assert.IsTrue(document.HasFileReadError);
+                Assert.IsTrue(PumpUntil(() => notifications == 1, TimeSpan.FromSeconds(5)));
+                Assert.AreEqual(string.Empty, document.GetTransformedLine(0));
+
+                viewModel.Documents.Remove(document);
+                File.WriteAllText(fileName, "replacement");
+                viewModel.AddDocument(fileName);
+                var reopened = viewModel.CurrentDocument;
+                Assert.IsNotNull(reopened);
+                Assert.IsTrue(PumpUntil(() => !reopened.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+                Assert.IsFalse(reopened.HasFileReadError);
+                Assert.AreEqual("replacement", reopened.GetTransformedLine(0));
+            }
+            finally
+            {
+                File.Delete(fileName);
+            }
+        });
+    }
+
+    [TestMethod]
     public void OpeningEmptyFile_MarksDocumentAsEmpty()
     {
         RunOnDispatcher(() =>

@@ -370,7 +370,7 @@ namespace LogGrokX.Search
 
             IReadOnlyDictionary<int, IEnumerable<string>> exclusions)
         {
-            var lineProvider = _logModelFacade.LineProvider; // originalLogLineNumber -> string 
+            var lineProvider = _logModelFacade.DisplayLines;
             var lineParser = _logModelFacade.LineParser;
             var fieldNames = _logModelFacade.MetaInformation.FieldNames;
 
@@ -389,7 +389,7 @@ namespace LogGrokX.Search
                         new LineViewModel(indexAndString.originalLogLineNumber, indexAndString.str, lineParser, 
                             _markedLines, _transformationPerformer, _displaySettings,
                             valueMappersResolver: () => ValueMapper.Current.ForFields(fieldNames),
-                            decodedParts: _decodedParts));
+                            decodedParts: _decodedParts, isReadUnavailable: _logModelFacade.HasReadError));
         } 
         
         private static readonly TimeSpan ProgressDelay = TimeSpan.FromMilliseconds(500);

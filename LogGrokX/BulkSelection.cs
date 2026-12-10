@@ -63,7 +63,41 @@ namespace LogGrokX
         public static async Task SaveAsync(IEnumerable<string?> lines, string fileName, CancellationToken cancellationToken,
             Action<long>? report = null)
         {
-            await using var writer = new StreamWriter(fileName, false, Encoding.UTF8);
+            fileName = Path.GetFullPath(fileName);
+            var temporaryPath = Path.Combine(Path.GetDirectoryName(fileName)!, $".{Guid.NewGuid():N}.tmp");
+            var temporaryFileCreated = false;
+            try
+            {
+                await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write))
+                {
+                    temporaryFileCreated = true;
+                    await using var writer = new StreamWriter(stream, Encoding.UTF8);
+                    await WriteLinesAsync(lines, writer, cancellationToken, report);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temporaryPath, fileName, overwrite: true);
+                temporaryFileCreated = false;
+            }
+            finally
+            {
+                if (temporaryFileCreated)
+                {
+                    try
+                    {
+                        File.Delete(temporaryPath);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        // Keep the original error reported to the caller.
+                    }
+                }
+            }
+        }
+
+        private static async Task WriteLinesAsync(IEnumerable<string?> lines, StreamWriter writer,
+            CancellationToken cancellationToken, Action<long>? report)
+        {
             var batch = new StringBuilder();
             var count = 0;
             using var enumerator = lines.GetEnumerator();

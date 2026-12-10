@@ -8,7 +8,6 @@ using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 using LogGrokX.Data.Index;
-using LogGrokX.Data.Virtualization;
 using LogGrokX.Filter;
 using LogGrokX.Search;
 using LogGrokX.Settings;
@@ -83,7 +82,6 @@ namespace LogGrokX
             _container.Register<Indexer>(Reuse.Singleton);
             _container.RegisterMapping<IComponentIndexer, Indexer>();
             _container.Register<LineProvider>(Reuse.Singleton);
-            _container.RegisterMapping<IItemProvider<(int, string)>, LineProvider>();
 
             _container.RegisterDelegate<ILineParser>(
                 r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>(), true), 

@@ -9,7 +9,7 @@ namespace LogGrokX
 {
     public class LineViewModelCollectionProvider
     {
-        private readonly IItemProvider<(int index, string str)> _lineProvider;
+        private readonly LineProvider _lineProvider;
         private readonly ILineParser _lineParser;
         private readonly IReadOnlyList<ItemViewModel> _headerCollection;
         private readonly Selection _markedLines;
@@ -20,7 +20,7 @@ namespace LogGrokX
         private readonly DecodedPartsState _decodedParts = new();
 
         public LineViewModelCollectionProvider(
-            IItemProvider<(int index, string str)> lineProvider,
+            LineProvider lineProvider,
             ILineParser lineParser,             
             LogHeaderCollection headerCollection,
             Selection markedLines, 
@@ -67,7 +67,7 @@ namespace LogGrokX
                     new LineViewModel(indexAndString.index, indexAndString.str, _lineParser,
                         _markedLines, _transformationPerformer, _displaySettings,
                         valueMappersResolver: () => ValueMapper.Current.ForFields(_fieldNames),
-                        decodedParts: _decodedParts));
+                        decodedParts: _decodedParts, isReadUnavailable: _lineProvider.HasReadError));
         }
 
         private (IItemProvider<(int index, string str)> itemProvider, Func<int, int> GetIndexByValue) GetLineProvider(
@@ -91,7 +91,7 @@ namespace LogGrokX
                     lineNumbersProvider, fallbackLineRange.From, fallbackLineRange.To);
             }
 
-            return (new ItemProviderMapper<(int index, string str)>(lineNumbersProvider, _lineProvider),
+            return (new ItemProviderMapper<(int index, string str)>(lineNumbersProvider, _lineProvider.DisplayLines),
                 value => lineNumbersProvider.GetIndexByValue(value));
         }
     }

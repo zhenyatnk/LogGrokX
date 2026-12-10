@@ -57,8 +57,8 @@ namespace LogGrokX.Controls.ListControls
             var selectedItems = GetSelectedIndices().Where(index => index >= 0 && index < items.Count)
                 .Select(index => items[index]!);
             var foldingState = asDisplayed ? TextView.GetSharedFoldingState(this) : null;
-            var lines = selectedItems.Select(item => asDisplayed && item is BaseLogLineViewModel viewModel
-                ? viewModel.GetDisplayText(foldingState)
+            var lines = selectedItems.Select(item => item is BaseLogLineViewModel viewModel
+                ? viewModel.GetCopyText(asDisplayed, foldingState)
                 : item.ToString());
             await CopyLinesWithFallbackAsync(lines);
         }

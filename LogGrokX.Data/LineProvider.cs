@@ -3,6 +3,7 @@ using System;
 using System.Buffers;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace LogGrokX.Data
 {
@@ -13,16 +14,43 @@ namespace LogGrokX.Data
         private readonly Encoding _encoding;
         private readonly object _sync = new();
         private Stream? _stream;
-        private bool _disposed;
+        private IOException? _readError;
+        private volatile bool _disposed;
 
         public LineProvider(ILineIndex lineIndex, LogFile logFile)
         {
             _streamFactory = logFile.Open;
             _encoding = logFile.Encoding;
             _lineIndex = lineIndex;
+            DisplayLines = new DisplayLineProvider(this);
         }
 
         public int Count => _lineIndex.Count;
+        public IItemProvider<(int, string)> DisplayLines { get; }
+        public bool HasReadError => Volatile.Read(ref _readError) != null;
+        public event Action<IOException>? ReadFailed;
+
+        public bool TryFetchForDisplay(int start, Span<(int, string)> values)
+        {
+            if (HasReadError)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return false;
+            }
+
+            try
+            {
+                Fetch(start, values);
+                return true;
+            }
+            catch (IOException error)
+            {
+                if (Interlocked.CompareExchange(ref _readError, error, null) == null)
+                    ReadFailed?.Invoke(error);
+
+                return false;
+            }
+        }
 
         public void Fetch(int start, Span<(int, string)> values)
         {
@@ -57,6 +85,21 @@ namespace LogGrokX.Data
                 var (offset, len) = lineIndices[i];
                 var lineSpan = span.Slice((int)(offset - startOffset), len);
                 values[i] = (start+i, _encoding.GetString(lineSpan));
+            }
+        }
+
+        private sealed class DisplayLineProvider(LineProvider source) : IItemProvider<(int, string)>
+        {
+            public int Count => source.Count;
+
+            public void Fetch(int start, Span<(int, string)> values)
+            {
+                if (source.TryFetchForDisplay(start, values))
+                    return;
+
+                // Virtual pages need every slot filled while the view displays the read error.
+                for (var i = 0; i < values.Length; i++)
+                    values[i] = (start + i, string.Empty);
             }
         }
 

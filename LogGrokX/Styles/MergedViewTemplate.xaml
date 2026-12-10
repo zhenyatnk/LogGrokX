@@ -143,6 +143,12 @@
                                                 Background="{Binding TimelineColor, Converter={StaticResource ColorBrushConverter}}"
                                                 CornerRadius="3" />
                                         <TextBlock VerticalAlignment="Center" Text="{Binding Title}" />
+                                        <ui:SymbolIcon Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       Symbol="Warning24"
+                                                       ToolTip="{loc:Loc LogFileReadFailed}"
+                                                       Visibility="{Binding Document.HasFileReadError,
+                                                                    Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     </StackPanel>
                                 </CheckBox>
                             </DataTemplate>

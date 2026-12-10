@@ -9,6 +9,8 @@ namespace LogGrokX.Data
 {
     public class LogModelFacade
     {
+        private readonly LineProvider _lineProvider;
+
         public LogModelFacade(
             LogFile logFile,
             LineIndex lineIndex,
@@ -19,7 +21,7 @@ namespace LogGrokX.Data
         {
             LogFile = logFile;
             LineIndex = lineIndex;
-            LineProvider = lineProvider;
+            _lineProvider = lineProvider;
             LineParser = lineParser;
             Indexer = indexer;
             MetaInformation = metaInformation;
@@ -31,7 +33,9 @@ namespace LogGrokX.Data
 
         public ILineParser LineParser { get; }
         
-        public IItemProvider<(int, string)> LineProvider { get; }
+        public IItemProvider<(int, string)> LineProvider => _lineProvider;
+        public IItemProvider<(int, string)> DisplayLines => _lineProvider.DisplayLines;
+        public bool HasReadError => _lineProvider.HasReadError;
         
         internal LineIndex LineIndex { get; }
 

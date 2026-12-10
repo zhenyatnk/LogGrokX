@@ -27,15 +27,16 @@
             </controls:RootDocumentControl.InputBindings>
             <Grid colors:ColorSettings.ColorSettings="{Binding ColorSettings}">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto"/>
                 <controls:CollapsibleRow Collapsed="{Binding SearchViewModel.IsFilterDisabled}" 
                                          Height="200"/>
             </Grid.RowDefinitions>                
             
-            <ContentControl Grid.Row="0" ContentTemplate="{StaticResource LogViewTemplate}" Content="{Binding LogViewModel}" />
+            <ContentControl Grid.Row="1" ContentTemplate="{StaticResource LogViewTemplate}" Content="{Binding LogViewModel}" />
 
-            <GridSplitter Grid.Row="1"
+            <GridSplitter Grid.Row="2"
                 ResizeBehavior="PreviousAndNext"  
                 VerticalAlignment="Top"
                 HorizontalAlignment="Stretch"
@@ -44,19 +45,19 @@
                 Visibility="{Binding SearchViewModel.IsFilterEnabled,
                             Converter={StaticResource BooleanToVisibilityConverter}}" />
             
-            <StackPanel Grid.Row="1" >
+            <StackPanel Grid.Row="2" >
                 <Border HorizontalAlignment="Stretch" Height="10" />
                 <ContentControl ContentTemplate="{StaticResource SearchParametersTemplate}" 
                                 Content="{Binding SearchViewModel}"/>
             </StackPanel>
             
-            <ContentControl Grid.Row="2" 
+            <ContentControl Grid.Row="3"
                             ContentTemplate="{StaticResource SearchResultsTemplate}" 
                             Content="{Binding SearchViewModel}"
                             Visibility="{Binding SearchViewModel.IsFilterEnabled,
                                 Converter={StaticResource BooleanToVisibilityConverter}}" />
 
-            <Border Grid.RowSpan="3"
+            <Border Grid.Row="1" Grid.RowSpan="3"
                     Background="{DynamicResource ApplicationBackgroundBrush}"
                     Visibility="{Binding IsFileEmpty,
                                 Converter={StaticResource BooleanToVisibilityConverter}}">
@@ -76,6 +77,23 @@
                                          RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                Content="{loc:Loc OpenLogLabel}" />
                 </StackPanel>
+            </Border>
+            <Border Grid.Row="0"
+                    Padding="8"
+                    Background="{DynamicResource ControlFillColorDefaultBrush}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasFileReadError}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <TextBlock Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                           TextWrapping="Wrap"
+                           Text="{loc:Loc LogFileReadFailed}" />
             </Border>
         </Grid>
         </controls:RootDocumentControl>

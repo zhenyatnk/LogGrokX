@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Windows.Input;
 using LogGrokX.Controls;
 using LogGrokX.Controls.TextRender;
+using LogGrokX.Localization;
 using LogGrokX.MarkedLines;
 
 namespace LogGrokX
@@ -35,6 +37,16 @@ namespace LogGrokX
 
         public virtual string GetDisplayText(TextViewSharedFoldingState? foldingState) =>
             ToString() ?? string.Empty;
+
+        internal virtual bool IsReadUnavailable => false;
+
+        internal string? GetCopyText(bool asDisplayed, TextViewSharedFoldingState? foldingState)
+        {
+            if (IsReadUnavailable)
+                throw new IOException(Strings.Get("LogFileReadFailed"));
+
+            return asDisplayed ? GetDisplayText(foldingState) : ToString();
+        }
 
         public virtual string GetFieldText(int fieldIndex) => string.Empty;
 
