@@ -59,7 +59,7 @@ public sealed class SettingsFileLocationTests
         var expected = File.ReadAllBytes(legacy);
 
         using (File.Open(legacy, FileMode.Open, FileAccess.Read, FileShare.Read))
-            _location.Initialize();
+            Assert.AreEqual(legacy, _location.Initialize());
 
         CollectionAssert.AreEqual(expected, File.ReadAllBytes(_location.UserFilePath));
         File.WriteAllText(_location.UserFilePath, "Settings:\n  SelectedProfile: Changed\n");
@@ -107,7 +107,7 @@ public sealed class SettingsFileLocationTests
 
         using (File.Open(legacyPath, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            var error = Assert.Throws<Exception>(_location.Initialize);
+            var error = Assert.Throws<Exception>(() => _location.Initialize());
             Assert.IsTrue(error is IOException or UnauthorizedAccessException, error.ToString());
             Assert.IsFalse(File.Exists(_location.UserFilePath));
         }
@@ -123,13 +123,63 @@ public sealed class SettingsFileLocationTests
         File.WriteAllText(Path.Combine(_installDirectory, "appsettings.yaml"), legacy);
         Directory.CreateDirectory(_location.UserFilePath);
 
-        var error = Assert.Throws<Exception>(_location.Initialize);
+        var error = Assert.Throws<Exception>(() => _location.Initialize());
         Assert.IsTrue(error is IOException or UnauthorizedAccessException, error.ToString());
         Assert.IsEmpty(Directory.GetFiles(Path.GetDirectoryName(_location.UserFilePath)!));
 
         Directory.Delete(_location.UserFilePath);
         _location.Initialize();
         Assert.AreEqual(legacy, File.ReadAllText(_location.UserFilePath));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ManualSetupAppliesUpdateModeAndKeepsOtherSettings(bool hasUserFile)
+    {
+        const string settings = "Settings:\n  SelectedProfile: Custom\n  ViewSettings:\n    Language: ru\n    UpdateMode: install\n";
+        var legacy = Path.Combine(_installDirectory, "appsettings.yaml");
+        File.WriteAllText(legacy, settings);
+        if (hasUserFile)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_location.UserFilePath)!);
+            File.WriteAllText(_location.UserFilePath, settings.Replace("Custom", "AppData"));
+        }
+
+        ApplicationSettings.ApplySetupUpdateMode(_location, ViewSettings.UpdateModeKind.Check);
+
+        var actual = File.ReadAllText(_location.UserFilePath);
+        StringAssert.Contains(actual, "UpdateMode: check");
+        StringAssert.Contains(actual, "Language: ru");
+        StringAssert.Contains(actual, hasUserFile ? "SelectedProfile: AppData" : "SelectedProfile: Custom");
+        Assert.AreEqual(settings, File.ReadAllText(legacy));
+    }
+
+    [TestMethod]
+    public void ManualSetupKeepsUserFileIfScalarUpdateCannotPreserveValidYaml()
+    {
+        const string settings = "Settings: { ViewSettings: { Language: ru, UpdateMode: install } }";
+        Directory.CreateDirectory(Path.GetDirectoryName(_location.UserFilePath)!);
+        File.WriteAllText(_location.UserFilePath, settings);
+
+        var error = Assert.Throws<Exception>(() =>
+            ApplicationSettings.ApplySetupUpdateMode(_location, ViewSettings.UpdateModeKind.Check));
+
+        Assert.IsTrue(error is FormatException or YamlDotNet.Core.YamlException, error.ToString());
+        Assert.AreEqual(settings, File.ReadAllText(_location.UserFilePath));
+    }
+
+    [TestMethod]
+    public void ManualSetupKeepsUserFileIfTheWrongSectionWasEdited()
+    {
+        const string settings = "Settings:\n  Other:\n    ViewSettings:\n      UpdateMode: install\n  ViewSettings:\n    UpdateMode: install\n";
+        Directory.CreateDirectory(Path.GetDirectoryName(_location.UserFilePath)!);
+        File.WriteAllText(_location.UserFilePath, settings);
+
+        Assert.ThrowsExactly<InvalidDataException>(() =>
+            ApplicationSettings.ApplySetupUpdateMode(_location, ViewSettings.UpdateModeKind.Check));
+
+        Assert.AreEqual(settings, File.ReadAllText(_location.UserFilePath));
     }
 
     [TestMethod]

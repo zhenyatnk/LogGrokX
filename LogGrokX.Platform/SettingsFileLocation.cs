@@ -27,21 +27,25 @@ public sealed class SettingsFileLocation
         return new SettingsFileLocation(userConfigurationRoot, applicationDirectory);
     }
 
-    public void Initialize()
+    public string? Initialize()
     {
         if (File.Exists(UserFilePath))
-            return;
+            return null;
 
         Directory.CreateDirectory(Path.GetDirectoryName(UserFilePath)!);
         try
         {
-            using var source = OpenIfPresent(_legacyFilePath) ?? OpenIfPresent(_defaultsFilePath);
+            using var legacy = OpenIfPresent(_legacyFilePath);
+            using var defaults = legacy == null ? OpenIfPresent(_defaultsFilePath) : null;
+            var source = legacy ?? defaults;
             if (source != null)
                 AtomicFile.Write(UserFilePath, source.CopyTo, overwrite: false);
+            return legacy?.Name;
         }
         catch (IOException) when (File.Exists(UserFilePath))
         {
             // Another instance initialized the user file first.
+            return null;
         }
     }
 

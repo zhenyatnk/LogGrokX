@@ -12,6 +12,7 @@ namespace LogGrokX.Bootstrap
     {
         private const string EnableWerOnly = "EnableWerOnly";
         private const string DisableWerOnly = "DisableWerOnly";
+        private const string ApplySetupUpdateMode = "--apply-setup-update-mode";
 
         [STAThread]
         public static void Main(string[] args)
@@ -23,6 +24,11 @@ namespace LogGrokX.Bootstrap
             }
 
             var command = args.FirstOrDefault();
+            if (command == ApplySetupUpdateMode)
+            {
+                Environment.ExitCode = ApplyUpdateMode(args);
+                return;
+            }
 
             var dumpCommand = command == EnableWerOnly ? CrashDumpCommand.Enable
                 : command == DisableWerOnly ? CrashDumpCommand.Disable : CrashDumpCommand.Configure;
@@ -48,6 +54,24 @@ namespace LogGrokX.Bootstrap
             var fullPaths = args.Select(arg => arg == UpdateCheckService.RestoreFilesArgument ? arg : Path.GetFullPath(arg)).ToArray();
             var manager = new SingleInstanceManager();
             manager.Run(fullPaths);
+        }
+
+        private static int ApplyUpdateMode(string[] args)
+        {
+            if (args is not [_, "check" or "install"])
+                return 2;
+
+            var mode = args[1] == "install" ? ViewSettings.UpdateModeKind.Install : ViewSettings.UpdateModeKind.Check;
+            try
+            {
+                ApplicationSettings.ApplySetupUpdateMode(SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory), mode);
+                return 0;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or YamlDotNet.Core.YamlException)
+            {
+                Logger.Get(nameof(EntryPoint)).Error("Cannot apply the setup update preference: {0}", e);
+                return 1;
+            }
         }
 
     }

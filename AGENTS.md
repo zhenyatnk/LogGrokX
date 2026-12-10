@@ -257,8 +257,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   after the process exits. Portable builds (no `unins000.exe`) only open the
   release page. The mode is `ViewSettings.UpdateMode` (`disabled`/`check`/`install`,
   Settings -> View); `install` downloads without a dialog. The installer task
-  `autoinstallupdates` sets `install`/`check` in the bundled
-  `appsettings.defaults.yaml` for new user configurations during manual setup.
+  `autoinstallupdates` applies `install`/`check` through the app running as
+  the original setup user during manual installation. Setup retains its
+  defaults for new user configurations in `setup-defaults.ini` across automatic updates.
   Local builds default to `0.0`, so they are older than
   any release and prompt when updates are enabled.
   When an installer is downloaded, its release notes are saved to

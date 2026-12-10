@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using LogGrokX.Platform;
 using LogGrokX.Platform.Colors.Configuration;
 using LogGrokX.Controls.ListControls;
@@ -13,6 +14,7 @@ using LogGrokX.Settings;
 using LogGrokX.Symbols;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Primitives;
+using NetEscapades.Configuration.Yaml;
 
 namespace LogGrokX
 {
@@ -217,8 +219,32 @@ namespace LogGrokX
         private static ApplicationSettings Load()
         {
             var location = SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory);
-            location.Initialize();
+            InitializeSettingsFile(location);
             return LoadFromFile(location.UserFilePath, true);
+        }
+
+        internal static void ApplySetupUpdateMode(SettingsFileLocation location, ViewSettings.UpdateModeKind mode)
+        {
+            InitializeSettingsFile(location);
+            var file = new YamlSettingsFile(location.UserFilePath);
+            var value = mode.ToString().ToLowerInvariant();
+            file.SetScalar("ViewSettings", nameof(ViewSettings.UpdateMode), value);
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file.Contents));
+            var provider = new YamlConfigurationProvider(new YamlConfigurationSource());
+            provider.Load(stream);
+            if (!provider.TryGet("Settings:ViewSettings:UpdateMode", out var applied) || applied != value)
+                throw new InvalidDataException("The update mode could not be applied to Settings.ViewSettings.");
+
+            file.Save();
+        }
+
+        private static void InitializeSettingsFile(SettingsFileLocation location)
+        {
+            var legacyPath = location.Initialize();
+            if (legacyPath != null)
+                Diagnostics.Logger.Get(nameof(ApplicationSettings)).Info(
+                    "Migrated settings from '{0}' to '{1}'. Edit the user file to change settings.",
+                    legacyPath, location.UserFilePath);
         }
 
         internal static ApplicationSettings LoadFromFile(string fileName, bool reloadOnChange = false)

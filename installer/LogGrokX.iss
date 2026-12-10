@@ -66,12 +66,15 @@ Name: "{commonappdata}\LogGrokX"; Permissions: users-modify
 Name: "{commonappdata}\LogGrokX\Users"; Permissions: users-modify
 
 [Files]
-Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "appsettings.yaml"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\*"; DestDir: "{app}"; Excludes: "appsettings.yaml,setup-defaults.ini"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[UninstallDelete]
+Type: files; Name: "{app}\setup-defaults.ini"
 
 [Registry]
 Root: HKA; Subkey: "Software\Classes\.log\OpenWithProgids"; ValueType: string; ValueName: "LogGrokX.log"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc_log
@@ -123,6 +126,14 @@ polish.Updates=Aktualizacje:
 polish.AutoInstallUpdates=Automatycznie instaluj aktualizacje
 brazilianportuguese.Updates=Atualizações:
 brazilianportuguese.AutoInstallUpdates=Instalar atualizações automaticamente
+english.UpdateModeWriteFailed=Could not save your update preference. Set it in LogGrokX under Settings → View.
+russian.UpdateModeWriteFailed=Не удалось сохранить режим обновлений. Выберите его в LogGrokX в разделе «Настройки → Вид».
+german.UpdateModeWriteFailed=Die Einstellung für Updates konnte nicht gespeichert werden. Wählen Sie sie in LogGrokX unter Einstellungen → Ansicht.
+french.UpdateModeWriteFailed=Impossible d’enregistrer le mode de mise à jour. Sélectionnez-le dans LogGrokX sous Paramètres → Affichage.
+spanish.UpdateModeWriteFailed=No se pudo guardar el modo de actualización. Selecciónelo en LogGrokX en Configuración → Vista.
+japanese.UpdateModeWriteFailed=更新方法を保存できませんでした。LogGrokX の「設定 → 表示」で選択してください。
+polish.UpdateModeWriteFailed=Nie można zapisać ustawienia aktualizacji. Wybierz je w LogGrokX w sekcji Ustawienia → Widok.
+brazilianportuguese.UpdateModeWriteFailed=Não foi possível salvar o modo de atualização. Selecione-o no LogGrokX em Configurações → Exibição.
 
 [Code]
 function AppLanguage: String;
@@ -183,18 +194,60 @@ begin
   SaveStringToFile(FileName, S, False);
 end;
 
-procedure CurStepChanged(CurStep: TSetupStep);
+procedure ApplyUpdateModeForSetupUser(const Mode: String);
 var
-  Value, DefaultsFile: String;
+  ResultCode: Integer;
+  Started: Boolean;
 begin
-  if (CurStep <> ssPostInstall) or IsAutoUpdateRun then
+  ResultCode := -1;
+  Started := False;
+  try
+    Started := ExecAsOriginalUser(ExpandConstant('{app}\{#MyAppExeName}'),
+      '--apply-setup-update-mode ' + Mode, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  except
+    Log(GetExceptionMessage);
+  end;
+  if Started and (ResultCode = 0) then
     Exit;
 
-  if WizardIsTaskSelected('autoinstallupdates') then
-    Value := 'install'
+  Log(Format('Could not apply update mode for setup user (code %d)', [ResultCode]));
+  if not WizardSilent then
+    MsgBox(CustomMessage('UpdateModeWriteFailed'), mbError, MB_OK);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Mode, Language, DefaultsFile, SetupDefaultsFile: String;
+begin
+  if CurStep <> ssPostInstall then
+    Exit;
+
+  SetupDefaultsFile := ExpandConstant('{app}\setup-defaults.ini');
+  if IsAutoUpdateRun then
+  begin
+    Mode := GetIniString('ViewSettings', 'UpdateMode', '', SetupDefaultsFile);
+    Language := GetIniString('ViewSettings', 'Language', '', SetupDefaultsFile);
+  end
   else
-    Value := 'check';
+  begin
+    if WizardIsTaskSelected('autoinstallupdates') then
+      Mode := 'install'
+    else
+      Mode := 'check';
+    Language := AppLanguage;
+    if not SetIniString('ViewSettings', 'UpdateMode', Mode, SetupDefaultsFile) then
+      Log('Could not save setup default update mode');
+    if not SetIniString('ViewSettings', 'Language', Language, SetupDefaultsFile) then
+      Log('Could not save setup default language');
+  end;
+
   DefaultsFile := ExpandConstant('{app}\appsettings.defaults.yaml');
-  SetViewSetting(DefaultsFile, 'UpdateMode', Value);
-  SetViewSetting(DefaultsFile, 'Language', AppLanguage);
+  if (Mode = 'check') or (Mode = 'install') then
+    SetViewSetting(DefaultsFile, 'UpdateMode', Mode);
+  case Language of
+    'en', 'ru', 'de', 'fr', 'es', 'ja', 'pl', 'pt-BR':
+      SetViewSetting(DefaultsFile, 'Language', Language);
+  end;
+  if not IsAutoUpdateRun then
+    ApplyUpdateModeForSetupUser(Mode);
 end;
