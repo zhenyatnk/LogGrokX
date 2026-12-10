@@ -3,7 +3,6 @@ using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Microsoft.Toolkit.HighPerformance;
 
 namespace LogGrokX.Data;
 
@@ -46,9 +45,10 @@ public class PooledList<T> : IList<T>, IList, IDisposable
     private void Grow()
     {
         var data = _data;
-        ArrayPool<T>.Shared.Resize(ref data, _data.Length * 2, true);
-        if (data != null)
-            _data = data;
+        var pool = ArrayPool<T>.Shared;
+        _data = pool.Rent(Math.Max(1, data.Length * 2));
+        data.AsSpan(0, _count).CopyTo(_data);
+        pool.Return(data, clearArray: true);
     }
 
     public int Add(object? value)

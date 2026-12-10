@@ -13,7 +13,6 @@ using LogGrokX.Search;
 using LogGrokX.Symbols;
 using LogGrokX.Theming;
 using LogGrokX.Platform;
-using Splat.DryIoc;
 
 namespace LogGrokX.Bootstrap
 {
@@ -31,7 +30,6 @@ namespace LogGrokX.Bootstrap
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
-            _container.UseDryIocDependencyResolver();
             RegisterDependencies(_container, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
             Trace.TraceInformation("Initialization complete.");
             
