@@ -26,10 +26,12 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
 
         public LineViewModel(int index, string sourceString, ILineParser parser, Selection markedLines,
             TransformationPerformer transformationPerformer, DisplaySettingsMonitor displaySettings, FieldValueMapper[]? valueMappers = null,
-            Func<FieldValueMapper[]>? valueMappersResolver = null, DecodedPartsState? decodedParts = null)
+            Func<FieldValueMapper[]>? valueMappersResolver = null, DecodedPartsState? decodedParts = null,
+            bool isReadUnavailable = false)
             : base(index, markedLines, displaySettings)
         {
             _decodedParts = decodedParts;
+            IsReadUnavailable = isReadUnavailable;
             _parser = parser;
             _sourceString = sourceString;
             _valueMappers = valueMappers;
@@ -41,6 +43,7 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
         }
 
         public LinePartViewModel this[int index] => GetValue(index);
+        internal override bool IsReadUnavailable { get; }
 
         public ReadOnlySpan<char> GetComponentSpan(int index)
         {

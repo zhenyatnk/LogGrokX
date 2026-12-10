@@ -120,7 +120,9 @@ public class DocumentLoadingLifecycleTests
                 if (useGrid)
                 {
                     var grid = document.LogViewModel.Lines;
-                    Assert.IsNotNull(grid[grid.Count - 1]);
+                    var row = (BaseLogLineViewModel)grid[grid.Count - 1];
+                    Assert.ThrowsExactly<IOException>(() => row.GetCopyText(false, null));
+                    Assert.ThrowsExactly<IOException>(() => row.GetCopyText(true, null));
                 }
                 else
                 {

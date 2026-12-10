@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -21,6 +22,7 @@ namespace LogGrokX
     public class LogViewModel : ViewModelBase, IDisposable
     {
         private readonly IDesktopService _desktop;
+        private readonly IAppDialogs _dialogs;
         private readonly LogGridModel _gridModel;
         private double _progress;
         private readonly LogModelFacade _logModelFacade;
@@ -52,9 +54,11 @@ namespace LogGrokX
             Selection markedLines,
             TimelinePlacementService timelinePlacementService,
             ThreadGroupingService threadGroupingService,
-            TextViewSharedFoldingState foldingState, IDesktopService desktop, BulkOperationService bulkOperations)
+            TextViewSharedFoldingState foldingState, IDesktopService desktop, IAppDialogs dialogs,
+            BulkOperationService bulkOperations)
         {
             _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
+            _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
             BulkOperations = bulkOperations ?? throw new ArgumentNullException(nameof(bulkOperations));
             _logModelFacade = logModelFacade;
             _filterSettings = filterSettings;
@@ -503,11 +507,18 @@ namespace LogGrokX
             var cancellationToken = BeginSelectionOperation("Copy");
             try
             {
-                await BulkSelection.CopyAsync(selectedItems.Cast<object>().Select(item => item.ToString()),
+                var lines = selectedItems.Cast<object>().Select(item => item is BaseLogLineViewModel line
+                    ? line.GetCopyText(false, null)
+                    : item.ToString());
+                await BulkSelection.CopyAsync(lines,
                     _desktop.SetClipboardText, cancellationToken, BulkOperations.Report);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+            }
+            catch (IOException e)
+            {
+                _dialogs.ShowWarning(e.Message, Strings.Get("Copy"));
             }
             finally
             {

@@ -154,6 +154,40 @@ public sealed class BulkSelectionTests
     }
 
     [TestMethod]
+    public async Task ReadFailureDoesNotPublishClipboardOrReplaceExport()
+    {
+        var directory = Directory.CreateTempSubdirectory("LogGrokX.ExportTests-").FullName;
+        var path = Path.Combine(directory, "selection.txt");
+        try
+        {
+            const string original = "previous export";
+            File.WriteAllText(path, original);
+            var clipboardChanged = false;
+
+            await Assert.ThrowsExactlyAsync<IOException>(() => BulkSelection.CopyAsync(
+                UnreadableSelection(), _ => clipboardChanged = true, CancellationToken.None));
+            await Assert.ThrowsExactlyAsync<IOException>(() => BulkSelection.SaveAsync(
+                UnreadableSelection(), path, CancellationToken.None));
+
+            Assert.IsFalse(clipboardChanged);
+            Assert.AreEqual(original, File.ReadAllText(path));
+            CollectionAssert.AreEqual(new[] { path }, Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static IEnumerable<string> UnreadableSelection()
+    {
+        for (var i = 0; i < 256; i++)
+            yield return $"line {i}";
+
+        throw new IOException("Log file changed");
+    }
+
+    [TestMethod]
     public async Task SavingWritesAllLinesInBatches()
     {
         var path = Path.Combine(Path.GetTempPath(), $"loggrokx-selection-{Guid.NewGuid():N}.txt");
