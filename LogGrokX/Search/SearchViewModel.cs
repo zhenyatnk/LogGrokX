@@ -77,6 +77,11 @@ namespace LogGrokX.Search
             DeleteSavedSearchCommand = DelegateCommand.Create<SavedSearchPattern>(DeleteSavedSearch);
 
             Documents = new ObservableCollection<ISearchDocument>();
+            Documents.CollectionChanged += (_, _) =>
+            {
+                InvokePropertyChanged(nameof(IsFilterEnabled));
+                InvokePropertyChanged(nameof(IsFilterDisabled));
+            };
             _searchAutocompleteCache = searchAutocompleteCache;
             _savedSearchPatternStore = savedSearchPatternStore;
         }
@@ -182,9 +187,11 @@ namespace LogGrokX.Search
             }
         }
 
-        public bool IsFilterEnabled => !_searchPattern.IsEmpty;
+        // The results panel stays visible while any search tab is open,
+        // regardless of the current search box text (#188).
+        public bool IsFilterEnabled => Documents.Count > 0;
 
-        public bool IsFilterDisabled => _searchPattern.IsEmpty;
+        public bool IsFilterDisabled => !IsFilterEnabled;
         
         public ObservableCollection<ISearchDocument> Documents { get; }
 
@@ -451,8 +458,6 @@ namespace LogGrokX.Search
             HighlightRegex = _searchPattern.IsEmpty ? null : regex;
             CurrentSearchChanged?.Invoke(regex);
 
-            InvokePropertyChanged(nameof(IsFilterEnabled));
-            InvokePropertyChanged(nameof(IsFilterDisabled));
             InvokePropertyChanged(nameof(CanSaveCurrentSearch));
             InvokePropertyChanged(nameof(CurrentSearchPattern));
             
