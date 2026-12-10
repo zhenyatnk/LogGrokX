@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using LogGrokX.Platform;
 using LogGrokX.Platform.Colors.Configuration;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
@@ -12,6 +14,7 @@ using LogGrokX.Settings;
 using LogGrokX.Symbols;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Primitives;
+using NetEscapades.Configuration.Yaml;
 
 namespace LogGrokX
 {
@@ -25,7 +28,7 @@ namespace LogGrokX
         private IDisposable? _configuration;
         private volatile bool _disposed;
 
-        public static string SettingsFileName => PathHelpers.GetLocalFilePath("appsettings.yaml");
+        public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
         public DebugSettings DebugSettings { get; set; } = new();
 
@@ -215,7 +218,35 @@ namespace LogGrokX
         }
 
         private static ApplicationSettings Load()
-            => LoadFromFile(SettingsFileName, true);
+        {
+            var location = SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory);
+            InitializeSettingsFile(location);
+            return LoadFromFile(location.UserFilePath, true);
+        }
+
+        internal static void ApplySetupUpdateMode(SettingsFileLocation location, ViewSettings.UpdateModeKind mode)
+        {
+            InitializeSettingsFile(location);
+            var file = new YamlSettingsFile(location.UserFilePath);
+            var value = mode.ToString().ToLowerInvariant();
+            file.SetScalar("ViewSettings", nameof(ViewSettings.UpdateMode), value);
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file.Contents));
+            var provider = new YamlConfigurationProvider(new YamlConfigurationSource());
+            provider.Load(stream);
+            if (!provider.TryGet("Settings:ViewSettings:UpdateMode", out var applied) || applied != value)
+                throw new InvalidDataException("The update mode could not be applied to Settings.ViewSettings.");
+
+            file.Save();
+        }
+
+        private static void InitializeSettingsFile(SettingsFileLocation location)
+        {
+            var legacyPath = location.Initialize();
+            if (legacyPath != null)
+                Diagnostics.Logger.Get(nameof(ApplicationSettings)).Info(
+                    "Migrated settings from '{0}' to '{1}'. Edit the user file to change settings.",
+                    legacyPath, location.UserFilePath);
+        }
 
         internal static ApplicationSettings LoadFromFile(string fileName, bool reloadOnChange = false)
         {
@@ -242,7 +273,7 @@ namespace LogGrokX
                 if (settings._disposed || source.LastLoadFailed)
                     return;
 
-                var newSettings = BindSettings(configuration);
+                var newSettings = BindSettings(configuration, fileName);
                 settings.ColorSettings = newSettings.ColorSettings;
                 settings.LogFormats = newSettings.LogFormats;
                 settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
@@ -276,7 +307,7 @@ namespace LogGrokX
             GC.SuppressFinalize(this);
         }
 
-        private static ApplicationSettings BindSettings(IConfiguration configuration, string? fileName = null)
+        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName)
         {
             var settings = new ApplicationSettings(fileName);
             var section = configuration.GetSection("Settings");

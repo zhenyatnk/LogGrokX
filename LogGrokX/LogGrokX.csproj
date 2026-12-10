@@ -75,7 +75,9 @@
   <ItemGroup>
     <None Remove="appsettings.yaml" />
     <Content Include="appsettings.yaml">
+      <TargetPath>appsettings.defaults.yaml</TargetPath>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
 

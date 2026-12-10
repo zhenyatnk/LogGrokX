@@ -35,7 +35,7 @@ offers:
 
 Setup installs **per-user** by default; choose to install for all users to place
 LogGrokX under `Program Files` (this asks for elevation). Upgrading keeps your
-existing `appsettings.yaml`.
+existing settings in your Windows user profile.
 
 The interface, settings and installer support English, Russian, German, French,
 Spanish, Japanese, Polish and Brazilian Portuguese. A fresh installation uses
@@ -340,9 +340,12 @@ docking.
 
 ## Configuration
 
-Settings live in `appsettings.yaml`, next to the executable. The file is
-watched and reloaded at runtime. Open it from the app with the
-**settings** button in the title bar.
+Installed and portable builds use `%LOCALAPPDATA%\LogGrokX\appsettings.yaml`.
+On first launch, LogGrokX copies a legacy `appsettings.yaml` from beside the
+executable if one is present. Otherwise it copies the bundled defaults.
+If the file already exists in AppData, LogGrokX keeps it on upgrade.
+The app watches the user file and reloads changes at runtime. Open it with
+**Settings → Open appsettings.yaml**.
 
 ```yaml
 Settings:

@@ -22,6 +22,7 @@ namespace LogGrokX.Settings
         }
 
         public bool HasChanges { get; private set; }
+        internal string Contents => string.Join(Environment.NewLine, _lines);
 
         public void SetScalar(string section, string key, string yamlValue)
         {

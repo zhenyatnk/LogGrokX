@@ -257,8 +257,10 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   after the process exits. Portable builds (no `unins000.exe`) only open the
   release page. The mode is `ViewSettings.UpdateMode` (`disabled`/`check`/`install`,
   Settings -> View); `install` downloads without a dialog. The installer task
-  `autoinstallupdates` writes `install`/`check` to `appsettings.yaml` except during
-  `/AUTOUPDATE=1` runs. Local builds default to `0.0`, so they are older than
+  `autoinstallupdates` applies `install`/`check` through the app running as
+  the original setup user during manual installation. Setup retains its
+  defaults for new user configurations in `setup-defaults.ini` across automatic updates.
+  Local builds default to `0.0`, so they are older than
   any release and prompt when updates are enabled.
   When an installer is downloaded, its release notes are saved to
   `%LOCALAPPDATA%\LogGrokX\Data\pending-update.json`; on the next launch
@@ -603,8 +605,10 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   equals the clicked one (records compare by value), applies it, re-runs
   validation (`Revalidate`, no save) and navigates to the field.
 - The app writes diagnostic logs to `%LOCALAPPDATA%\LogGrokX\`.
-- Runtime configuration is `appsettings.yaml` (watched and hot-reloaded),
-  next to the executable. A malformed file never crashes the app
+- Runtime configuration is `%LOCALAPPDATA%\LogGrokX\appsettings.yaml` (watched
+  and hot-reloaded). `SettingsFileLocation` in `LogGrokX.Platform` initializes
+  the user file from the legacy YAML beside the executable or the bundled
+  `appsettings.defaults.yaml`. A malformed file never crashes the app
   (`Settings/ProfileYamlConfigurationSource.cs`): parse/IO failures are logged
   and, on hot reload, the last good configuration is kept (`LastLoadFailed`
   makes `ApplicationSettings.LoadFromFile` skip the reload); at startup the app
