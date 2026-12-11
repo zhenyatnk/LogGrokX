@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>ダウンロードしたインストーラーのチェックサムが一致しません。</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>インストーラーの有効な SHA-256 チェックサムがありません。</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>すべてクリア</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>更新の確認に失敗しました: {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>更新のダウンロードがタイムアウトしました。</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>更新に失敗しました: {0}</value>

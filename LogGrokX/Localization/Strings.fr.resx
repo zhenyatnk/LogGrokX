@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>La somme de contrôle du programme d’installation téléchargé ne correspond pas.</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>Aucune somme de contrôle SHA-256 valide n’est disponible pour le programme d’installation.</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>Tout effacer</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>Échec de la recherche de mises à jour : {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>Le téléchargement de la mise à jour a dépassé le délai imparti.</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>Échec de la mise à jour : {0}</value>

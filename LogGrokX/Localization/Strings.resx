@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>Checksum of the downloaded installer does not match.</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>A valid SHA-256 checksum for the installer is unavailable.</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>Clear all</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>Update check failed: {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>The update download timed out.</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>Update failed: {0}</value>

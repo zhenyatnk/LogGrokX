@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>Контрольная сумма загруженного инсталлятора не совпадает.</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>Для установщика недоступна корректная контрольная сумма SHA-256.</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>Очистить всё</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>Ошибка проверки обновлений: {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>Истекло время загрузки обновления.</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>Ошибка обновления: {0}</value>
