@@ -1,0 +1,100 @@
+using System;
+using System.IO.Pipes;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using LogGrokX.Bootstrap;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace LogGrokX.Tests;
+
+[TestClass]
+public sealed class SingleInstanceManagerTests
+{
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
+
+    [TestMethod]
+    public void PipeNamesAreScopedToTheWindowsSession()
+    {
+        var consolePipe = SingleInstanceManager.GetPipeName(1);
+        var remotePipe = SingleInstanceManager.GetPipeName(2);
+
+        Assert.AreEqual(consolePipe, SingleInstanceManager.GetPipeName(1));
+        Assert.AreNotEqual(consolePipe, remotePipe);
+    }
+
+    [TestMethod]
+    public async Task ListenerReceivesArgumentsFromSuccessiveInstances()
+    {
+        var pipeName = NewPipeName();
+        using var cancellation = new CancellationTokenSource();
+        var received = Channel.CreateUnbounded<string[]>();
+        var listener = SingleInstanceManager.ListenAsync(pipeName, args => received.Writer.TryWrite(args), cancellation.Token);
+        try
+        {
+            string[] first = [@"C:\logs\файл с пробелами.log", @"D:\logs\second.log"];
+            string[] second = ["--restore-update"];
+            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, first));
+            CollectionAssert.AreEqual(first, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
+
+            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, second));
+            CollectionAssert.AreEqual(second, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await listener.WaitAsync(TestTimeout);
+        }
+    }
+
+    [TestMethod]
+    public async Task CancellingListenerStopsWaitingForConnection()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var listener = SingleInstanceManager.ListenAsync(NewPipeName(), _ => { }, cancellation.Token);
+        Assert.IsFalse(listener.IsCompleted);
+
+        cancellation.Cancel();
+
+        await listener.WaitAsync(TestTimeout);
+    }
+
+    [TestMethod]
+    public async Task CancellingListenerStopsReadingFromAConnectedInstance()
+    {
+        var pipeName = NewPipeName();
+        using var cancellation = new CancellationTokenSource();
+        var received = new TaskCompletionSource<string[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var listener = SingleInstanceManager.ListenAsync(pipeName, args => received.TrySetResult(args), cancellation.Token);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
+        try
+        {
+            await client.ConnectAsync(5000);
+            await client.WriteAsync("partial"u8.ToArray());
+            await Task.Run(client.WaitForPipeDrain).WaitAsync(TestTimeout);
+
+            cancellation.Cancel();
+
+            await listener.WaitAsync(TestTimeout);
+            Assert.IsFalse(received.Task.IsCompleted);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            client.Dispose();
+            await listener.WaitAsync(TestTimeout);
+        }
+    }
+
+    [TestMethod]
+    public async Task SendingToAnUnavailableFirstInstanceReturnsAfterTheConnectionTimeout()
+    {
+        var result = await Task.Run(() =>
+            SingleInstanceManager.TryTransferArguments(NewPipeName(), ["test.log"], timeoutMilliseconds: 100))
+            .WaitAsync(TestTimeout);
+
+        Assert.IsFalse(result);
+    }
+
+    private static string NewPipeName() => $"LogGrokX.SingleInstanceTests.{Guid.NewGuid():N}";
+}
