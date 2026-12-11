@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -9,7 +10,9 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using LogGrokX.Platform;
@@ -30,6 +33,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private const string PendingReleaseFile = "pending-update.json";
     private const string RestartFilesFile = "update-restart.json";
     private const string SkippedVersionFile = "skipped-update.settings";
+    private static readonly Regex ReleaseTagPattern = new(@"\A[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z");
     internal const string RestoreFilesArgument = "--restore-update";
 
     internal static string FallbackReleaseNotes => Strings.Get("ReleaseNotesUnavailable");
@@ -42,7 +46,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private DateTime _apiRateLimitedUntilUtc = DateTime.MinValue;
 
     private readonly ApplicationSettings _settings;
-    private string? _pendingInstallerPath;
+    private (string Path, string Checksum, long Length)? _pendingInstaller;
     private ReleaseInfo? _availableRelease;
     private bool _isWindowOpen;
     private bool _isDownloading;
@@ -50,37 +54,39 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly IUpdatePresenter _presenter;
     private readonly IUiDispatcher _dispatcher;
     private readonly IApplicationLifetime _applicationLifetime;
-    private readonly Func<TimeSpan, bool, HttpClient> _createClient;
+    private readonly Func<HttpMessageHandler> _createHandler;
     private readonly Func<string, string> _getDataFilePath;
     private readonly string _downloadDirectory;
     private readonly string _installDirectory;
     private readonly Action<ProcessStartInfo> _startProcess;
+    private readonly TimeSpan _downloadTimeout;
     private IUiTimer? _checkTimer;
     private bool _disposed;
     private bool _restartAfterInstall;
 
     public UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
         IApplicationLifetime applicationLifetime)
-        : this(settings, presenter, dispatcher, applicationLifetime, CreateClient,
+        : this(settings, presenter, dispatcher, applicationLifetime, CreateHandler,
             HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
-            AppContext.BaseDirectory, StartProcess)
+            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10))
     {
     }
 
     internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime, Func<TimeSpan, bool, HttpClient> createClient,
+        IApplicationLifetime applicationLifetime, Func<HttpMessageHandler> createHandler,
         Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
-        Action<ProcessStartInfo> startProcess)
+        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout)
     {
         _settings = settings;
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
-        _createClient = createClient;
+        _createHandler = createHandler;
         _getDataFilePath = getDataFilePath;
         _downloadDirectory = downloadDirectory;
         _installDirectory = installDirectory;
         _startProcess = startProcess;
+        _downloadTimeout = downloadTimeout;
         RestoreAvailableRelease();
     }
 
@@ -104,13 +110,16 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public event Action? StatusChanged;
 
-    public bool CanInstall(ReleaseInfo release) => IsInstalledAt(_installDirectory) && GetInstallerAssetName(release) != null;
+    public bool CanInstall(ReleaseInfo release) =>
+        IsInstalledAt(_installDirectory) &&
+        GetInstallerAssetName(release) is { } assetName &&
+        GetAssetUri(release, assetName) != null && GetAssetUri(release, ChecksumsAssetName) != null;
 
     public static bool IsInstalled => IsInstalledAt(AppContext.BaseDirectory);
 
     private static bool IsInstalledAt(string directory) => File.Exists(Path.Combine(directory, "unins000.exe"));
 
-    public bool HasPendingInstall => _pendingInstallerPath != null;
+    public bool HasPendingInstall => _pendingInstaller != null;
 
     public async void CheckOnStartup()
     {
@@ -269,8 +278,8 @@ public class UpdateCheckService : IUpdateService, IDisposable
             if (!File.Exists(fileName))
                 return null;
             var release = JsonSerializer.Deserialize<ReleaseInfo>(File.ReadAllText(fileName));
-            if (release != null && UpdateVersion.IsNewer(release.Tag, currentVersion))
-                return release;
+            if (release != null && IsReleaseTag(release.Tag) && UpdateVersion.IsNewer(release.Tag, currentVersion))
+                return release with { PageUrl = GetReleasePageUrl(release.Tag) };
         }
         catch (Exception e)
         {
@@ -365,37 +374,47 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public static string? GetInstallerAssetName(ReleaseInfo release)
     {
+        if (!IsReleaseTag(release.Tag))
+            return null;
+
         var arch = RuntimeInformation.ProcessArchitecture == Architecture.X86 ? "x86" : "x64";
         var version = release.Tag.TrimStart('v', 'V');
         var name = $"LogGrokX-{version}-{arch}-setup.exe";
-        return release.Assets.ContainsKey(name) ? name : null;
+        return release.Assets?.ContainsKey(name) == true ? name : null;
     }
 
     public async Task DownloadInstallerAsync(ReleaseInfo release, IProgress<double> progress, CancellationToken cancellationToken)
     {
         SetAvailableRelease(release);
         SetStatus(new UpdateStatus(UpdateState.Downloading, release.Tag, 0));
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        download.CancelAfter(_downloadTimeout);
+        var token = download.Token;
         string? partialPath = null;
+        var ready = false;
         try
         {
             var assetName = GetInstallerAssetName(release) ?? throw new InvalidOperationException(Strings.Get("InstallerUnavailable"));
+            var installerUri = GetAssetUri(release, assetName) ?? throw new InvalidOperationException(Strings.Get("InstallerUnavailable"));
+            var sumsUri = GetAssetUri(release, ChecksumsAssetName) ?? throw new InvalidOperationException(Strings.Get("ChecksumUnavailable"));
             Directory.CreateDirectory(_downloadDirectory);
             var path = Path.Combine(_downloadDirectory, assetName);
             partialPath = Path.Combine(_downloadDirectory, Path.GetRandomFileName());
 
-            using var client = _createClient(TimeSpan.FromMinutes(10), true);
-            using (var response = await client.GetAsync(release.Assets[assetName], HttpCompletionOption.ResponseHeadersRead, cancellationToken))
+            using var client = CreateClient(Timeout.InfiniteTimeSpan);
+            client.MaxResponseContentBufferSize = 128 * 1024;
+            using (var response = await GetAssetAsync(client, installerUri, HttpCompletionOption.ResponseHeadersRead, token))
             {
                 response.EnsureSuccessStatusCode();
                 var total = response.Content.Headers.ContentLength;
-                await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+                await using var input = await response.Content.ReadAsStreamAsync(token);
                 await using var output = File.Create(partialPath);
                 var buffer = new byte[81920];
                 long received = 0;
                 int read;
-                while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
+                while ((read = await input.ReadAsync(buffer, token)) > 0)
                 {
-                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+                    await output.WriteAsync(buffer.AsMemory(0, read), token);
                     received += read;
                     if (total is > 0)
                     {
@@ -409,41 +428,62 @@ public class UpdateCheckService : IUpdateService, IDisposable
                     throw new IOException("The installer download size does not match Content-Length.");
             }
 
-            if (release.Assets.TryGetValue(ChecksumsAssetName, out var sumsUrl))
+            string expected;
+            using (var sumsResponse = await GetAssetAsync(client, sumsUri, HttpCompletionOption.ResponseContentRead, token))
             {
-                var sums = await client.GetStringAsync(sumsUrl, cancellationToken);
-                var expected = FindChecksum(sums, assetName);
-                if (expected != null)
-                {
-                    await using var stream = File.OpenRead(partialPath);
-                    var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
-                    if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidOperationException(Strings.Get("ChecksumMismatch"));
-                }
+                if (sumsResponse.StatusCode == HttpStatusCode.NotFound)
+                    throw new InvalidOperationException(Strings.Get("ChecksumUnavailable"));
+                sumsResponse.EnsureSuccessStatusCode();
+                var sums = await sumsResponse.Content.ReadAsStringAsync(token);
+                var checksum = FindChecksum(sums, assetName);
+                if (checksum is not { Length: 64 } || !checksum.All(Uri.IsHexDigit))
+                    throw new InvalidOperationException(Strings.Get("ChecksumUnavailable"));
+                expected = checksum;
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            long length;
+            await using (var stream = File.OpenRead(partialPath))
+            {
+                length = stream.Length;
+                var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, token));
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException(Strings.Get("ChecksumMismatch"));
+            }
+
+            token.ThrowIfCancellationRequested();
             File.Move(partialPath, path, overwrite: true);
-            _pendingInstallerPath = path;
+            partialPath = null;
+            _pendingInstaller = (path, expected, length);
             SavePendingRelease(release);
+            ready = true;
             SetStatus(new UpdateStatus(UpdateState.Ready, release.Tag, 100));
         }
-        catch
+        catch (OperationCanceledException e) when (download.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(Strings.Get("UpdateDownloadTimeout"), e);
+        }
+        finally
         {
             if (partialPath != null)
             {
                 try { File.Delete(partialPath); }
                 catch (Exception e) { Trace.TraceWarning($"Failed to delete partial installer: {e.Message}"); }
             }
-            SetStatus(new UpdateStatus(UpdateState.Available, release.Tag, 0));
-            throw;
+            if (!ready)
+                SetStatus(new UpdateStatus(UpdateState.Available, release.Tag, 0));
         }
     }
 
     public bool RestartAndInstall(IEnumerable<UpdateRestartDocument> documents)
     {
-        if (Status.State != UpdateState.Ready || _pendingInstallerPath == null || !File.Exists(_pendingInstallerPath))
+        if (Status.State != UpdateState.Ready || _pendingInstaller is not { } pending)
             return false;
+        if (!IsPendingInstallerIntact(pending.Path, pending.Checksum, pending.Length))
+        {
+            _pendingInstaller = null;
+            SetStatus(new UpdateStatus(UpdateState.Available, Status.Version, 0));
+            return false;
+        }
         if (!TrySaveRestartDocuments(_getDataFilePath(RestartFilesFile), documents))
             return false;
 
@@ -550,41 +590,84 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public void LaunchPendingInstaller()
     {
-        if (_pendingInstallerPath == null || !File.Exists(_pendingInstallerPath))
+        if (_pendingInstaller is not { } pending)
             return;
 
         try
         {
+            if (!_restartAfterInstall && !IsPendingInstallerIntact(pending.Path, pending.Checksum, pending.Length))
+                return;
+
             var perMachine = IsPerMachineInstall();
             var installerArgs = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOUPDATE=1 /LANG=" +
                 LocalizationService.InstallerLanguage + " " + (perMachine ? "/ALLUSERS" : "/CURRENTUSER");
             var verb = perMachine ? " -Verb RunAs" : string.Empty;
-            var installCommand =
-                $"Start-Process -FilePath '{_pendingInstallerPath.Replace("'", "''")}' -ArgumentList '{installerArgs}'{verb}";
-            var script = $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; ";
+            var restart = string.Empty;
             if (_restartAfterInstall)
             {
                 var appPath = Path.Combine(_installDirectory, "LogGrokX.exe").Replace("'", "''");
-                script += $"try {{ {installCommand} -Wait }} finally {{ " +
-                          $"Start-Process -FilePath '{appPath}' -ArgumentList '{RestoreFilesArgument}' }}";
-            }
-            else
-            {
-                script += installCommand;
+                restart = $@"Microsoft.PowerShell.Management\Start-Process -FilePath '{appPath}' -ArgumentList '{RestoreFilesArgument}'";
             }
 
+            // The helper waits for this process to exit, so verify again while holding the installer open through launch.
+            var script = $$"""
+                $ErrorActionPreference = 'Stop'
+                $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+                Microsoft.PowerShell.Management\Wait-Process -Id {{Environment.ProcessId}} -ErrorAction SilentlyContinue
+                try {
+                    $installerPath = '{{pending.Path.Replace("'", "''")}}'
+                    $installer = [IO.File]::Open($installerPath, 'Open', 'Read', 'Read')
+                    try {
+                        if ($installer.Length -ne {{pending.Length.ToString(CultureInfo.InvariantCulture)}}) {
+                            throw 'Update installer size mismatch.'
+                        }
+                        $hash = (Microsoft.PowerShell.Utility\Get-FileHash -InputStream $installer -Algorithm SHA256).Hash
+                        if ($hash -ne '{{pending.Checksum}}') {
+                            throw 'Update installer checksum mismatch.'
+                        }
+                        $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $installerPath
+                        if ($signature.Status -ne 'Valid' -and $signature.Status -ne 'NotSigned') {
+                            throw 'Update installer Authenticode signature is invalid.'
+                        }
+                        Microsoft.PowerShell.Management\Start-Process -FilePath $installerPath -ArgumentList '{{installerArgs}}'{{verb}} -Wait
+                    } finally {
+                        $installer.Dispose()
+                    }
+                } finally {
+                    {{restart}}
+                }
+                """;
             _startProcess(new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{script}\"",
+                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(script))}",
                 UseShellExecute = false,
                 CreateNoWindow = true
             });
+            _pendingInstaller = null;
         }
         catch (Exception e)
         {
             Trace.TraceWarning($"Failed to launch update installer: {e.Message}");
         }
+    }
+
+    private static bool IsPendingInstallerIntact(string path, string checksum, long length)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            if (stream.Length == length &&
+                string.Equals(checksum, Convert.ToHexString(SHA256.HashData(stream)), StringComparison.OrdinalIgnoreCase))
+                return true;
+            Trace.TraceWarning("The pending update installer no longer matches its verified checksum.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Could not verify the pending update installer: {e.Message}");
+        }
+
+        return false;
     }
 
     private static void StartProcess(ProcessStartInfo startInfo)
@@ -627,11 +710,9 @@ public class UpdateCheckService : IUpdateService, IDisposable
             .Any(folder => _installDirectory.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static HttpClient CreateClient(TimeSpan timeout, bool allowAutoRedirect)
+    private HttpClient CreateClient(TimeSpan timeout)
     {
-        var handler = CreateHandler();
-        handler.AllowAutoRedirect = allowAutoRedirect;
-        var client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
+        var client = new HttpClient(_createHandler(), disposeHandler: true) { Timeout = timeout };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
         return client;
     }
@@ -640,6 +721,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     // Use the system proxy and pass the current Windows user's credentials to it.
     internal static SocketsHttpHandler CreateHandler() => new()
     {
+        AllowAutoRedirect = false,
         UseProxy = true,
         DefaultProxyCredentials = CredentialCache.DefaultCredentials
     };
@@ -648,7 +730,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     // (-> .../releases/tag/<tag>). Falls back to the API only if the redirect cannot be parsed.
     private async Task<string?> GetLatestTagAsync()
     {
-        using (var client = _createClient(TimeSpan.FromSeconds(10), false))
+        using (var client = CreateClient(TimeSpan.FromSeconds(10)))
         using (var response = await client.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
         {
             var location = response.Headers.Location;
@@ -669,15 +751,51 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     internal static string? ParseTagFromReleaseUrl(Uri? url)
     {
-        if (url == null || !url.IsAbsoluteUri)
+        var releasePath = new Uri(ReleasePageUrlPrefix).AbsolutePath;
+        if (url == null || !IsHttpsHost(url, "github.com") || !url.AbsolutePath.StartsWith(releasePath, StringComparison.Ordinal))
             return null;
 
-        var segments = url.AbsolutePath.Trim('/').Split('/');
-        if (segments.Length < 2 || !string.Equals(segments[^2], "tag", StringComparison.OrdinalIgnoreCase))
-            return null;
+        var tag = Uri.UnescapeDataString(url.AbsolutePath[releasePath.Length..]);
+        return IsReleaseTag(tag) ? tag : null;
+    }
 
-        var tag = Uri.UnescapeDataString(segments[^1]).Trim();
-        return tag.Length == 0 ? null : tag;
+    private static bool IsReleaseTag([NotNullWhen(true)] string? tag) =>
+        tag is { Length: <= 128 } && ReleaseTagPattern.IsMatch(tag);
+
+    private static bool IsHttpsHost(Uri uri, string host) =>
+        uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
+        string.Equals(uri.IdnHost, host, StringComparison.OrdinalIgnoreCase);
+
+    private static Uri? GetAssetUri(ReleaseInfo release, string name)
+    {
+        var expected = new Uri(GetReleaseAssetUrl(release.Tag, name));
+        return release.Assets.TryGetValue(name, out var url) && Uri.TryCreate(url, UriKind.Absolute, out var uri) &&
+               IsHttpsHost(uri, "github.com") && uri.Query.Length == 0 && uri.Fragment.Length == 0 &&
+               string.Equals(Uri.UnescapeDataString(uri.AbsolutePath), Uri.UnescapeDataString(expected.AbsolutePath),
+                   StringComparison.Ordinal)
+            ? expected
+            : null;
+    }
+
+    private static async Task<HttpResponseMessage> GetAssetAsync(HttpClient client, Uri uri,
+        HttpCompletionOption completion, CancellationToken token)
+    {
+        for (var redirects = 0; redirects < 5; redirects++)
+        {
+            var response = await client.GetAsync(uri, completion, token);
+            if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or
+                HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect))
+                return response;
+
+            var location = response.Headers.Location;
+            response.Dispose();
+            if (location == null || !Uri.TryCreate(uri, location, out var next) ||
+                !(IsHttpsHost(next, "release-assets.githubusercontent.com") || IsHttpsHost(next, "objects.githubusercontent.com")))
+                throw new HttpRequestException(Strings.Get("InstallerUnavailable"));
+            uri = next;
+        }
+
+        throw new HttpRequestException(Strings.Get("InstallerUnavailable"));
     }
 
     // Gets release notes and assets for a tag. If the API is unavailable (e.g. rate limit exceeded),
@@ -705,7 +823,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
         try
         {
-            using var client = _createClient(TimeSpan.FromSeconds(10), true);
+            using var client = CreateClient(TimeSpan.FromSeconds(10));
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
             using var response = await client.GetAsync(url);
@@ -769,23 +887,24 @@ public class UpdateCheckService : IUpdateService, IDisposable
     internal static ReleaseInfo CreateFallbackRelease(string tag)
     {
         var version = tag.TrimStart('v', 'V');
-        var downloadPrefix = ReleaseDownloadUrlPrefix + Uri.EscapeDataString(tag) + "/";
         var assets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in new[] { $"LogGrokX-{version}-x64-setup.exe", $"LogGrokX-{version}-x86-setup.exe", ChecksumsAssetName })
-            assets[name] = downloadPrefix + Uri.EscapeDataString(name);
+            assets[name] = GetReleaseAssetUrl(tag, name);
 
         return new ReleaseInfo(tag, GetReleasePageUrl(tag), FallbackReleaseNotes, assets);
     }
 
     private static string GetReleasePageUrl(string tag) => ReleasePageUrlPrefix + Uri.EscapeDataString(tag);
 
+    private static string GetReleaseAssetUrl(string tag, string name) =>
+        ReleaseDownloadUrlPrefix + Uri.EscapeDataString(tag) + "/" + Uri.EscapeDataString(name);
+
     private static ReleaseInfo? ParseRelease(JsonElement root)
     {
         var tag = root.TryGetProperty("tag_name", out var tagElement) ? tagElement.GetString() : null;
-        if (string.IsNullOrWhiteSpace(tag))
+        if (!IsReleaseTag(tag))
             return null;
 
-        var url = root.TryGetProperty("html_url", out var urlElement) ? urlElement.GetString() : null;
         var notes = root.TryGetProperty("body", out var bodyElement) ? bodyElement.GetString() : null;
 
         var assets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -800,7 +919,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
             }
         }
 
-        return new ReleaseInfo(tag, string.IsNullOrWhiteSpace(url) ? GetReleasePageUrl(tag) : url, notes ?? string.Empty, assets);
+        return new ReleaseInfo(tag, GetReleasePageUrl(tag), notes ?? string.Empty, assets);
     }
 
     private string? ReadSkippedVersion()

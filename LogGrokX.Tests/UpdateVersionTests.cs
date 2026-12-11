@@ -60,6 +60,9 @@ namespace LogGrokX.Tests
         [DataRow("https://github.com/zhenyatnk/LogGrokX/releases", null)]
         [DataRow("https://github.com/zhenyatnk/LogGrokX/releases/latest", null)]
         [DataRow("https://github.com/zhenyatnk/LogGrokX/releases/tag/", null)]
+        [DataRow("https://updates.example/zhenyatnk/LogGrokX/releases/tag/v1.3.3", null)]
+        [DataRow("https://github.com/other/LogGrokX/releases/tag/v1.3.3", null)]
+        [DataRow("https://github.com/zhenyatnk/LogGrokX/releases/tag/v1.3.3%2F..", null)]
         public void ParseTagFromReleaseUrl(string url, string expected)
         {
             Assert.AreEqual(expected, UpdateCheckService.ParseTagFromReleaseUrl(new System.Uri(url)));

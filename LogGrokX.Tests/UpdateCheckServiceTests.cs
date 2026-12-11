@@ -10,6 +10,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -72,7 +73,7 @@ public sealed class UpdateCheckServiceTests
     public async Task CheckNowAsyncReturnsNullWhenNeitherEndpointIdentifiesLatestRelease()
     {
         using var fixture = new Fixture();
-        fixture.Expect(ReleasesPage + "latest", () => new HttpResponseMessage(HttpStatusCode.OK), allowAutoRedirect: false);
+        fixture.Expect(ReleasesPage + "latest", () => new HttpResponseMessage(HttpStatusCode.OK));
         fixture.Expect(ReleasesApi + "latest", () => new HttpResponseMessage(HttpStatusCode.NotFound));
 
         Assert.IsNull(await fixture.Service.CheckNowAsync());
@@ -155,6 +156,97 @@ public sealed class UpdateCheckServiceTests
     }
 
     [TestMethod]
+    public async Task DownloadInstallerAsyncRejectsMissingChecksumAsset()
+    {
+        using var fixture = new Fixture();
+        var assets = new Dictionary<string, string>(fixture.Release.Assets);
+        assets.Remove(ChecksumName);
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+            () => fixture.DownloadAsync(fixture.Release with { Assets = assets }));
+
+        Assert.AreEqual(Strings.Get("ChecksumUnavailable"), exception.Message);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow(HttpStatusCode.NotFound, "")]
+    [DataRow(HttpStatusCode.OK, "a checksum for another installer")]
+    [DataRow(HttpStatusCode.OK, "invalid *{installer}")]
+    public async Task DownloadInstallerAsyncRejectsMissingOrInvalidChecksumEntry(HttpStatusCode status, string manifest)
+    {
+        using var fixture = new Fixture();
+        fixture.ExpectInstaller();
+        fixture.Expect(fixture.Release.Assets[ChecksumName], () => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(manifest.Replace("{installer}", fixture.InstallerName))
+        });
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixture.DownloadAsync());
+
+        Assert.AreEqual(Strings.Get("ChecksumUnavailable"), exception.Message);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow("https://updates.example/installer", false)]
+    [DataRow("http://github.com/zhenyatnk/LogGrokX/releases/download/{tag}/{asset}", false)]
+    [DataRow("https://github.com/other/LogGrokX/releases/download/{tag}/{asset}", false)]
+    [DataRow("https://updates.example/checksums", true)]
+    public async Task DownloadInstallerAsyncRejectsUntrustedAssetUrl(string url, bool checksum)
+    {
+        using var fixture = new Fixture();
+        var asset = checksum ? ChecksumName : fixture.InstallerName;
+        var assets = new Dictionary<string, string>(fixture.Release.Assets)
+        {
+            [asset] = url.Replace("{tag}", NewerTag).Replace("{asset}", asset)
+        };
+        var release = fixture.Release with { Assets = assets, PageUrl = "https://updates.example/" };
+        Directory.CreateDirectory(fixture.InstallDirectory);
+        File.WriteAllBytes(Path.Combine(fixture.InstallDirectory, "unins000.exe"), []);
+        File.WriteAllText(fixture.DataPath("available-update.json"), JsonSerializer.Serialize(release));
+        using var restored = fixture.CreateService();
+
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixture.DownloadAsync(release));
+
+        Assert.AreEqual(Strings.Get(checksum ? "ChecksumUnavailable" : "InstallerUnavailable"), exception.Message);
+        Assert.AreEqual(UpdateState.Available, restored.Status.State);
+        await restored.DownloadAvailableAsync();
+        Assert.AreEqual(fixture.Release.PageUrl, fixture.Presenter.Shown.Single().PageUrl);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    public async Task DownloadInstallerAsyncFollowsGitHubReleaseAssetRedirects()
+    {
+        using var fixture = new Fixture();
+        const string installer = "https://release-assets.githubusercontent.com/installer?token=example";
+        const string checksums = "https://objects.githubusercontent.com/checksums?token=example";
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => Redirect(installer));
+        fixture.ExpectInstaller(installer);
+        fixture.Expect(fixture.Release.Assets[ChecksumName], () => Redirect(checksums));
+        fixture.ExpectChecksum(checksums);
+
+        await fixture.DownloadAsync();
+
+        Assert.IsTrue(fixture.Service.HasPendingInstall);
+        CollectionAssert.AreEqual(InstallerBytes, File.ReadAllBytes(fixture.InstallerPath));
+    }
+
+    [TestMethod]
+    [DataRow("https://updates.example/installer")]
+    [DataRow("http://release-assets.githubusercontent.com/installer")]
+    public async Task DownloadInstallerAsyncRejectsUntrustedRedirect(string redirect)
+    {
+        using var fixture = new Fixture();
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => Redirect(redirect));
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => fixture.DownloadAsync());
+
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
     public async Task DownloadInstallerAsyncRejectsTruncatedContent()
     {
         using var fixture = new Fixture();
@@ -196,6 +288,24 @@ public sealed class UpdateCheckServiceTests
     }
 
     [TestMethod]
+    public async Task DownloadInstallerAsyncTimesOutWhileReadingBody()
+    {
+        using var fixture = new Fixture(downloadTimeout: TimeSpan.FromSeconds(1));
+        using var stream = new StalledStream();
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(stream)
+        });
+
+        var exception = await Assert.ThrowsExactlyAsync<TimeoutException>(
+            () => fixture.DownloadAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.AreEqual(Strings.Get("UpdateDownloadTimeout"), exception.Message);
+        Assert.IsTrue(stream.ReadStarted);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
     [DataRow(false, false)]
     [DataRow(false, true)]
     [DataRow(true, true)]
@@ -220,19 +330,55 @@ public sealed class UpdateCheckServiceTests
         Assert.AreEqual("powershell.exe", startInfo.FileName);
         Assert.IsTrue(startInfo.CreateNoWindow);
         Assert.IsFalse(startInfo.UseShellExecute);
-        StringAssert.Contains(startInfo.Arguments, $"Wait-Process -Id {Environment.ProcessId}");
-        StringAssert.Contains(startInfo.Arguments, $"Start-Process -FilePath '{fixture.InstallerPath.Replace("'", "''")}'");
-        StringAssert.Contains(startInfo.Arguments, $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOUPDATE=1 /LANG={LocalizationService.InstallerLanguage}");
-        StringAssert.Contains(startInfo.Arguments, perMachine ? "/ALLUSERS" : "/CURRENTUSER");
-        Assert.AreEqual(perMachine, startInfo.Arguments.Contains("-Verb RunAs", StringComparison.Ordinal));
-        Assert.AreEqual(restart, startInfo.Arguments.Contains(" -Wait } finally", StringComparison.Ordinal));
-        Assert.AreEqual(restart, startInfo.Arguments.Contains("--restore-update", StringComparison.Ordinal));
+        var script = Encoding.Unicode.GetString(Convert.FromBase64String(startInfo.Arguments.Split(' ')[^1]));
+        var wait = script.IndexOf($"Wait-Process -Id {Environment.ProcessId}", StringComparison.Ordinal);
+        var hash = script.IndexOf("Get-FileHash -InputStream $installer -Algorithm SHA256", StringComparison.Ordinal);
+        var signature = script.IndexOf("Get-AuthenticodeSignature -LiteralPath $installerPath", StringComparison.Ordinal);
+        var launch = script.IndexOf("Start-Process -FilePath $installerPath", StringComparison.Ordinal);
+        Assert.IsTrue(wait >= 0 && wait < hash && hash < signature && signature < launch);
+        StringAssert.Contains(script, "$installer = [IO.File]::Open($installerPath, 'Open', 'Read', 'Read')");
+        StringAssert.Contains(script, Convert.ToHexString(SHA256.HashData(InstallerBytes)).ToLowerInvariant());
+        StringAssert.Contains(script, "$signature.Status -ne 'Valid' -and $signature.Status -ne 'NotSigned'");
+        StringAssert.Contains(script, $"$installerPath = '{fixture.InstallerPath.Replace("'", "''")}'");
+        StringAssert.Contains(script, $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOUPDATE=1 /LANG={LocalizationService.InstallerLanguage}");
+        StringAssert.Contains(script, perMachine ? "/ALLUSERS" : "/CURRENTUSER");
+        Assert.AreEqual(perMachine, script.Contains("-Verb RunAs", StringComparison.Ordinal));
+        Assert.AreEqual(restart, script.Contains("--restore-update", StringComparison.Ordinal));
         if (restart)
-            StringAssert.Contains(startInfo.Arguments, Path.Combine(fixture.InstallDirectory, "LogGrokX.exe").Replace("'", "''"));
+            StringAssert.Contains(script, Path.Combine(fixture.InstallDirectory, "LogGrokX.exe").Replace("'", "''"));
 
         File.Delete(fixture.InstallerPath);
         fixture.Service.LaunchPendingInstaller();
         Assert.HasCount(1, fixture.Launched);
+    }
+
+    [TestMethod]
+    public async Task LaunchPendingInstallerRejectsChangedInstallerBeforeStartingHelper()
+    {
+        using var fixture = new Fixture(perMachine: true);
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+        File.WriteAllBytes(fixture.InstallerPath, [1, 2, 3, 5]);
+
+        fixture.Service.LaunchPendingInstaller();
+
+        Assert.IsEmpty(fixture.Launched);
+    }
+
+    [TestMethod]
+    public async Task RestartAndInstallRejectsChangedInstallerBeforeShuttingDown()
+    {
+        using var fixture = new Fixture(perMachine: true);
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+        File.WriteAllBytes(fixture.InstallerPath, [1, 2, 3, 5]);
+
+        Assert.IsFalse(fixture.Service.RestartAndInstall([new UpdateRestartDocument("session.log")]));
+
+        Assert.IsFalse(fixture.Lifetime.ShutdownRequested);
+        Assert.IsFalse(fixture.Service.HasPendingInstall);
+        Assert.AreEqual(UpdateState.Available, fixture.Service.Status.State);
+        Assert.IsFalse(File.Exists(fixture.DataPath("update-restart.json")));
     }
 
     [TestMethod]
@@ -273,20 +419,27 @@ public sealed class UpdateCheckServiceTests
         }))
     };
 
+    private static HttpResponseMessage Redirect(string url) => new(HttpStatusCode.Redirect)
+    {
+        Headers = { Location = new Uri(url, UriKind.RelativeOrAbsolute) }
+    };
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("LogGrokX'update-");
         private readonly ApplicationSettings _settings = new();
-        private readonly Queue<(string Url, bool AllowAutoRedirect, Func<HttpResponseMessage> Respond)> _requests = new();
+        private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
+        private readonly TimeSpan _downloadTimeout;
 
-        public Fixture(bool perMachine = false)
+        public Fixture(bool perMachine = false, TimeSpan? downloadTimeout = null)
         {
+            _downloadTimeout = downloadTimeout ?? TimeSpan.FromMinutes(10);
             var architecture = RuntimeInformation.ProcessArchitecture == Architecture.X86 ? "x86" : "x64";
             InstallerName = $"LogGrokX-{NewerTag[1..]}-{architecture}-setup.exe";
             Release = new ReleaseInfo(NewerTag, ReleasesPage + "tag/" + NewerTag, Notes, new Dictionary<string, string>
             {
-                [InstallerName] = "https://updates.example/installer",
-                [ChecksumName] = "https://updates.example/checksums"
+                [InstallerName] = $"{ReleasesPage}download/{NewerTag}/{InstallerName}",
+                [ChecksumName] = $"{ReleasesPage}download/{NewerTag}/{ChecksumName}"
             });
             DownloadDirectory = Path.Combine(_root.FullName, "download");
             InstallDirectory = perMachine
@@ -308,30 +461,33 @@ public sealed class UpdateCheckServiceTests
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
         public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, CreateClient, DataPath,
-                DownloadDirectory, InstallDirectory, Launched.Add);
+            new(_settings, Presenter, TestServices.Inline, Lifetime, CreateHandler, DataPath,
+                DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout);
 
-        public Task DownloadAsync() =>
-            Service.DownloadInstallerAsync(Release, new ProgressReporter(_ => { }), CancellationToken.None);
+        public Task DownloadAsync(ReleaseInfo? release = null) =>
+            Service.DownloadInstallerAsync(release ?? Release, new ProgressReporter(_ => { }), CancellationToken.None);
 
-        public void Expect(string url, Func<HttpResponseMessage> respond, bool allowAutoRedirect = true) =>
-            _requests.Enqueue((url, allowAutoRedirect, respond));
+        public void Expect(string url, Func<HttpResponseMessage> respond) => _requests.Enqueue((url, respond));
 
-        public void ExpectLatestRedirect(string tag) => Expect(ReleasesPage + "latest", () =>
-        {
-            var response = new HttpResponseMessage(HttpStatusCode.Redirect);
-            response.Headers.Location = new Uri("/zhenyatnk/LogGrokX/releases/tag/" + tag, UriKind.Relative);
-            return response;
-        }, allowAutoRedirect: false);
+        public void ExpectLatestRedirect(string tag) =>
+            Expect(ReleasesPage + "latest", () => Redirect("/zhenyatnk/LogGrokX/releases/tag/" + tag));
 
         public void ExpectDownload(string? checksum = null)
         {
-            Expect(Release.Assets[InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
+            ExpectInstaller();
+            ExpectChecksum(Release.Assets[ChecksumName], checksum);
+        }
+
+        public void ExpectInstaller(string? url = null) =>
+            Expect(url ?? Release.Assets[InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new ByteArrayContent(InstallerBytes)
             });
+
+        public void ExpectChecksum(string url, string? checksum = null)
+        {
             checksum ??= Convert.ToHexString(SHA256.HashData(InstallerBytes)).ToLowerInvariant();
-            Expect(Release.Assets[ChecksumName], () => new HttpResponseMessage(HttpStatusCode.OK)
+            Expect(url, () => new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent($"{checksum}  {InstallerName}\n")
             });
@@ -341,18 +497,18 @@ public sealed class UpdateCheckServiceTests
         {
             Assert.AreEqual(new UpdateStatus(UpdateState.Available, NewerTag, 0), Service.Status);
             Assert.IsFalse(Service.HasPendingInstall);
-            Assert.IsEmpty(Directory.GetFiles(DownloadDirectory));
+            if (Directory.Exists(DownloadDirectory))
+                Assert.IsEmpty(Directory.GetFiles(DownloadDirectory));
             Assert.IsFalse(File.Exists(DataPath("pending-update.json")));
         }
 
-        private HttpClient CreateClient(TimeSpan timeout, bool allowAutoRedirect) => new(new Handler(request =>
+        private HttpMessageHandler CreateHandler() => new Handler(request =>
         {
             Assert.IsTrue(_requests.TryDequeue(out var expected), $"Unexpected HTTP request: {request.RequestUri}");
             Assert.AreEqual(expected.Url, request.RequestUri?.AbsoluteUri);
             Assert.AreEqual(HttpMethod.Get, request.Method);
-            Assert.AreEqual(expected.AllowAutoRedirect, allowAutoRedirect);
             return expected.Respond!();
-        })) { Timeout = timeout };
+        });
 
         public void Dispose()
         {
@@ -367,6 +523,18 @@ public sealed class UpdateCheckServiceTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class StalledStream : MemoryStream
+    {
+        public bool ReadStarted { get; private set; }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            ReadStarted = true;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return 0;
+        }
     }
 
     private sealed class ProgressReporter(Action<double> report) : IProgress<double>

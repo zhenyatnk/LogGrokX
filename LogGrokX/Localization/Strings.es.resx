@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>La suma de comprobación del instalador descargado no coincide.</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>No hay una suma de comprobación SHA-256 válida para el instalador.</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>Borrar todo</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>Error al buscar actualizaciones: {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>Se agotó el tiempo de espera al descargar la actualización.</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>Error de actualización: {0}</value>

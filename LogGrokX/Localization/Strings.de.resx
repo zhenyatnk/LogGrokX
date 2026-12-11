@@ -96,6 +96,9 @@
   <data xml:space="preserve" name="ChecksumMismatch">
     <value>Die Prüfsumme des heruntergeladenen Installationsprogramms stimmt nicht überein.</value>
   </data>
+  <data xml:space="preserve" name="ChecksumUnavailable">
+    <value>Für das Installationsprogramm ist keine gültige SHA-256-Prüfsumme verfügbar.</value>
+  </data>
   <data xml:space="preserve" name="ClearAll">
     <value>Alles löschen</value>
   </data>
@@ -647,6 +650,9 @@
   </data>
   <data xml:space="preserve" name="UpdateCheckFailed">
     <value>Update-Suche fehlgeschlagen: {0}</value>
+  </data>
+  <data xml:space="preserve" name="UpdateDownloadTimeout">
+    <value>Das Zeitlimit für den Download des Updates wurde überschritten.</value>
   </data>
   <data xml:space="preserve" name="UpdateFailed">
     <value>Update fehlgeschlagen: {0}</value>
