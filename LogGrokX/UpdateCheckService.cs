@@ -25,6 +25,11 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private const string ReleasePageUrlPrefix = "https://github.com/zhenyatnk/LogGrokX/releases/tag/";
     private const string ReleaseDownloadUrlPrefix = "https://github.com/zhenyatnk/LogGrokX/releases/download/";
     private const string ChecksumsAssetName = "SHA256SUMS.txt";
+    private const string AvailableReleaseFile = "available-update.json";
+    private const string LastCheckFile = "last-update-check.settings";
+    private const string PendingReleaseFile = "pending-update.json";
+    private const string RestartFilesFile = "update-restart.json";
+    private const string SkippedVersionFile = "skipped-update.settings";
     internal const string RestoreFilesArgument = "--restore-update";
 
     internal static string FallbackReleaseNotes => Strings.Get("ReleaseNotesUnavailable");
@@ -45,28 +50,49 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly IUpdatePresenter _presenter;
     private readonly IUiDispatcher _dispatcher;
     private readonly IApplicationLifetime _applicationLifetime;
+    private readonly Func<TimeSpan, bool, HttpClient> _createClient;
+    private readonly Func<string, string> _getDataFilePath;
+    private readonly string _downloadDirectory;
+    private readonly string _installDirectory;
+    private readonly Action<ProcessStartInfo> _startProcess;
     private IUiTimer? _checkTimer;
     private bool _disposed;
     private bool _restartAfterInstall;
 
     public UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
         IApplicationLifetime applicationLifetime)
+        : this(settings, presenter, dispatcher, applicationLifetime, CreateClient,
+            HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
+            AppContext.BaseDirectory, StartProcess)
+    {
+    }
+
+    internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
+        IApplicationLifetime applicationLifetime, Func<TimeSpan, bool, HttpClient> createClient,
+        Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
+        Action<ProcessStartInfo> startProcess)
     {
         _settings = settings;
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
+        _createClient = createClient;
+        _getDataFilePath = getDataFilePath;
+        _downloadDirectory = downloadDirectory;
+        _installDirectory = installDirectory;
+        _startProcess = startProcess;
         RestoreAvailableRelease();
     }
 
     private void RestoreAvailableRelease()
     {
-        var release = ReadAvailableRelease(AvailableReleaseFileName, BuildInfo.Version);
+        var path = _getDataFilePath(AvailableReleaseFile);
+        var release = ReadAvailableRelease(path, BuildInfo.Version);
         if (release == null)
             return;
         if (string.Equals(ReadSkippedVersion(), release.Tag, StringComparison.OrdinalIgnoreCase))
         {
-            DeleteAvailableRelease(AvailableReleaseFileName);
+            DeleteAvailableRelease(path);
             return;
         }
 
@@ -78,10 +104,11 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public event Action? StatusChanged;
 
-    public bool CanInstall(ReleaseInfo release) => IsInstalled && GetInstallerAssetName(release) != null;
+    public bool CanInstall(ReleaseInfo release) => IsInstalledAt(_installDirectory) && GetInstallerAssetName(release) != null;
 
-    public static bool IsInstalled =>
-        File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    public static bool IsInstalled => IsInstalledAt(AppContext.BaseDirectory);
+
+    private static bool IsInstalledAt(string directory) => File.Exists(Path.Combine(directory, "unins000.exe"));
 
     public bool HasPendingInstall => _pendingInstallerPath != null;
 
@@ -156,7 +183,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
             var release = await GetReleaseDetailsAsync(tag);
 
-            if (mode == ViewSettings.UpdateModeKind.Install && IsInstalled && GetInstallerAssetName(release) != null)
+            if (mode == ViewSettings.UpdateModeKind.Install && CanInstall(release))
             {
                 await DownloadInBackgroundAsync(release);
                 return;
@@ -215,12 +242,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
         catch { _isWindowOpen = false; throw; }
     }
 
-    private static string AvailableReleaseFileName => HomeDirectoryPathProvider.GetDataFileFullPath("available-update.json");
-
     private void SetAvailableRelease(ReleaseInfo release)
     {
         _availableRelease = release;
-        TrySaveAvailableRelease(AvailableReleaseFileName, release);
+        TrySaveAvailableRelease(_getDataFilePath(AvailableReleaseFile), release);
     }
 
     internal static bool TrySaveAvailableRelease(string fileName, ReleaseInfo release)
@@ -268,15 +293,14 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    private static string LastCheckFileName => HomeDirectoryPathProvider.GetDataFileFullPath("last-update-check.settings");
-
-    private static DateTime? ReadLastCheck()
+    private DateTime? ReadLastCheck()
     {
         try
         {
-            if (!File.Exists(LastCheckFileName))
+            var path = _getDataFilePath(LastCheckFile);
+            if (!File.Exists(path))
                 return null;
-            return DateTime.TryParse(File.ReadAllText(LastCheckFileName).Trim(), CultureInfo.InvariantCulture,
+            return DateTime.TryParse(File.ReadAllText(path).Trim(), CultureInfo.InvariantCulture,
                 DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var value)
                 ? value
                 : null;
@@ -287,11 +311,11 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    private static void WriteLastCheck(DateTime nowUtc)
+    private void WriteLastCheck(DateTime nowUtc)
     {
         try
         {
-            File.WriteAllText(LastCheckFileName, nowUtc.ToString("O", CultureInfo.InvariantCulture));
+            File.WriteAllText(_getDataFilePath(LastCheckFile), nowUtc.ToString("O", CultureInfo.InvariantCulture));
         }
         catch (Exception e)
         {
@@ -299,14 +323,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    private static string PendingReleaseFileName => HomeDirectoryPathProvider.GetDataFileFullPath("pending-update.json");
-
-    private static void SavePendingRelease(ReleaseInfo release)
+    private void SavePendingRelease(ReleaseInfo release)
     {
         try
         {
             var pending = new PendingRelease(release.Tag, release.Notes, release.PageUrl);
-            File.WriteAllText(PendingReleaseFileName, JsonSerializer.Serialize(pending));
+            File.WriteAllText(_getDataFilePath(PendingReleaseFile), JsonSerializer.Serialize(pending));
         }
         catch (Exception e)
         {
@@ -318,11 +340,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
     {
         try
         {
-            if (!File.Exists(PendingReleaseFileName))
+            var path = HomeDirectoryPathProvider.GetDataFileFullPath(PendingReleaseFile);
+            if (!File.Exists(path))
                 return null;
 
-            var json = File.ReadAllText(PendingReleaseFileName);
-            File.Delete(PendingReleaseFileName);
+            var json = File.ReadAllText(path);
+            File.Delete(path);
 
             var pending = JsonSerializer.Deserialize<PendingRelease>(json);
             return pending != null &&
@@ -352,20 +375,21 @@ public class UpdateCheckService : IUpdateService, IDisposable
     {
         SetAvailableRelease(release);
         SetStatus(new UpdateStatus(UpdateState.Downloading, release.Tag, 0));
+        string? partialPath = null;
         try
         {
             var assetName = GetInstallerAssetName(release) ?? throw new InvalidOperationException(Strings.Get("InstallerUnavailable"));
-            var directory = Path.Combine(Path.GetTempPath(), "LogGrokX", "Update");
-            Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, assetName);
+            Directory.CreateDirectory(_downloadDirectory);
+            var path = Path.Combine(_downloadDirectory, assetName);
+            partialPath = Path.Combine(_downloadDirectory, Path.GetRandomFileName());
 
-            using var client = CreateClient(TimeSpan.FromMinutes(10));
+            using var client = _createClient(TimeSpan.FromMinutes(10), true);
             using (var response = await client.GetAsync(release.Assets[assetName], HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 response.EnsureSuccessStatusCode();
-                var total = response.Content.Headers.ContentLength ?? 0;
+                var total = response.Content.Headers.ContentLength;
                 await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
-                await using var output = File.Create(path);
+                await using var output = File.Create(partialPath);
                 var buffer = new byte[81920];
                 long received = 0;
                 int read;
@@ -373,13 +397,16 @@ public class UpdateCheckService : IUpdateService, IDisposable
                 {
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     received += read;
-                    if (total > 0)
+                    if (total is > 0)
                     {
-                        var value = (double)received / total;
+                        var value = (double)received / total.Value;
                         SetStatus(new UpdateStatus(UpdateState.Downloading, release.Tag, value * 100));
                         progress.Report(value);
                     }
                 }
+
+                if (total.HasValue && received != total.Value)
+                    throw new IOException("The installer download size does not match Content-Length.");
             }
 
             if (release.Assets.TryGetValue(ChecksumsAssetName, out var sumsUrl))
@@ -388,34 +415,36 @@ public class UpdateCheckService : IUpdateService, IDisposable
                 var expected = FindChecksum(sums, assetName);
                 if (expected != null)
                 {
-                    await using var stream = File.OpenRead(path);
+                    await using var stream = File.OpenRead(partialPath);
                     var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken));
                     if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
-                    {
-                        File.Delete(path);
                         throw new InvalidOperationException(Strings.Get("ChecksumMismatch"));
-                    }
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(partialPath, path, overwrite: true);
             _pendingInstallerPath = path;
             SavePendingRelease(release);
             SetStatus(new UpdateStatus(UpdateState.Ready, release.Tag, 100));
         }
         catch
         {
+            if (partialPath != null)
+            {
+                try { File.Delete(partialPath); }
+                catch (Exception e) { Trace.TraceWarning($"Failed to delete partial installer: {e.Message}"); }
+            }
             SetStatus(new UpdateStatus(UpdateState.Available, release.Tag, 0));
             throw;
         }
     }
 
-    private static string RestartFilesFileName => HomeDirectoryPathProvider.GetDataFileFullPath("update-restart.json");
-
     public bool RestartAndInstall(IEnumerable<UpdateRestartDocument> documents)
     {
         if (Status.State != UpdateState.Ready || _pendingInstallerPath == null || !File.Exists(_pendingInstallerPath))
             return false;
-        if (!TrySaveRestartDocuments(RestartFilesFileName, documents))
+        if (!TrySaveRestartDocuments(_getDataFilePath(RestartFilesFile), documents))
             return false;
 
         _restartAfterInstall = true;
@@ -451,7 +480,8 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    public static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments() => TakeRestartDocuments(RestartFilesFileName);
+    public static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments() =>
+        TakeRestartDocuments(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
 
     internal static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments(string fileName)
     {
@@ -498,7 +528,8 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    public static IReadOnlyList<string> TakeRestartFiles() => TakeRestartFiles(RestartFilesFileName);
+    public static IReadOnlyList<string> TakeRestartFiles() =>
+        TakeRestartFiles(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
 
     internal static IReadOnlyList<string> TakeRestartFiles(string fileName)
     {
@@ -533,7 +564,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
             var script = $"Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue; ";
             if (_restartAfterInstall)
             {
-                var appPath = Path.Combine(AppContext.BaseDirectory, "LogGrokX.exe").Replace("'", "''");
+                var appPath = Path.Combine(_installDirectory, "LogGrokX.exe").Replace("'", "''");
                 script += $"try {{ {installCommand} -Wait }} finally {{ " +
                           $"Start-Process -FilePath '{appPath}' -ArgumentList '{RestoreFilesArgument}' }}";
             }
@@ -542,22 +573,23 @@ public class UpdateCheckService : IUpdateService, IDisposable
                 script += installCommand;
             }
 
-            using var process = new Process
+            _startProcess(new ProcessStartInfo
             {
-                StartInfo =
-                {
-                    FileName = "powershell.exe",
-                    Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{script}\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                }
-            };
-            process.Start();
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -Command \"{script}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
         }
         catch (Exception e)
         {
             Trace.TraceWarning($"Failed to launch update installer: {e.Message}");
         }
+    }
+
+    private static void StartProcess(ProcessStartInfo startInfo)
+    {
+        using var process = Process.Start(startInfo);
     }
 
     public static string? FindChecksum(string sums, string fileName)
@@ -576,27 +608,26 @@ public class UpdateCheckService : IUpdateService, IDisposable
     {
         try
         {
-            File.WriteAllText(SkippedVersionFileName, tag);
+            File.WriteAllText(_getDataFilePath(SkippedVersionFile), tag);
         }
         catch (Exception e)
         {
             Trace.TraceWarning($"Failed to save skipped update version: {e.Message}");
         }
         _availableRelease = null;
-        DeleteAvailableRelease(AvailableReleaseFileName);
+        DeleteAvailableRelease(_getDataFilePath(AvailableReleaseFile));
         SetStatus(new UpdateStatus(UpdateState.None, null, 0));
     }
 
-    private static bool IsPerMachineInstall()
+    private bool IsPerMachineInstall()
     {
-        var baseDirectory = AppContext.BaseDirectory;
         return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 }
             .Select(Environment.GetFolderPath)
             .Where(folder => !string.IsNullOrEmpty(folder))
-            .Any(folder => baseDirectory.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+            .Any(folder => _installDirectory.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static HttpClient CreateClient(TimeSpan timeout, bool allowAutoRedirect = true)
+    private static HttpClient CreateClient(TimeSpan timeout, bool allowAutoRedirect)
     {
         var handler = CreateHandler();
         handler.AllowAutoRedirect = allowAutoRedirect;
@@ -617,7 +648,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     // (-> .../releases/tag/<tag>). Falls back to the API only if the redirect cannot be parsed.
     private async Task<string?> GetLatestTagAsync()
     {
-        using (var client = CreateClient(TimeSpan.FromSeconds(10), allowAutoRedirect: false))
+        using (var client = _createClient(TimeSpan.FromSeconds(10), false))
         using (var response = await client.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
         {
             var location = response.Headers.Location;
@@ -674,7 +705,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
         try
         {
-            using var client = CreateClient(TimeSpan.FromSeconds(10));
+            using var client = _createClient(TimeSpan.FromSeconds(10), true);
             client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
 
             using var response = await client.GetAsync(url);
@@ -772,13 +803,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
         return new ReleaseInfo(tag, string.IsNullOrWhiteSpace(url) ? GetReleasePageUrl(tag) : url, notes ?? string.Empty, assets);
     }
 
-    private static string SkippedVersionFileName => HomeDirectoryPathProvider.GetDataFileFullPath("skipped-update.settings");
-
-    private static string? ReadSkippedVersion()
+    private string? ReadSkippedVersion()
     {
         try
         {
-            return File.Exists(SkippedVersionFileName) ? File.ReadAllText(SkippedVersionFileName).Trim() : null;
+            var path = _getDataFilePath(SkippedVersionFile);
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
         }
         catch (Exception)
         {
