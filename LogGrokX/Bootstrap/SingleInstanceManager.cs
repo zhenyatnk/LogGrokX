@@ -1,75 +1,114 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace LogGrokX.Bootstrap
+namespace LogGrokX.Bootstrap;
+
+public sealed class SingleInstanceManager : IDisposable
 {
-    public class SingleInstanceManager
+    private const string SingleInstanceMutexName = @"Local\2A7759B1-AA14-4ABA-A05C-CFFEF9CE1D5A";
+    private const string PipeNamePrefix = "01DD1D8E-322A-4AA1-B9BB-E7B4A69C8986";
+    private const string MessageSeparator = "|:|";
+    private const int ConnectionTimeoutMilliseconds = 5000;
+
+    private readonly Mutex _singleInstanceMutex;
+    private readonly bool _isFirstInstance;
+    private readonly string _pipeName;
+
+    public SingleInstanceManager()
     {
-        private App? _app;
-        private Mutex _singleInstanceMutex;
-        private readonly bool _isFirstInstance;
-        private const string SingleInstanceMutexName = "2A7759B1-AA14-4ABA-A05C-CFFEF9CE1D5A";
-        private const string PipeName = "01DD1D8E-322A-4AA1-B9BB-E7B4A69C8986";
-        private const string MessageSeparator = "|:|";
-        
-        public SingleInstanceManager()
-        {
-            _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out _isFirstInstance);
-        }
+        using var process = Process.GetCurrentProcess();
+        _pipeName = GetPipeName(process.SessionId);
+        _singleInstanceMutex = new Mutex(false, SingleInstanceMutexName, out _isFirstInstance);
+    }
 
-        public void Run(string[] args)
-        {
-            if (_isFirstInstance)
-            {
-                using CancellationTokenSource exitCancellationTokenSource = new();
-                _app = new App();
-                StartListeningNextInstances(argsCommandLine => 
-                    _app.OnNextInstanceStared(argsCommandLine), exitCancellationTokenSource.Token);
-                _app.Run();
-                exitCancellationTokenSource.Cancel();
-                return;
-            }
+    internal static string GetPipeName(int sessionId) =>
+        $"{PipeNamePrefix}-{sessionId.ToString(CultureInfo.InvariantCulture)}";
 
+    public void Run(string[] args)
+    {
+        if (!_isFirstInstance)
+        {
             if (args.Length > 0)
-                TransferArgumentsToFirstInstance(args);
+                TryTransferArguments(_pipeName, args);
+            return;
         }
 
-        private async void StartListeningNextInstances(Action<IEnumerable<string>> onNextInstanceStarted, CancellationToken token)
+        using var exitCancellation = new CancellationTokenSource();
+        var app = new App();
+        var listener = ListenAsync(_pipeName, commandLine =>
+            app.Dispatcher.BeginInvoke(new Action(() => app.OnNextInstanceStared(commandLine))),
+            exitCancellation.Token);
+        try
         {
-            try
+            app.Run();
+        }
+        finally
+        {
+            exitCancellation.Cancel();
+            listener.GetAwaiter().GetResult();
+        }
+    }
+
+    public void Dispose() => _singleInstanceMutex.Dispose();
+
+    internal static async Task ListenAsync(string pipeName, Action<string[]> onNextInstanceStarted, CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
             {
-                while (!token.IsCancellationRequested)
+                using var server = new NamedPipeServerStream(pipeName, PipeDirection.In, 1,
+                    PipeTransmissionMode.Message, PipeOptions.Asynchronous);
+                string message;
+                try
                 {
-                    await using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 1,
-                        PipeTransmissionMode.Message, PipeOptions.Asynchronous);
-                    await server.WaitForConnectionAsync(token);
-                    using var reader = new StreamReader(server);
-                    var message = await reader.ReadToEndAsync();
+                    await server.WaitForConnectionAsync(token).ConfigureAwait(false);
+                    using var reader = new StreamReader(server, leaveOpen: true);
+                    message = await reader.ReadToEndAsync(token).ConfigureAwait(false);
+                }
+                catch (IOException e) when (!token.IsCancellationRequested)
+                {
+                    Trace.TraceWarning($"Could not receive arguments from another instance: {e.Message}");
+                    continue;
+                }
+
+                token.ThrowIfCancellationRequested();
+                if (message.Length > 0)
+                {
                     Trace.TraceInformation($"Another instance started with parameters: {message}");
                     onNextInstanceStarted(message.Split(MessageSeparator));
-                    server.Disconnect();
                 }
             }
-            catch (TaskCanceledException)
-            {
-            }
-            catch (OperationCanceledException)
-            {
-            }
         }
-
-        private void TransferArgumentsToFirstInstance(string[] args)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            Trace.TraceInformation($"Transfer parameters to another instance: {args}");
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
-            client.Connect();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Could not listen for other instances: {e.Message}");
+        }
+    }
+
+    internal static bool TryTransferArguments(string pipeName, string[] args, int timeoutMilliseconds = ConnectionTimeoutMilliseconds)
+    {
+        try
+        {
+            Trace.TraceInformation($"Transfer {args.Length} arguments to another instance.");
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
+            client.Connect(timeoutMilliseconds);
             using var writer = new StreamWriter(client);
             writer.Write(string.Join(MessageSeparator, args));
+            return true;
+        }
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning($"Could not transfer arguments to the first instance: {e.Message}");
+            return false;
         }
     }
 }

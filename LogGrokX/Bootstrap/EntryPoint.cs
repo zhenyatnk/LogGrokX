@@ -52,7 +52,7 @@ namespace LogGrokX.Bootstrap
                 return;
 
             var fullPaths = args.Select(arg => arg == UpdateCheckService.RestoreFilesArgument ? arg : Path.GetFullPath(arg)).ToArray();
-            var manager = new SingleInstanceManager();
+            using var manager = new SingleInstanceManager();
             manager.Run(fullPaths);
         }
 
