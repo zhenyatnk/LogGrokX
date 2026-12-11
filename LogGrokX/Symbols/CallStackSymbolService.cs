@@ -181,7 +181,7 @@ public sealed class CallStackSymbolService : IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target.Target)!);
-            using var process = Process.Start(new ProcessStartInfo("cmd.exe", "/c " + target.Command)
+            using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c " + target.Command)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,

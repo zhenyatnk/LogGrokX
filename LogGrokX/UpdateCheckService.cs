@@ -639,7 +639,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
                 """;
             _startProcess(new ProcessStartInfo
             {
-                FileName = "powershell.exe",
+                FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
                 Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(script))}",
                 UseShellExecute = false,
                 CreateNoWindow = true

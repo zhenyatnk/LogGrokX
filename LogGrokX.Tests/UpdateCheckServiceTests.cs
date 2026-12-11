@@ -327,7 +327,7 @@ public sealed class UpdateCheckServiceTests
         fixture.Service.LaunchPendingInstaller();
 
         var startInfo = fixture.Launched.Single();
-        Assert.AreEqual("powershell.exe", startInfo.FileName);
+        Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), startInfo.FileName);
         Assert.IsTrue(startInfo.CreateNoWindow);
         Assert.IsFalse(startInfo.UseShellExecute);
         var script = Encoding.Unicode.GetString(Convert.FromBase64String(startInfo.Arguments.Split(' ')[^1]));
