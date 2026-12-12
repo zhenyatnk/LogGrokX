@@ -716,7 +716,7 @@ public class MergedRebuildTests
             settings.SelectedProfile = "Venn";
             Main = TestServices.CreateMain(settings);
             Merged = buildData == null ? Main.MergedViewModel : new MergedViewModel(Main.Documents,
-                new SearchAutocompleteCache(), new SavedSearchPatternStore(), settings,
+                TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(), settings,
                 new ThreadGroupingService(settings), new TimelinePlacementService(settings), buildData, new Platform.WpfColorValidator(),
                 new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher), TestServices.Dialogs, Main.BulkOperations);
             for (var source = 0; source < 3; source++)

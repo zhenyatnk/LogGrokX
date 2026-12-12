@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 using LogGrokX.Settings;
+using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests;
@@ -26,10 +27,10 @@ public sealed class MessageFoldingSettingsTests
         var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
         try
         {
-            var settings = ApplicationSettings.LoadFromFile(path);
+            using var settings = ApplicationSettings.LoadFromFile(path);
             var dialog = new SettingsViewModel(settings, new TimelinePlacementService(settings),
                 new ThreadGroupingService(settings), new MergedFilesViewService(), new TextZoomService(settings),
-                new LogGrokX.Theming.UiThemeService(), new Platform.WpfColorValidator(), TestServices.Desktop,
+                TestServices.CreateThemeService(), new Platform.WpfColorValidator(), TestServices.Desktop,
                 new UpdateIndicatorService(settings));
             Assert.IsTrue(settings.ViewSettings.UseMessageFoldingGutter);
             Assert.IsTrue(dialog.View.UseMessageFoldingGutter);
@@ -40,7 +41,8 @@ public sealed class MessageFoldingSettingsTests
             Assert.IsFalse(settings.ViewSettings.UseMessageFoldingGutter);
             Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter);
             StringAssert.Contains(File.ReadAllText(path), "UseMessageFoldingGutter: false");
-            Assert.IsFalse(ApplicationSettings.LoadFromFile(path).ViewSettings.UseMessageFoldingGutter);
+            using var reloaded = ApplicationSettings.LoadFromFile(path);
+            Assert.IsFalse(reloaded.ViewSettings.UseMessageFoldingGutter);
         }
         finally
         {
@@ -93,30 +95,36 @@ public sealed class MessageFoldingSettingsTests
     }
 
     [TestMethod]
-    public void DisposedSettingsNoLongerRewriteGlobalOptionsOnFileChange()
+    public void DisposedSettingsNoLongerRewriteGlobalOptionsOnReload()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"loggrokx-message-folding-dispose-{Guid.NewGuid():N}.yaml");
-        File.WriteAllText(path, "Settings:\n  ViewSettings:\n    UseMessageFoldingGutter: false\n");
+        const string key = "Settings:ViewSettings:UseMessageFoldingGutter";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        configuration[key] = "false";
         var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
         try
         {
-            var settings = ApplicationSettings.LoadFromFile(path, reloadOnChange: true);
+            using var settings = ApplicationSettings.LoadFromConfiguration(configuration, TestEnvironment.NewPath("appsettings.yaml"));
             Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter);
 
-            settings.Dispose();
-            settings.Dispose();
-            File.WriteAllText(path, "Settings:\n  ViewSettings:\n    UseMessageFoldingGutter: true\n");
-            File.Delete(path);
-            Thread.Sleep(TimeSpan.FromSeconds(1.5));
+            configuration[key] = "true";
+            configuration.Reload();
+            Assert.IsTrue(settings.ViewSettings.UseMessageFoldingGutter);
+            Assert.IsTrue(FoldingLayoutOptions.Instance.UseMessageGutter);
 
-            Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter,
-                "A disposed settings instance must not reload the deleted or changed file into global options.");
-            Assert.IsFalse(settings.ViewSettings.UseMessageFoldingGutter);
+            settings.Dispose();
+            settings.Dispose();
+            var reloadObserved = false;
+            using var observer = configuration.GetReloadToken().RegisterChangeCallback(_ => reloadObserved = true, null);
+            configuration[key] = "false";
+            configuration.Reload();
+
+            Assert.IsTrue(reloadObserved);
+            Assert.IsTrue(settings.ViewSettings.UseMessageFoldingGutter);
+            Assert.IsTrue(FoldingLayoutOptions.Instance.UseMessageGutter);
         }
         finally
         {
             FoldingLayoutOptions.Instance.UseMessageGutter = previous;
-            File.Delete(path);
         }
     }
 

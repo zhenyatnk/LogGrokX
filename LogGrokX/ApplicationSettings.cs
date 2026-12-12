@@ -210,18 +210,16 @@ namespace LogGrokX
             }
         }
 
-        public static ApplicationSettings Instance()
-        {
-            if (instance == null)
-                instance = Load();
-            return instance;
-        }
+        public static ApplicationSettings Instance() =>
+            instance ?? Instance(SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory));
 
-        private static ApplicationSettings Load()
+        internal static ApplicationSettings Instance(SettingsFileLocation location, bool reloadOnChange = true)
         {
-            var location = SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory);
+            if (instance != null)
+                return instance;
+
             InitializeSettingsFile(location);
-            return LoadFromFile(location.UserFilePath, true);
+            return instance = LoadFromFile(location.UserFilePath, reloadOnChange);
         }
 
         internal static void ApplySetupUpdateMode(SettingsFileLocation location, ViewSettings.UpdateModeKind mode)
@@ -258,7 +256,12 @@ namespace LogGrokX
             };
             var builder = new ConfigurationBuilder().Add(source);
 
-            var configuration = builder.Build();
+            return LoadFromConfiguration(builder.Build(), fileName, () => source.LastLoadFailed);
+        }
+
+        internal static ApplicationSettings LoadFromConfiguration(IConfigurationRoot configuration, string fileName,
+            Func<bool>? lastLoadFailed = null)
+        {
             var settings = BindSettings(configuration, fileName);
             FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
             BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(settings.ViewSettings);
@@ -270,7 +273,7 @@ namespace LogGrokX
             {
                 // A reload can already be queued on the thread pool when Dispose runs; it must not
                 // overwrite process-wide options (FoldingLayoutOptions, BinaryDetectionOptions, ...).
-                if (settings._disposed || source.LastLoadFailed)
+                if (settings._disposed || lastLoadFailed?.Invoke() == true)
                     return;
 
                 var newSettings = BindSettings(configuration, fileName);

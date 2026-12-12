@@ -27,6 +27,8 @@ public sealed class SingleInstanceManagerTests
     public async Task ListenerReceivesArgumentsFromSuccessiveInstances()
     {
         var pipeName = NewPipeName();
+        var mutexName = $@"Local\{pipeName}";
+        using var primary = new SingleInstanceManager(mutexName, pipeName);
         using var cancellation = new CancellationTokenSource();
         var received = Channel.CreateUnbounded<string[]>();
         var listener = SingleInstanceManager.ListenAsync(pipeName, args => received.Writer.TryWrite(args), cancellation.Token);
@@ -34,11 +36,43 @@ public sealed class SingleInstanceManagerTests
         {
             string[] first = [@"C:\logs\файл с пробелами.log", @"D:\logs\second.log"];
             string[] second = ["--restore-update"];
-            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, first));
+            using (var secondary = new SingleInstanceManager(mutexName, pipeName))
+                secondary.Run(first);
             CollectionAssert.AreEqual(first, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
 
-            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, second));
+            using (var secondary = new SingleInstanceManager(mutexName, pipeName))
+                secondary.Run(second);
             CollectionAssert.AreEqual(second, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await listener.WaitAsync(TestTimeout);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ListenerIgnoresInvalidPayloadAndReceivesTheNextMessage(bool emptyPayload)
+    {
+        var pipeName = NewPipeName();
+        using var cancellation = new CancellationTokenSource();
+        var received = Channel.CreateUnbounded<string[]>();
+        var listener = SingleInstanceManager.ListenAsync(pipeName, args => received.Writer.TryWrite(args), cancellation.Token);
+        try
+        {
+            using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous))
+            {
+                await client.ConnectAsync(5000);
+                if (!emptyPayload)
+                    await client.WriteAsync(new byte[] { 0xC3, 0x28 });
+            }
+
+            string[] valid = [@"C:\logs\after.log"];
+            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, valid));
+            CollectionAssert.AreEqual(valid, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
+            Assert.IsFalse(received.Reader.TryRead(out _));
         }
         finally
         {

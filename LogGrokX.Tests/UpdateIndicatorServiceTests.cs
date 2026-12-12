@@ -20,7 +20,7 @@ public sealed class UpdateIndicatorServiceTests
             Assert.IsTrue(service.IsVisible);
             var dialog = new SettingsViewModel(settings, new TimelinePlacementService(settings),
                 new ThreadGroupingService(settings), new MergedFilesViewService(), new TextZoomService(settings),
-                new LogGrokX.Theming.UiThemeService(), new Platform.WpfColorValidator(), TestServices.Desktop, service);
+                TestServices.CreateThemeService(), new Platform.WpfColorValidator(), TestServices.Desktop, service);
             Assert.IsTrue(dialog.View.ShowUpdateIndicator);
 
             dialog.View.ShowUpdateIndicator = false;

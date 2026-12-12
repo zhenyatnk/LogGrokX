@@ -33,7 +33,7 @@ public class DocumentLoadingLifecycleTests
             try
             {
                 var lineCount = WriteLog(fileName, waitUntilLoaded ? 4 : 96);
-                var settings = new ApplicationSettings
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
                 {
                     Profiles =
                     [
@@ -94,7 +94,7 @@ public class DocumentLoadingLifecycleTests
             {
                 const int lineCount = 300;
                 File.WriteAllLines(fileName, Enumerable.Range(0, lineCount).Select(index => $"line {index}"));
-                using var settings = new ApplicationSettings();
+                using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
                 using var viewModel = TestServices.CreateMain(settings);
                 viewModel.AddDocument(fileName);
                 var document = viewModel.CurrentDocument;
@@ -158,7 +158,7 @@ public class DocumentLoadingLifecycleTests
             try
             {
                 File.WriteAllBytes(fileName, Array.Empty<byte>());
-                var settings = new ApplicationSettings
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
                 {
                     Profiles =
                     [
@@ -206,7 +206,7 @@ public class DocumentLoadingLifecycleTests
             File.WriteAllLines(fileName, Enumerable.Range(0, 8).Select(index => $"line {index}"));
             try
             {
-                using var viewModel = TestServices.CreateMain(new ApplicationSettings());
+                using var viewModel = TestServices.CreateMain(new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")));
                 var state = new UpdateRestartDocument(fileName)
                 {
                     Searches =
