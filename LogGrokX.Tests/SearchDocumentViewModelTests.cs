@@ -121,6 +121,8 @@ public class SearchDocumentViewModelTests
         var search = log.StartSearch();
         await WaitForAsync(() => search.Lines.Count == 1);
         Assert.IsFalse(log.Model.WaitForSearches(TimeSpan.Zero));
+        var searchUpdate = search.SearchUpdateTask;
+        Assert.IsFalse(searchUpdate.IsCompleted);
         var notifications = 0;
         search.PropertyChanged += (_, _) => notifications++;
 
@@ -133,7 +135,8 @@ public class SearchDocumentViewModelTests
         log.Append("INFO needle after close");
         log.Finish();
 
-        await Task.Yield();
+        await searchUpdate.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreSame(searchUpdate, search.SearchUpdateTask);
         Assert.AreEqual(0, notifications);
         Assert.AreEqual(1, search.Lines.Count);
         Assert.IsTrue(log.Model.WaitForSearches(TimeSpan.Zero));
