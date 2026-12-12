@@ -33,8 +33,11 @@ jobs:
     - name: Build
       run: dotnet build --configuration Release --no-restore
 
-    - name: Execute unit tests
-      run: dotnet test --configuration Release --no-restore --verbosity normal
+    - name: Test and publish reports
+      uses: ./.github/actions/test-with-reports
+      with:
+        configuration: Release
+        artifact-name: test-results-binaries
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v4

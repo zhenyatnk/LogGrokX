@@ -60,8 +60,11 @@ jobs:
     - name: Restore
       run: dotnet restore
 
-    - name: Run tests
-      run: dotnet test --configuration Release --no-restore --nologo --verbosity normal
+    - name: Test and publish reports
+      uses: ./.github/actions/test-with-reports
+      with:
+        configuration: Release
+        artifact-name: test-results-release
 
     - name: Publish self-contained (x64)
       run: |

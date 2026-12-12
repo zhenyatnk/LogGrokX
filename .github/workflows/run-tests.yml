@@ -11,6 +11,7 @@ jobs:
   build_and_test:
 
     strategy:
+      fail-fast: false
       matrix:
         configuration: [Debug, Release]
 
@@ -41,9 +42,11 @@ jobs:
     - name: Build
       run: dotnet build --configuration ${{matrix.configuration}} --no-restore
 
-    # Execute all unit tests in the solution
-    - name: Execute unit tests
-      run: dotnet test --configuration ${{matrix.configuration}} --no-restore --verbosity normal
+    - name: Test and publish reports
+      uses: ./.github/actions/test-with-reports
+      with:
+        configuration: ${{ matrix.configuration }}
+        artifact-name: test-results-${{ matrix.configuration }}
 
   benchmark_smoke:
 
