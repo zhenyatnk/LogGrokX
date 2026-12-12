@@ -69,12 +69,12 @@ public sealed class PresentationBoundaryTests
     {
         RunOnSta(() =>
         {
-            var store = new SavedSearchPatternStore();
+            var store = TestServices.CreateSavedSearchStore();
             store.Items.Clear();
             store.Items.Add(Saved("first"));
             store.Items.Add(Saved("second"));
             using var model = new SearchViewModel(_ => throw new InvalidOperationException(),
-                new SearchAutocompleteCache(), store, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), TestServices.Dialogs);
+                TestServices.CreateAutocompleteCache(), store, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), TestServices.Dialogs);
             var grid = (Grid)XamlReader.Parse("""
                 <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -107,7 +107,7 @@ public sealed class PresentationBoundaryTests
     [TestMethod]
     public void SharedSavedSearchStoreDoesNotRetainUndisposedViewModel()
     {
-        var store = new SavedSearchPatternStore();
+        var store = TestServices.CreateSavedSearchStore();
         var reference = CreateWeakSearch(store);
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -592,7 +592,7 @@ public sealed class PresentationBoundaryTests
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateWeakSearch(SavedSearchPatternStore store) =>
-        new(new SearchViewModel(_ => throw new InvalidOperationException(), new SearchAutocompleteCache(), store,
+        new(new SearchViewModel(_ => throw new InvalidOperationException(), TestServices.CreateAutocompleteCache(), store,
             TestServices.Inline, TestServices.Dialogs));
 
     [TestMethod]
@@ -604,7 +604,7 @@ public sealed class PresentationBoundaryTests
             try
             {
                 File.WriteAllText(path, "marked message\n");
-                using var model = TestServices.CreateMain(new ApplicationSettings());
+                using var model = TestServices.CreateMain(new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")));
                 model.AddDocument(path);
                 var document = model.CurrentDocument!;
                 WaitFor(() => !document.LogViewModel.IsLoading);

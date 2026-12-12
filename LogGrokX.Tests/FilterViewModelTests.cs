@@ -172,14 +172,14 @@ public class FilterViewModelTests
             DocumentViewModel? document = null;
             try
             {
-                var settings = new ApplicationSettings();
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
                 var profile = new ProfileSettings
                 {
                     Name = "test", InheritLegacySettings = false,
                     LogFormats = [new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] }]
                 };
-                using var container = new DocumentContainer(path, profile, settings, new SearchAutocompleteCache(),
-                    new SavedSearchPatternStore(), new TimelinePlacementService(settings), new ThreadGroupingService(settings),
+                using var container = new DocumentContainer(path, profile, settings, TestServices.CreateAutocompleteCache(),
+                    TestServices.CreateSavedSearchStore(), new TimelinePlacementService(settings), new ThreadGroupingService(settings),
                     new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher), TestServices.Desktop, TestServices.Dialogs,
                     new Platform.WpfColorValidator(), TestServices.DisplaySettings, new BulkOperationService(new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher)));
                 document = container.GetDocumentViewModel();

@@ -12,19 +12,20 @@ namespace LogGrokX.Tests
     [TestClass]
     public class YamlSettingsFileTests
     {
+        private DirectoryInfo _tempDirectory;
         private string _tempFile = string.Empty;
 
         [TestInitialize]
         public void Setup()
         {
-            var directory = Directory.CreateTempSubdirectory("LogGrokX.SettingsTests-");
-            _tempFile = Path.Combine(directory.FullName, "appsettings.yaml");
+            _tempDirectory = Directory.CreateTempSubdirectory("LogGrokX.SettingsTests-");
+            _tempFile = Path.Combine(_tempDirectory.FullName, "appsettings.yaml");
         }
 
         [TestCleanup]
         public void Cleanup()
         {
-            Directory.Delete(Path.GetDirectoryName(_tempFile)!, recursive: true);
+            _tempDirectory?.Delete(recursive: true);
         }
 
         [TestMethod]

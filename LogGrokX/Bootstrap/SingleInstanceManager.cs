@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,16 +15,24 @@ public sealed class SingleInstanceManager : IDisposable
     private const string PipeNamePrefix = "01DD1D8E-322A-4AA1-B9BB-E7B4A69C8986";
     private const string MessageSeparator = "|:|";
     private const int ConnectionTimeoutMilliseconds = 5000;
+    private static readonly Encoding ArgumentEncoding = new UTF8Encoding(false, true);
 
     private readonly Mutex _singleInstanceMutex;
     private readonly bool _isFirstInstance;
     private readonly string _pipeName;
 
-    public SingleInstanceManager()
+    public SingleInstanceManager() : this(SingleInstanceMutexName, GetCurrentPipeName()) { }
+
+    internal SingleInstanceManager(string mutexName, string pipeName)
+    {
+        _pipeName = pipeName;
+        _singleInstanceMutex = new Mutex(false, mutexName, out _isFirstInstance);
+    }
+
+    private static string GetCurrentPipeName()
     {
         using var process = Process.GetCurrentProcess();
-        _pipeName = GetPipeName(process.SessionId);
-        _singleInstanceMutex = new Mutex(false, SingleInstanceMutexName, out _isFirstInstance);
+        return GetPipeName(process.SessionId);
     }
 
     internal static string GetPipeName(int sessionId) =>
@@ -68,11 +77,13 @@ public sealed class SingleInstanceManager : IDisposable
                 try
                 {
                     await server.WaitForConnectionAsync(token).ConfigureAwait(false);
-                    using var reader = new StreamReader(server, leaveOpen: true);
+                    using var reader = new StreamReader(server, ArgumentEncoding, detectEncodingFromByteOrderMarks: false,
+                        leaveOpen: true);
                     message = await reader.ReadToEndAsync(token).ConfigureAwait(false);
                 }
-                catch (IOException e) when (!token.IsCancellationRequested)
+                catch (Exception e) when (e is IOException or DecoderFallbackException)
                 {
+                    token.ThrowIfCancellationRequested();
                     Trace.TraceWarning($"Could not receive arguments from another instance: {e.Message}");
                     continue;
                 }
@@ -101,11 +112,11 @@ public sealed class SingleInstanceManager : IDisposable
             Trace.TraceInformation($"Transfer {args.Length} arguments to another instance.");
             using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
             client.Connect(timeoutMilliseconds);
-            using var writer = new StreamWriter(client);
+            using var writer = new StreamWriter(client, ArgumentEncoding);
             writer.Write(string.Join(MessageSeparator, args));
             return true;
         }
-        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or EncoderFallbackException)
         {
             Trace.TraceWarning($"Could not transfer arguments to the first instance: {e.Message}");
             return false;

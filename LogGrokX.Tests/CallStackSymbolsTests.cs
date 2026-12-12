@@ -144,7 +144,7 @@ public sealed class CallStackSymbolsTests
     }
 
     [TestMethod]
-    public void SymbolsAreNotLoadedUntilToggleIsPressed()
+    public async Task SymbolsAreNotLoadedUntilToggleIsPressed()
     {
         var reader = new FakeReader();
         using var service = CreateService(reader);
@@ -154,9 +154,15 @@ public sealed class CallStackSymbolsTests
         Assert.IsTrue(part.IsCallStack);
         Assert.IsFalse(part.IsSymbolsResolved);
         StringAssert.Contains(part.TextModel.GetDisplayedText(null), "0# test_.dll!86da0");
-        Thread.Sleep(100);
+        Assert.AreEqual(0, service.RequestedFrameCount);
 
-        Assert.AreEqual(0, reader.Offsets.Count);
+        part.IsSymbolsResolved = true;
+        _ = part.TextModel;
+        var frames = CallStackParser.Parse(Message);
+        Assert.AreEqual(frames.Count, service.RequestedFrameCount);
+
+        await service.ResolveAllAsync(frames).WaitAsync(TimeSpan.FromSeconds(10));
+        CollectionAssert.AreEqual(new[] { 0x86da0UL }, reader.Offsets);
     }
 
     [TestMethod]

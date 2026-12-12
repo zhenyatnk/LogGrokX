@@ -197,7 +197,7 @@ namespace LogGrokX.Tests
         [TestMethod]
         public void PreviewCombinesSelectedListWithOtherEnabledLists()
         {
-            var settings = new ApplicationSettings
+            var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
             {
                 ValueMappings =
                 [
@@ -239,7 +239,7 @@ namespace LogGrokX.Tests
         [TestMethod]
         public void EditingSampleTextRaisesOnePreviewChange()
         {
-            var dialog = ProfileSettingsTests.CreateEditor(new ApplicationSettings
+            var dialog = ProfileSettingsTests.CreateEditor(new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
             {
                 ValueMappings = [new ValueMappingList
                 {

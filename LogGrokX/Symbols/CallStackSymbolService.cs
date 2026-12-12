@@ -57,6 +57,8 @@ public sealed class CallStackSymbolService : IDisposable
 
     public int Version => Volatile.Read(ref _version);
 
+    internal int RequestedFrameCount => _frames.Count;
+
     public bool IsEnabled => SymbolOptions.Current.Enabled;
 
     public SymbolOptions Options => _options;
