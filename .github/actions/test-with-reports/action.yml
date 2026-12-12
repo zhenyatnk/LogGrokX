@@ -1,0 +1,59 @@
+name: Test with reports
+description: Run the solution tests and publish TRX results and Coverlet coverage
+
+inputs:
+  configuration:
+    description: Build configuration to test
+    required: true
+  artifact-name:
+    description: Name of the test results and coverage artifact
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run unit tests
+      shell: pwsh
+      env:
+        TEST_CONFIGURATION: ${{ inputs.configuration }}
+      run: >-
+        dotnet test LogGrokX.sln --configuration $env:TEST_CONFIGURATION --no-restore
+        --nologo --verbosity normal --logger trx --collect "XPlat Code Coverage"
+
+    - name: Upload test results and coverage
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          **/TestResults/**/*.trx
+          **/TestResults/**/coverage.cobertura.xml
+
+    - name: Summarize test results
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      run: |
+        $reports = Get-ChildItem -Path 'LogGrokX*.Tests/TestResults/*.trx' -File -ErrorAction SilentlyContinue
+        '## Unit tests' >> $env:GITHUB_STEP_SUMMARY
+        if (-not $reports) {
+          'No TRX reports were produced.' >> $env:GITHUB_STEP_SUMMARY
+          return
+        }
+
+        '| Test project | Passed | Failed | Not executed | Line coverage |' >> $env:GITHUB_STEP_SUMMARY
+        '| --- | ---: | ---: | ---: | ---: |' >> $env:GITHUB_STEP_SUMMARY
+        foreach ($report in $reports | Sort-Object FullName) {
+          $project = $report.Directory.Parent.Name
+          [xml] $trx = Get-Content -LiteralPath $report.FullName -Raw
+          $counters = $trx.TestRun.ResultSummary.Counters
+          $deploymentRoot = $trx.TestRun.TestSettings.Deployment.runDeploymentRoot
+          $coverageFile = Get-ChildItem -LiteralPath "$($report.DirectoryName)/$deploymentRoot/In" `
+            -Filter 'coverage.cobertura.xml' -Recurse -File -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          $coverage = 'Unavailable'
+          if ($coverageFile) {
+            [xml] $cobertura = Get-Content -LiteralPath $coverageFile.FullName -Raw
+            $coverage = '{0:P1}' -f [double] $cobertura.coverage.'line-rate'
+          }
+          "| $project | $($counters.passed) | $($counters.failed) | $($counters.notExecuted) | $coverage |" >> $env:GITHUB_STEP_SUMMARY
+        }
