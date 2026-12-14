@@ -28,6 +28,16 @@ public sealed class SettingsFileLocationTests
     public void Cleanup() => Directory.Delete(_root, recursive: true);
 
     [TestMethod]
+    public void ExistingSettingsInstanceRejectsADifferentUserPath()
+    {
+        var existing = ApplicationSettings.Instance();
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => ApplicationSettings.Instance(_location));
+        Assert.AreSame(existing, ApplicationSettings.Instance());
+        Assert.IsFalse(File.Exists(_location.UserFilePath));
+    }
+
+    [TestMethod]
     public void CurrentUserPathUsesLocalAppDataForInstalledAndPortableBuilds()
     {
         var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,

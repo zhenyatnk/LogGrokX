@@ -427,7 +427,7 @@ public sealed class UpdateCheckServiceTests
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("LogGrokX'update-");
-        private readonly ApplicationSettings _settings = new();
+        private readonly ApplicationSettings _settings = new(TestEnvironment.NewPath("appsettings.yaml"));
         private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
         private readonly TimeSpan _downloadTimeout;
 

@@ -615,7 +615,7 @@ public sealed class SavedSearchesViewModelTests
     private SavedSearchPatternStore CreateStore() => SavedSearchPatternStore.LoadFromFile(_storeFile);
 
     private static SearchViewModel CreateSearch(SavedSearchPatternStore store) => new(
-        pattern => new SearchDocument { SearchPattern = pattern }, new SearchAutocompleteCache(), store,
+        pattern => new SearchDocument { SearchPattern = pattern }, TestServices.CreateAutocompleteCache(), store,
         TestServices.Inline, TestServices.Dialogs);
 
     private static SavedSearchPattern Saved(string name, string pattern, bool isCaseSensitive = false, bool useRegex = false) =>

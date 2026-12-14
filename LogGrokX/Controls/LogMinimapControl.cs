@@ -411,7 +411,7 @@ namespace LogGrokX.Controls
             drawingContext.DrawText(formatted, new Point(left, top));
         }
 
-        private string GetHoverText(int line)
+        internal string GetHoverText(int line)
         {
             var timeIndex = TimeIndex;
             if (!UseLineNumbers && timeIndex is { HasTime: true } && timeIndex.Count > 0)
@@ -776,22 +776,26 @@ namespace LogGrokX.Controls
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonDown(e);
+            if (HandlePointerDown(e.GetPosition(this).X, e.ClickCount, IsControlPressed()))
+                CaptureMouse();
+            e.Handled = true;
+        }
 
+        internal bool HandlePointerDown(double positionX, int clickCount, bool controlPressed)
+        {
             if (IsRangeActive())
             {
-                if (e.ClickCount == 2)
+                if (clickCount == 2)
                 {
                     ResetRange();
-                    e.Handled = true;
-                    return;
+                    return false;
                 }
 
-                var positionX = e.GetPosition(this).X;
                 var (startLine, endLine) = GetRangeLines(GetEffectiveLower(), GetEffectiveUpper());
                 var lowerX = CenterOf(startLine, ItemCount, ActualWidth);
                 var upperX = CenterOf(endLine, ItemCount, ActualWidth);
 
-                if (IsControlPressed() && positionX > lowerX && positionX < upperX)
+                if (controlPressed && positionX > lowerX && positionX < upperX)
                 {
                     _dragStartX = positionX;
                     _dragStartLine = startLine;
@@ -799,9 +803,7 @@ namespace LogGrokX.Controls
                     _dragLowerValue = LowerValue;
                     _dragUpperValue = UpperValue;
                     _dragHandle = DragHandle.Move;
-                    CaptureMouse();
-                    e.Handled = true;
-                    return;
+                    return true;
                 }
 
                 if (Math.Abs(positionX - lowerX) <= HandleHitTolerance || Math.Abs(positionX - upperX) <= HandleHitTolerance)
@@ -811,25 +813,25 @@ namespace LogGrokX.Controls
                         : DragHandle.Upper;
                     _dragLowerValue = LowerValue;
                     _dragUpperValue = UpperValue;
-                    CaptureMouse();
-                    e.Handled = true;
-                    return;
+                    return true;
                 }
             }
 
-            NavigateAt(e.GetPosition(this).X);
-            e.Handled = true;
+            NavigateAt(positionX);
+            return false;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            HandlePointerMove(e.GetPosition(this).X, IsControlPressed());
+        }
 
+        internal void HandlePointerMove(double positionX, bool controlPressed)
+        {
             var width = ActualWidth;
             if (width <= 0)
                 return;
-
-            var positionX = e.GetPosition(this).X;
 
             if (Math.Abs(_hoverX - positionX) >= 0.5)
             {
@@ -844,7 +846,7 @@ namespace LogGrokX.Controls
                     var (startLine, endLine) = GetRangeLines(GetEffectiveLower(), GetEffectiveUpper());
                     var lowerX = CenterOf(startLine, ItemCount, width);
                     var upperX = CenterOf(endLine, ItemCount, width);
-                    if (IsControlPressed() && positionX > lowerX && positionX < upperX)
+                    if (controlPressed && positionX > lowerX && positionX < upperX)
                         Cursor = Cursors.SizeAll;
                     else if (Math.Abs(positionX - lowerX) <= HandleHitTolerance || Math.Abs(positionX - upperX) <= HandleHitTolerance)
                         Cursor = Cursors.SizeWE;
@@ -934,9 +936,14 @@ namespace LogGrokX.Controls
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonUp(e);
+            if (CommitDrag())
+                e.Handled = true;
+        }
 
+        internal bool CommitDrag()
+        {
             if (_dragHandle == DragHandle.None)
-                return;
+                return false;
 
             var lower = _dragLowerValue;
             var upper = _dragUpperValue;
@@ -946,7 +953,7 @@ namespace LogGrokX.Controls
             SetCurrentValue(LowerValueProperty, lower);
             SetCurrentValue(UpperValueProperty, upper);
             InvalidateVisual();
-            e.Handled = true;
+            return true;
         }
 
         protected override void OnMouseLeave(MouseEventArgs e)

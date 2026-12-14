@@ -14,12 +14,14 @@ namespace LogGrokX.Theming
         public const string LightTheme = "Light";
         public const string DarkTheme = "Dark";
 
-        private readonly string _storeFileName =
-            HomeDirectoryPathProvider.GetDataFileFullPath("Theme.json");
+        private readonly string _storeFileName;
         private AccentColorKind _accentColor = AccentColorKind.Blue;
 
-        public UiThemeService()
+        public UiThemeService() : this(HomeDirectoryPathProvider.GetDataFileFullPath("Theme.json")) { }
+
+        internal UiThemeService(string storeFileName)
         {
+            _storeFileName = storeFileName;
             CurrentTheme = Load();
         }
 

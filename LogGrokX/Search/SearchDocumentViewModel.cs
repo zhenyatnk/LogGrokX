@@ -244,6 +244,8 @@ namespace LogGrokX.Search
 
         public BulkOperationService BulkOperations { get; }
 
+        internal Task SearchUpdateTask { get; private set; } = Task.CompletedTask;
+
         public IEnumerable<object>? SelectedItems
         {
             get => _selectedItems;
@@ -338,7 +340,7 @@ namespace LogGrokX.Search
             }
 
             UpdateLines();
-            _ = UpdateDocumentWhileLoadingAsync(progress, newCancellationTokenSource.Token);
+            SearchUpdateTask = UpdateDocumentWhileLoadingAsync(progress, newCancellationTokenSource.Token);
             InvokePropertyChanged(nameof(Title));
         }
 

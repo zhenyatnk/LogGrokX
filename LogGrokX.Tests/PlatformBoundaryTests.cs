@@ -97,10 +97,10 @@ public sealed class PlatformBoundaryTests
     [TestMethod]
     public void MainWindowCommandsUseInjectedDialogsWithoutCreatingWpfViews()
     {
-        var settings = new ApplicationSettings();
+        var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
         var dialogs = new Dialogs();
         var theme = new Theme();
-        using var viewModel = new MainWindowViewModel(settings, new SearchAutocompleteCache(), new SavedSearchPatternStore(),
+        using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), dialogs, documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
@@ -121,9 +121,9 @@ public sealed class PlatformBoundaryTests
     [TestMethod]
     public void ViewMenuCommandsSetTimelinePlacementAndTheme()
     {
-        var settings = new ApplicationSettings();
+        var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
         var theme = new Theme();
-        using var viewModel = new MainWindowViewModel(settings, new SearchAutocompleteCache(), new SavedSearchPatternStore(),
+        using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
@@ -154,10 +154,10 @@ public sealed class PlatformBoundaryTests
     [TestMethod]
     public void MainWindowUpdateIndicatorFollowsStatus()
     {
-        var settings = new ApplicationSettings();
+        var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
         var updates = new Updates();
         var indicator = new UpdateIndicatorService(settings);
-        using var viewModel = new MainWindowViewModel(settings, new SearchAutocompleteCache(), new SavedSearchPatternStore(),
+        using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             new Theme(), new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
@@ -203,7 +203,7 @@ public sealed class PlatformBoundaryTests
     [TestMethod]
     public void AccentPreviewAndCancellationUseThemeInterface()
     {
-        var settings = new ApplicationSettings();
+        var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
         settings.ViewSettings.AccentColor = AccentColorKind.Blue;
         var theme = new Theme();
         var editor = new Settings.SettingsViewModel(settings, new TimelinePlacementService(settings),
@@ -320,7 +320,7 @@ public sealed class PlatformBoundaryTests
         {
             patterns.Add(pattern.Pattern);
             return new SearchDocument { SearchPattern = pattern };
-        }, new SearchAutocompleteCache(), new SavedSearchPatternStore(), dispatcher, TestServices.Dialogs);
+        }, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(), dispatcher, TestServices.Dialogs);
 
         viewModel.TextToSearch = "first";
         viewModel.TextToSearch = "second";
@@ -340,7 +340,7 @@ public sealed class PlatformBoundaryTests
     {
         var dispatcher = new ManualDispatcher();
         using var viewModel = new SearchViewModel(pattern => new SearchDocument { SearchPattern = pattern },
-            new SearchAutocompleteCache(), new SavedSearchPatternStore(), dispatcher, TestServices.Dialogs);
+            TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(), dispatcher, TestServices.Dialogs);
         var changed = new List<string?>();
         viewModel.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
 

@@ -407,7 +407,7 @@ public class ProfileRuntimeTests
             File.WriteAllText(path, "INFO sample\n");
             try
             {
-                var settings = new ApplicationSettings
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
                 {
                     Profiles = [Profile("Active", "^(?'Message'.*)", "Red")],
                     SelectedProfile = "Active"
@@ -439,7 +439,7 @@ public class ProfileRuntimeTests
             File.WriteAllText(path, "INFO custom-rule-token\n");
             try
             {
-                var settings = new ApplicationSettings
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
                 {
                     Profiles = [Profile("Active", "^(?'Message'.*)", "Red")],
                     SelectedProfile = "Active"
@@ -485,7 +485,7 @@ public class ProfileRuntimeTests
             File.WriteAllText(path, "sample\n");
             try
             {
-                var settings = new ApplicationSettings
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
                 {
                     Profiles = [Profile("Valid", "^(?'Message'.*)", "Red"),
                         Profile("Invalid", "^(?'Text'.*)", "invalid-color")],
@@ -745,7 +745,7 @@ public class ProfileRuntimeTests
         public void ShowSavedSearches() { }
     }
 
-    private static ApplicationSettings InvalidFormatSettings() => new()
+    private static ApplicationSettings InvalidFormatSettings() => new(TestEnvironment.NewPath("appsettings.yaml"))
     {
         Profiles = [Profile("Valid", "^(?'Message'.*)", "Red"), new ProfileSettings
         {
