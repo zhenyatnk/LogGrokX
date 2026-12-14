@@ -82,6 +82,30 @@ public sealed class SingleInstanceManagerTests
     }
 
     [TestMethod]
+    public async Task InvalidUtf16DoesNotSendAPartialArgumentList()
+    {
+        var pipeName = NewPipeName();
+        using var cancellation = new CancellationTokenSource();
+        var received = Channel.CreateUnbounded<string[]>();
+        var listener = SingleInstanceManager.ListenAsync(pipeName, args => received.Writer.TryWrite(args), cancellation.Token);
+        try
+        {
+            string[] invalid = [@"C:\logs\before.log", new string('x', 8192) + "\uD800"];
+            Assert.IsFalse(SingleInstanceManager.TryTransferArguments(pipeName, invalid));
+
+            string[] valid = [@"C:\logs\after.log"];
+            Assert.IsTrue(SingleInstanceManager.TryTransferArguments(pipeName, valid));
+            CollectionAssert.AreEqual(valid, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
+            Assert.IsFalse(received.Reader.TryRead(out _));
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await listener.WaitAsync(TestTimeout);
+        }
+    }
+
+    [TestMethod]
     public async Task CancellingListenerStopsWaitingForConnection()
     {
         using var cancellation = new CancellationTokenSource();

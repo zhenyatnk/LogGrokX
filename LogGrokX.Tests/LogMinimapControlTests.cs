@@ -14,6 +14,8 @@ namespace LogGrokX.Tests;
 [TestClass]
 public class LogMinimapControlTests
 {
+    private const double CoordinateTolerance = 0.1;
+
     [STATestMethod]
     public void TimestampRangeUsesLinePositionsOnAnUnevenTimeline()
     {
@@ -31,14 +33,15 @@ public class LogMinimapControlTests
         minimap.Layout(200);
 
         var drawing = minimap.Render();
-        CollectionAssert.AreEqual(new[] { 47.5, 147.5 }, HandlePositions(minimap, drawing));
-        Assert.IsTrue(drawing.Children.OfType<GeometryDrawing>().Any(item =>
-            item.Brush == minimap.DayBoundaryBrush && item.Geometry.Bounds.Left == 99.5));
+        AssertHandlePositions(minimap, drawing, 1, 3);
+        var dayBoundary = drawing.Children.OfType<GeometryDrawing>().Single(item =>
+            item.Brush == minimap.DayBoundaryBrush && item.Geometry is RectangleGeometry).Geometry.Bounds;
+        Assert.AreEqual(LinePosition(minimap, 2), dayBoundary.Left + dayBoundary.Width / 2, CoordinateTolerance);
 
         Assert.IsTrue(minimap.HandlePointerDown(150, 1, false));
         minimap.HandlePointerMove(200, false);
         Assert.AreEqual((double)index.GetTicksAt(2), minimap.UpperValue);
-        CollectionAssert.AreEqual(new[] { 47.5, 195.0 }, HandlePositions(minimap, minimap.Render()));
+        AssertHandlePositions(minimap, minimap.Render(), 1, 4);
         Assert.IsTrue(minimap.CommitDrag());
         Assert.AreEqual((double)index.MaxTicks, minimap.UpperValue);
 
@@ -62,7 +65,7 @@ public class LogMinimapControlTests
         Assert.IsTrue(minimap.HandlePointerDown(20, 1, false));
         minimap.HandlePointerMove(95, false);
         Assert.AreEqual(2.0, minimap.LowerValue);
-        CollectionAssert.AreEqual(new[] { 37.5, 47.5 }, HandlePositions(minimap, minimap.Render()));
+        AssertHandlePositions(minimap, minimap.Render(), 4, 5);
         Assert.IsTrue(minimap.CommitDrag());
         Assert.AreEqual(4.0, minimap.LowerValue);
 
@@ -202,9 +205,21 @@ public class LogMinimapControlTests
         return minimap;
     }
 
-    private static double[] HandlePositions(LogMinimapControl minimap, DrawingGroup drawing) => drawing.Children
-        .OfType<GeometryDrawing>().Where(item => item.Brush == minimap.HandleBrush)
-        .Select(item => item.Geometry.Bounds.Left).ToArray();
+    private static void AssertHandlePositions(LogMinimapControl minimap, DrawingGroup drawing, params int[] lines)
+    {
+        var handles = drawing.Children.OfType<GeometryDrawing>().Where(item => item.Brush == minimap.HandleBrush)
+            .Select(item => item.Geometry.Bounds).ToArray();
+        Assert.AreEqual(lines.Length, handles.Length);
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var halfWidth = handles[i].Width / 2;
+            var expected = Math.Clamp(LinePosition(minimap, lines[i]), halfWidth, minimap.ActualWidth - halfWidth);
+            Assert.AreEqual(expected, handles[i].Left + halfWidth, CoordinateTolerance);
+        }
+    }
+
+    private static double LinePosition(LogMinimapControl minimap, int line) =>
+        minimap.ActualWidth * line / minimap.ItemCount;
 
     private sealed class RenderableMinimap : LogMinimapControl
     {

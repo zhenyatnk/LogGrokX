@@ -110,10 +110,10 @@ public sealed class SingleInstanceManager : IDisposable
         try
         {
             Trace.TraceInformation($"Transfer {args.Length} arguments to another instance.");
+            var message = ArgumentEncoding.GetBytes(string.Join(MessageSeparator, args));
             using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out);
             client.Connect(timeoutMilliseconds);
-            using var writer = new StreamWriter(client, ArgumentEncoding);
-            writer.Write(string.Join(MessageSeparator, args));
+            client.Write(message);
             return true;
         }
         catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or EncoderFallbackException)

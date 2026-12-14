@@ -216,7 +216,11 @@ namespace LogGrokX
         internal static ApplicationSettings Instance(SettingsFileLocation location, bool reloadOnChange = true)
         {
             if (instance != null)
+            {
+                if (!string.Equals(instance.FileName, location.UserFilePath, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"Application settings are already initialized from '{instance.FileName}'.");
                 return instance;
+            }
 
             InitializeSettingsFile(location);
             return instance = LoadFromFile(location.UserFilePath, reloadOnChange);

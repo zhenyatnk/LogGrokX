@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Diagnostics;
 using System.IO;
 using LogGrokX.Platform;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -26,7 +27,14 @@ public sealed class TestEnvironment
     public static void Cleanup()
     {
         _defaultSettings?.Dispose();
-        _directory?.Delete(recursive: true);
+        try
+        {
+            _directory?.Delete(recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Trace.TraceWarning("Could not remove the test directory '{0}': {1}", _directory?.FullName, exception.Message);
+        }
     }
 
     internal static string NewPath(string fileName) => Path.Combine(_directory!.FullName, $"{Guid.NewGuid():N}-{fileName}");

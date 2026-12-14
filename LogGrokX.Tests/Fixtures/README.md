@@ -7,3 +7,5 @@ cl /nologo /c /Z7 /GS- /Od SymbolFixture.c
 link /nologo /dll /noentry /nodefaultlib /debug:full /incremental:no /pdb:SymbolFixture.pdb SymbolFixture.obj
 dumpbin /exports SymbolFixture.dll
 ```
+
+After rebuilding, compare the export RVAs for `fixture_increment` and `fixture_value` with `FixtureFunctionRva` and `FixtureDataRva` in `DbgHelpSymbolReaderTests.cs`.

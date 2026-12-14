@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +13,7 @@ namespace LogGrokX.Tests
     [TestClass]
     public class YamlSettingsFileTests
     {
-        private DirectoryInfo _tempDirectory;
+        private DirectoryInfo? _tempDirectory;
         private string _tempFile = string.Empty;
 
         [TestInitialize]

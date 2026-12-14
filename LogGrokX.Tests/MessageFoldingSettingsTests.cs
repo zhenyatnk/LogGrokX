@@ -128,6 +128,43 @@ public sealed class MessageFoldingSettingsTests
         }
     }
 
+    [TestMethod]
+    public void FailedConfigurationReloadKeepsLastGoodFoldingSettings()
+    {
+        const string key = "Settings:ViewSettings:UseMessageFoldingGutter";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        configuration[key] = "false";
+        var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
+        try
+        {
+            var loadFailed = true;
+            var reloadChecks = 0;
+            using var settings = ApplicationSettings.LoadFromConfiguration(configuration,
+                TestEnvironment.NewPath("appsettings.yaml"), () =>
+                {
+                    reloadChecks++;
+                    return loadFailed;
+                });
+            Assert.IsFalse(settings.ViewSettings.UseMessageFoldingGutter);
+            Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter);
+
+            configuration[key] = "true";
+            configuration.Reload();
+            Assert.AreEqual(1, reloadChecks);
+            Assert.IsFalse(settings.ViewSettings.UseMessageFoldingGutter);
+            Assert.IsFalse(FoldingLayoutOptions.Instance.UseMessageGutter);
+
+            loadFailed = false;
+            configuration.Reload();
+            Assert.IsTrue(settings.ViewSettings.UseMessageFoldingGutter);
+            Assert.IsTrue(FoldingLayoutOptions.Instance.UseMessageGutter);
+        }
+        finally
+        {
+            FoldingLayoutOptions.Instance.UseMessageGutter = previous;
+        }
+    }
+
     private static bool PumpUntil(Func<bool> condition, TimeSpan timeout)
     {
         var frame = new DispatcherFrame();
