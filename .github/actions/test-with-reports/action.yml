@@ -1,0 +1,92 @@
+name: Test with reports
+description: Run the solution tests and publish TRX results and Coverlet coverage
+
+inputs:
+  configuration:
+    description: Build configuration to test
+    required: true
+  artifact-name:
+    description: Name of the test results and coverage artifact
+    required: true
+  no-build:
+    description: Run tests using the existing build
+    default: 'false'
+  collect-coverage:
+    description: Collect Coverlet line coverage
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Run unit tests
+      shell: pwsh
+      env:
+        TEST_CONFIGURATION: ${{ inputs.configuration }}
+        TEST_NO_BUILD: ${{ inputs.no-build }}
+        TEST_COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+      run: |
+        $testArgs = @('test', 'LogGrokX.sln', '--configuration', $env:TEST_CONFIGURATION,
+          '--no-restore', '--nologo', '--verbosity', 'normal', '--logger', 'trx')
+        if ($env:TEST_NO_BUILD -eq 'true') { $testArgs += '--no-build' }
+        if ($env:TEST_COLLECT_COVERAGE -eq 'true') { $testArgs += @('--collect', 'XPlat Code Coverage') }
+        dotnet @testArgs
+
+    - name: Upload test results and coverage
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          **/TestResults/**/*.trx
+          **/TestResults/*/In/**/coverage.cobertura.xml
+        retention-days: 14
+
+    - name: Summarize test results
+      if: ${{ !cancelled() }}
+      shell: pwsh
+      env:
+        TEST_CONFIGURATION: ${{ inputs.configuration }}
+        TEST_COLLECT_COVERAGE: ${{ inputs.collect-coverage }}
+      run: |
+        $projects = Get-ChildItem -Path 'LogGrokX*.Tests/*.Tests.csproj' -File | Sort-Object BaseName
+        $missingProjects = @()
+        "## Unit tests ($env:TEST_CONFIGURATION)" >> $env:GITHUB_STEP_SUMMARY
+        '' >> $env:GITHUB_STEP_SUMMARY
+        '| Test project | Total | Executed | Passed | Failed | Errors | Timeouts | Aborted | Not executed | Line coverage |' >> $env:GITHUB_STEP_SUMMARY
+        '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |' >> $env:GITHUB_STEP_SUMMARY
+        foreach ($project in $projects) {
+          $resultsDirectory = Join-Path $project.DirectoryName 'TestResults'
+          $reports = Get-ChildItem -LiteralPath $resultsDirectory -Filter '*.trx' -File -ErrorAction SilentlyContinue
+          if (-not $reports) {
+            $missingProjects += $project.BaseName
+            "| $($project.BaseName) | — | — | — | — | — | — | — | — | No TRX report |" >> $env:GITHUB_STEP_SUMMARY
+            continue
+          }
+
+          foreach ($report in $reports | Sort-Object Name) {
+            [xml] $trx = Get-Content -LiteralPath $report.FullName -Raw
+            $counters = $trx.TestRun.ResultSummary.Counters
+            $coverage = 'Disabled'
+            if ($env:TEST_COLLECT_COVERAGE -eq 'true') {
+              $coverage = 'Unavailable'
+              $deploymentRoot = $trx.TestRun.TestSettings.Deployment.runDeploymentRoot
+              $coverageFile = Get-ChildItem -LiteralPath "$resultsDirectory/$deploymentRoot/In" `
+                -Filter 'coverage.cobertura.xml' -Recurse -File -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+              if ($coverageFile) {
+                [xml] $cobertura = Get-Content -LiteralPath $coverageFile.FullName -Raw
+                $coverage = '{0:P1}' -f [double] $cobertura.coverage.'line-rate'
+              }
+            }
+            $row = @($project.BaseName, $counters.total, $counters.executed, $counters.passed, $counters.failed,
+              $counters.error, $counters.timeout, $counters.aborted, $counters.notExecuted, $coverage)
+            "| $($row -join ' | ') |" >> $env:GITHUB_STEP_SUMMARY
+          }
+        }
+
+        if ($missingProjects.Count -gt 0) {
+          $warning = "Missing TRX reports for $($missingProjects.Count) of $(@($projects).Count) test projects ($($missingProjects -join ', '))."
+          Write-Output "::warning::$warning"
+          '' >> $env:GITHUB_STEP_SUMMARY
+          "**$warning**" >> $env:GITHUB_STEP_SUMMARY
+        }

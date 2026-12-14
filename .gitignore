@@ -7,5 +7,6 @@
 *_wpftmp.csproj
 /publish/
 /artifacts/
+TestResults/
 /installer/publish*/
 BenchmarkDotNet.Artifacts/
