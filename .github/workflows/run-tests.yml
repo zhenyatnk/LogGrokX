@@ -47,6 +47,7 @@ jobs:
       with:
         configuration: ${{ matrix.configuration }}
         artifact-name: test-results-${{ matrix.configuration }}
+        no-build: 'true'
 
   benchmark_smoke:
 

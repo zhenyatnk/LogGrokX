@@ -65,6 +65,7 @@ jobs:
       with:
         configuration: Release
         artifact-name: test-results-release
+        collect-coverage: 'false'
 
     - name: Publish self-contained (x64)
       run: |
