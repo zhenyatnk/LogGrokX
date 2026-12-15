@@ -24,7 +24,9 @@ public sealed class CallStackSymbolService : IDisposable
     private readonly IDesktopService _desktop;
     private readonly IUiDispatcher _dispatcher;
     private readonly HttpClient _http;
-    private readonly Action _onOptionsChanged;
+    internal SettingsMonitor Settings { get; }
+    private readonly object _sync = new();
+    private bool _disposed;
     private readonly ConcurrentDictionary<(string file, PdbIdentity? pdb), Lazy<Task<SymbolSearchResult>>> _pdbs = new();
     private readonly ConcurrentDictionary<(string module, PdbIdentity? pdb, ulong offset), Lazy<Task<FrameSymbol>>> _frames = new();
     private readonly ConcurrentDictionary<string, Lazy<SourceServerData?>> _sourceServers = new(StringComparer.OrdinalIgnoreCase);
@@ -34,32 +36,25 @@ public sealed class CallStackSymbolService : IDisposable
     private int _version;
 
     public CallStackSymbolService(ISymbolReader reader, ICallStackPresenter presenter, IDesktopService desktop,
-        IUiDispatcher dispatcher)
-        : this(reader, presenter, desktop, dispatcher, new HttpClientHandler())
-    {
-    }
-
-    internal CallStackSymbolService(ISymbolReader reader, ICallStackPresenter presenter, IDesktopService desktop,
-        IUiDispatcher dispatcher, HttpMessageHandler handler)
+        IUiDispatcher dispatcher, HttpClient http, SettingsMonitor settings)
     {
         _reader = reader ?? throw new ArgumentNullException(nameof(reader));
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-        _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromMinutes(5) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Microsoft-Symbol-Server/10.0.0.0");
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
-        _options = SymbolOptions.Current;
+        _http = http ?? throw new ArgumentNullException(nameof(http));
+        Settings = settings;
+        _options = settings.Current.Symbols;
         _store = CreateStore(_options);
-        _onOptionsChanged = OnOptionsChanged;
-        SymbolOptions.CurrentChanged += _onOptionsChanged;
+        Settings.Changed += OnOptionsChanged;
+        OnOptionsChanged();
     }
 
     public int Version => Volatile.Read(ref _version);
 
     internal int RequestedFrameCount => _frames.Count;
 
-    public bool IsEnabled => SymbolOptions.Current.Enabled;
+    public bool IsEnabled => Settings.Current.Symbols.Enabled;
 
     public SymbolOptions Options => _options;
 
@@ -95,8 +90,13 @@ public sealed class CallStackSymbolService : IDisposable
 
     public void Dispose()
     {
-        _http.Dispose();
-        _reader.Reset();
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            Settings.Changed -= OnOptionsChanged;
+            _reader.Reset();
+        }
     }
 
     private Task<FrameSymbol> GetTask(CallStackFrame frame) =>
@@ -215,22 +215,27 @@ public sealed class CallStackSymbolService : IDisposable
         new(SymbolPath.Parse(options.EffectiveSymbolPath, options.EffectiveCachePath), _http);
 
     // Forgets downloaded data and failures, so the next request searches the symbol path again.
-    public void Refresh()
-    {
-        _options = SymbolOptions.Current;
-        _store = CreateStore(_options);
-        _pdbs.Clear();
-        _frames.Clear();
-        _sourceServers.Clear();
-        _sources.Clear();
-        _reader.Reset();
-        Interlocked.Increment(ref _version);
-        Reset?.Invoke();
-    }
+    public void Refresh() => Refresh(force: true);
 
-    private void OnOptionsChanged()
+    private void OnOptionsChanged() => Refresh(force: false);
+
+    private void Refresh(bool force)
     {
-        if (SymbolOptions.Current != _options)
-            Refresh();
+        lock (_sync)
+        {
+            var options = Settings.Current.Symbols;
+            if (_disposed || (!force && options == _options))
+                return;
+
+            _options = options;
+            _store = CreateStore(options);
+            _pdbs.Clear();
+            _frames.Clear();
+            _sourceServers.Clear();
+            _sources.Clear();
+            _reader.Reset();
+            Interlocked.Increment(ref _version);
+        }
+        Reset?.Invoke();
     }
 }

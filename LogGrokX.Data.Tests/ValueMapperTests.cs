@@ -13,29 +13,15 @@ public class ValueMapperTests
     };
 
     [TestMethod]
-    [DoNotParallelize]
-    public void CurrentChangedUnsubscribesOneRegistrationAtATime()
+    public void DeferredFieldCompilationUsesOriginalSettings()
     {
-        var calls = 0;
-        var mapper = ValueMapper.Current;
-        Action handler = () => calls++;
-        ValueMapper.CurrentChanged += handler;
-        ValueMapper.CurrentChanged += handler;
-        try
-        {
-            ValueMapper.CurrentChanged -= handler;
-            ValueMapper.Current = mapper;
-            Assert.AreEqual(1, calls);
+        var list = List("codes", ("a", "one"));
+        list.Fields = ["Code"];
+        var mapper = new ValueMapper([list]);
+        list.Fields[0] = "Other";
+        list.Items[0].Mapping = "two";
 
-            ValueMapper.CurrentChanged -= handler;
-            ValueMapper.Current = mapper;
-            Assert.AreEqual(1, calls);
-        }
-        finally
-        {
-            ValueMapper.CurrentChanged -= handler;
-            ValueMapper.CurrentChanged -= handler;
-        }
+        Assert.AreEqual("a(one)", mapper.ForField("Code").Map("a"));
     }
 
     [TestMethod]

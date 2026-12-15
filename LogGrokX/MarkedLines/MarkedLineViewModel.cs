@@ -17,7 +17,7 @@ namespace LogGrokX.MarkedLines
 
             var uniqueId = HashCode.Combine(lineNumber, document.GetFoldingComponentIndex(text));
             Text = new LinePartViewModel(uniqueId, text, DisplaySettings,
-                valueMapperResolver: () => ValueMapper.Current.ForField(null));
+                valueMapperResolver: mapper => mapper.ForField(null));
         }
 
         protected override IEnumerable<LinePartViewModel> GetDecodableParts() => new[] { Text };

@@ -14,13 +14,12 @@ public class LinePartViewModel : ViewModelBase
 {
     private readonly int _uniqueId;
     private readonly bool _followDetectionChanges;
-    private readonly Func<FieldValueMapper>? _valueMapperResolver;
+    private readonly Func<ValueMapper, FieldValueMapper>? _valueMapperResolver;
     private readonly DecodedPartKey? _decodedState;
     private int _decodedStateVersion = -1;
     private BinaryDetectionOptions _detection;
     private FieldValueMapper _valueMapper;
-    private int _detectionVersion;
-    private int _valueMapperVersion;
+    private SettingsSnapshot _snapshot;
     private TextModel _originalTextModel;
     private const int HexDecodedFlag = (int)Base64Content.All + 1;
 
@@ -29,7 +28,6 @@ public class LinePartViewModel : ViewModelBase
     private readonly DisplaySettingsMonitor _displaySettings;
     private readonly CallStackSymbolService? _symbols;
     private readonly bool _detectCallStack;
-    private int _symbolOptionsVersion;
     private int _symbolsVersion;
     private bool? _isCallStack;
     private bool _isSymbolsResolved;
@@ -45,24 +43,22 @@ public class LinePartViewModel : ViewModelBase
 
     public LinePartViewModel(int uniqueId, string source, DisplaySettingsMonitor displaySettings, bool detectBase64 = true,
         BinaryDetectionOptions? detection = null, FieldValueMapper? valueMapper = null,
-        Func<FieldValueMapper>? valueMapperResolver = null, DecodedPartKey? decodedState = null)
+        Func<ValueMapper, FieldValueMapper>? valueMapperResolver = null, DecodedPartKey? decodedState = null)
     {
         ArgumentNullException.ThrowIfNull(displaySettings);
         _uniqueId = uniqueId;
         _displaySettings = displaySettings;
         _symbols = detectBase64 ? displaySettings.Symbols : null;
         _detectCallStack = _symbols != null;
-        _symbolOptionsVersion = SymbolOptions.CurrentVersion;
+        _snapshot = displaySettings.Current;
         _symbolsVersion = _symbols?.Version ?? 0;
         _decodedState = decodedState;
         _valueMapperResolver = valueMapperResolver;
-        _valueMapper = valueMapperResolver?.Invoke() ?? valueMapper ?? FieldValueMapper.None;
-        _valueMapperVersion = ValueMapper.CurrentVersion;
+        _valueMapper = valueMapperResolver?.Invoke(_snapshot.Mapper) ?? valueMapper ?? FieldValueMapper.None;
         var text = ValueMappingText.Apply(source, _valueMapper);
-        _originalTextModel = new TextModel(uniqueId, text, ReferenceEquals(text, source));
+        _originalTextModel = new TextModel(uniqueId, text, ReferenceEquals(text, source), _snapshot.Text);
         _followDetectionChanges = detectBase64 && detection == null;
-        _detection = detectBase64 ? detection ?? BinaryDetectionOptions.Current : BinaryDetectionOptions.None;
-        _detectionVersion = BinaryDetectionOptions.CurrentVersion;
+        _detection = detectBase64 ? detection ?? _snapshot.Detection : BinaryDetectionOptions.None;
         OriginalText = source;
         if (_followDetectionChanges || valueMapperResolver != null || _detectCallStack)
         {
@@ -93,7 +89,7 @@ public class LinePartViewModel : ViewModelBase
         get
         {
             RefreshSettingsIfNeeded();
-            return _isCallStack ??= _detectCallStack && SymbolOptions.Current.Enabled &&
+            return _isCallStack ??= _detectCallStack && _snapshot.Symbols.Enabled &&
                                     CallStackParser.ContainsCallStack(OriginalText);
         }
     }
@@ -313,13 +309,16 @@ public class LinePartViewModel : ViewModelBase
 
         _decodedTexts[key] = text;
         _decodedTextModels[key] = new TextModel(
-            HashCode.Combine(_uniqueId, nameof(Base64Content), key), text);
+            HashCode.Combine(_uniqueId, nameof(Base64Content), key), text, false, _snapshot.Text);
     }
 
     internal void RefreshSettingsIfNeeded()
     {
-        RefreshDisplaySettingsIfNeeded();
-        RefreshSymbolsIfNeeded();
+        var previous = _snapshot;
+        _snapshot = _displaySettings.Current;
+        if (previous != _snapshot)
+            RefreshDisplaySettingsIfNeeded(previous);
+        RefreshSymbolsIfNeeded(previous.Symbols != _snapshot.Symbols);
         SyncDecodedState();
     }
 
@@ -344,7 +343,7 @@ public class LinePartViewModel : ViewModelBase
         var frames = CallStackParser.Parse(GetBaseText());
         var text = AnnotateCallStack(GetBaseText(), frames, out var pending);
         _symbolsTextKey = key;
-        _symbolsTextModel = new TextModel(HashCode.Combine(_uniqueId, nameof(IsSymbolsResolved), key), text);
+        _symbolsTextModel = new TextModel(HashCode.Combine(_uniqueId, nameof(IsSymbolsResolved), key), text, false, _snapshot.Text);
         if (pending && !_waitingForSymbols)
         {
             _waitingForSymbols = true;
@@ -397,17 +396,15 @@ public class LinePartViewModel : ViewModelBase
         return builder.ToString();
     }
 
-    private void RefreshSymbolsIfNeeded()
+    private void RefreshSymbolsIfNeeded(bool optionsChanged)
     {
         if (!_detectCallStack)
             return;
 
-        var optionsVersion = SymbolOptions.CurrentVersion;
         var symbolsVersion = _symbols!.Version;
-        if (optionsVersion == _symbolOptionsVersion && symbolsVersion == _symbolsVersion)
+        if (!optionsChanged && symbolsVersion == _symbolsVersion)
             return;
 
-        _symbolOptionsVersion = optionsVersion;
         _symbolsVersion = symbolsVersion;
         _isCallStack = null;
         _symbolsTextModel = null;
@@ -423,21 +420,17 @@ public class LinePartViewModel : ViewModelBase
         InvokePropertyChanged(nameof(TextModel));
     }
 
-    private void RefreshDisplaySettingsIfNeeded()
+    private void RefreshDisplaySettingsIfNeeded(SettingsSnapshot previous)
     {
-        var detectionVersion = BinaryDetectionOptions.CurrentVersion;
-        var valueMapperVersion = ValueMapper.CurrentVersion;
-        var detectionChanged = _followDetectionChanges && detectionVersion != _detectionVersion;
-        var valueMappingChanged = _valueMapperResolver != null && valueMapperVersion != _valueMapperVersion;
-        if (!detectionChanged && !valueMappingChanged)
+        var detectionChanged = _followDetectionChanges && previous.Detection != _snapshot.Detection;
+        var valueMappingChanged = _valueMapperResolver != null && previous.Mapper != _snapshot.Mapper;
+        if (!detectionChanged && !valueMappingChanged && previous.Text == _snapshot.Text)
             return;
 
-        _detectionVersion = detectionVersion;
-        _valueMapperVersion = valueMapperVersion;
         if (detectionChanged)
-            _detection = BinaryDetectionOptions.Current;
+            _detection = _snapshot.Detection;
         if (valueMappingChanged)
-            _valueMapper = _valueMapperResolver?.Invoke() ?? FieldValueMapper.None;
+            _valueMapper = _valueMapperResolver?.Invoke(_snapshot.Mapper) ?? FieldValueMapper.None;
         if (detectionChanged)
         {
             _content = null;
@@ -449,7 +442,7 @@ public class LinePartViewModel : ViewModelBase
         Array.Clear(_decodedTexts);
         _symbolsTextModel = null;
         var text = ValueMappingText.Apply(OriginalText, _valueMapper);
-        _originalTextModel = new TextModel(_uniqueId, text, ReferenceEquals(text, OriginalText));
+        _originalTextModel = new TextModel(_uniqueId, text, ReferenceEquals(text, OriginalText), _snapshot.Text);
         if (detectionChanged)
         {
             _decoded &= Content;

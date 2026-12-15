@@ -14,7 +14,6 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace LogGrokX.Tests;
 
 [TestClass]
-[DoNotParallelize]
 public sealed class DisplaySettingsMonitorTests
 {
     [TestMethod]
@@ -22,31 +21,25 @@ public sealed class DisplaySettingsMonitorTests
     {
         RunOnSta(() =>
         {
-            var previous = BinaryDetectionOptions.Current;
-            try
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
+            var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
+            var threads = new List<int>();
+            ((INotifyPropertyChanged)part).PropertyChanged += (_, _) => threads.Add(Environment.CurrentManagedThreadId);
+            var owner = Environment.CurrentManagedThreadId;
+
+            Task.Run(() =>
             {
-                BinaryDetectionOptions.Current = BinaryDetectionOptions.All;
-                var dispatcher = Dispatcher.CurrentDispatcher;
-                using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
-                var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
-                var threads = new List<int>();
-                ((INotifyPropertyChanged)part).PropertyChanged += (_, _) => threads.Add(Environment.CurrentManagedThreadId);
-                var owner = Environment.CurrentManagedThreadId;
+                Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
+                monitor.Settings.Publish(BinaryDetectionOptions.None);
+                Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
+            }).GetAwaiter().GetResult();
 
-                Task.Run(() =>
-                {
-                    Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
-                    BinaryDetectionOptions.Current = BinaryDetectionOptions.None;
-                    Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
-                }).GetAwaiter().GetResult();
-
-                Assert.AreEqual(0, threads.Count);
-                dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
-                Assert.IsGreaterThan(0, threads.Count);
-                Assert.IsTrue(threads.TrueForAll(thread => thread == owner));
-                Assert.IsFalse(part.IsBase64);
-            }
-            finally { BinaryDetectionOptions.Current = previous; }
+            Assert.AreEqual(0, threads.Count);
+            dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+            Assert.IsGreaterThan(0, threads.Count);
+            Assert.IsTrue(threads.TrueForAll(thread => thread == owner));
+            Assert.IsFalse(part.IsBase64);
         });
     }
 
@@ -55,23 +48,17 @@ public sealed class DisplaySettingsMonitorTests
     {
         RunOnSta(() =>
         {
-            var previous = BinaryDetectionOptions.Current;
-            try
-            {
-                BinaryDetectionOptions.Current = BinaryDetectionOptions.All;
-                var dispatcher = Dispatcher.CurrentDispatcher;
-                using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
-                var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
-                var changes = 0;
-                part.PropertyChanged += (_, _) => changes++;
-                Task.Run(() => BinaryDetectionOptions.Current = BinaryDetectionOptions.None).GetAwaiter().GetResult();
-                monitor.Dispose();
-                dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
+            var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
+            var changes = 0;
+            part.PropertyChanged += (_, _) => changes++;
+            Task.Run(() => monitor.Settings.Publish(BinaryDetectionOptions.None)).GetAwaiter().GetResult();
+            monitor.Dispose();
+            dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
 
-                Assert.AreEqual(0, changes);
-                GC.KeepAlive(part);
-            }
-            finally { BinaryDetectionOptions.Current = previous; }
+            Assert.AreEqual(0, changes);
+            GC.KeepAlive(part);
         });
     }
 

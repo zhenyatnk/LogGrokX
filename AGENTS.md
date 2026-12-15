@@ -464,14 +464,11 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `detectBase64: false` (index column) disables HEX detection as well.
 - **Binary detection settings** (#53): `ViewSettings.DetectBinary` (master) and
   `DetectPem` / `DetectBase64` / `DetectHex` (all `true` by default) are turned
-  into `BinaryDetectionOptions` (`FromSettings`) and published as the static
-  `BinaryDetectionOptions.Current` by `ApplicationSettings.Load`, its hot reload
-  and `SetBinaryDetection` (called from Settings -> View on save).
-  `LinePartViewModel` snapshots `Current` in its constructor unless `detection`
-  is passed explicitly; `detectBase64: false` forces `None`. Parts that captured
-  `Current` follow changes live: every set of `BinaryDetectionOptions.Current`
-  bumps `CurrentVersion` and raises a weak static `CurrentChanged`.
-  The application-scoped `DisplaySettingsMonitor` keeps the event handler alive,
+  into `BinaryDetectionOptions`. Startup, reload and save publish one versioned
+  `SettingsMonitor.Current` snapshot with detection, mappings, symbol options and
+  text wrapping. `TextModel` receives its options directly. Explicit detection
+  overrides remain fixed and `detectBase64: false` forces `None`.
+  The application-scoped `DisplaySettingsMonitor` subscribes to invalidations,
   tracks cells through weak references and batches notifications on its injected
   UI dispatcher. Cells have neither a dispatcher field nor a per-cell static-event
   subscription. The part refreshes its detection caches, decoded models and
@@ -485,9 +482,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `BinaryDetectionOptionsTests` and `LiveSettingsRefreshTests`.
 - **Value mappings** (#58): `Settings.ValueMappings` (`ValueMappingList[]`:
   `Name`, `Enabled`, `IgnoreCase`, `Fields`, `Items` of `Value`/`Mapping`) is
-  compiled into `LogGrokX.Data/ValueMapper` and published as the static
-  `ValueMapper.Current` by `ApplicationSettings.Load`, its hot reload and
-  `SetValueMappings` (Settings -> Value mappings on save). `ForField(name)` returns
+  compiled into `LogGrokX.Data/ValueMapper` in the settings snapshot.
+  `ForField(name)` returns
   a cached `FieldValueMapper` with the enabled lists whose `Fields` contain the
   field (case-insensitive) or are empty; `ForField(null)` (whole-line text: marked
   lines, merged `Text`) uses only lists without fields. `ForFields(names)` is
@@ -497,13 +493,12 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   whole tokens (`(?<!\w)`/`(?!\w)` only at word-character edges); the longest
   value wins, then the first list. `LineViewModel` gets one mapper per field and
   passes it to `LinePartViewModel` (product call sites pass a
-  `valueMappersResolver: () => ValueMapper.Current.ForFields(...)`, so existing
+  `valueMappersResolver: mapper => mapper.ForFields(...)`, so existing
   rows follow mapping changes; explicit `valueMappers` / `valueMapper` stay
   fixed), which builds its `TextModel` (and every
   decoded model, after Base64/HEX) from `ValueMappingText.Apply`, so the display
   and "Copy" show `value(mapping)` while `OriginalText`, search, filters and
-  indexes keep the raw value. `ValueMapper.Current` bumps `CurrentVersion` and
-  raises a weak static `CurrentChanged` on every set; resolver-backed parts and
+  indexes keep the raw value. Resolver-backed parts and
   lines refresh their `TextModel` (decoded models are rebuilt lazily) so a saved
   change reaches every open document without reopening the log. `ValueMappingText` maps JSON string values (inside
   the quotes, `value(mapping)`) and JSON numbers (as a trailing `5 /*mapping*/`

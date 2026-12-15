@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using LogGrokX.Data;
 using LogGrokX.Platform;
 using LogGrokX.Symbols;
 
@@ -10,23 +9,23 @@ namespace LogGrokX;
 public sealed class DisplaySettingsMonitor : IDisposable
 {
     private readonly IUiDispatcher _dispatcher;
-    private readonly Action _onChanged;
+    internal SettingsMonitor Settings { get; }
+    internal SettingsSnapshot Current => Settings.Current;
     private readonly object _sync = new();
     private readonly List<WeakReference<LinePartViewModel>> _clients = new();
     private IDisposable? _pending;
     private bool _queued;
     private bool _disposed;
 
-    public DisplaySettingsMonitor(IUiDispatcher dispatcher, CallStackSymbolService? symbols = null)
+    public DisplaySettingsMonitor(IUiDispatcher dispatcher, CallStackSymbolService? symbols = null,
+        SettingsMonitor? settings = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         Symbols = symbols;
-        _onChanged = OnChanged;
-        BinaryDetectionOptions.CurrentChanged += _onChanged;
-        ValueMapper.CurrentChanged += _onChanged;
-        SymbolOptions.CurrentChanged += _onChanged;
+        Settings = settings ?? symbols?.Settings ?? new SettingsMonitor();
+        Settings.Changed += OnChanged;
         if (symbols != null)
-            symbols.Reset += _onChanged;
+            symbols.Reset += OnChanged;
     }
 
     internal CallStackSymbolService? Symbols { get; }
@@ -102,9 +101,8 @@ public sealed class DisplaySettingsMonitor : IDisposable
             _pending = null;
             _clients.Clear();
         }
-        BinaryDetectionOptions.CurrentChanged -= _onChanged;
-        ValueMapper.CurrentChanged -= _onChanged;
+        Settings.Changed -= OnChanged;
         if (Symbols != null)
-            Symbols.Reset -= _onChanged;
+            Symbols.Reset -= OnChanged;
     }
 }

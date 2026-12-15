@@ -17,17 +17,10 @@ public class DecodedPartsStateTests
 {
     private static readonly string EncodedLine = "INFO " + Encode("Hello, decoded World!");
 
-    private BinaryDetectionOptions _previousDetection = BinaryDetectionOptions.All;
-
-    [TestInitialize]
-    public void Initialize()
-    {
-        _previousDetection = BinaryDetectionOptions.Current;
-        BinaryDetectionOptions.Current = BinaryDetectionOptions.All;
-    }
+    private readonly DisplaySettingsMonitor _monitor = new(TestServices.Inline);
 
     [TestCleanup]
-    public void Cleanup() => BinaryDetectionOptions.Current = _previousDetection;
+    public void Cleanup() => _monitor.Dispose();
 
     private static string Encode(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
 
@@ -38,8 +31,8 @@ public class DecodedPartsStateTests
 
     private static readonly TransformationPerformer NoTransformations = new(Array.Empty<string>());
 
-    private static LineViewModel CreateLine(int index, string source, DecodedPartsState state) =>
-        new(index, source, Parser, new Selection(), NoTransformations, TestServices.DisplaySettings, decodedParts: state);
+    private LineViewModel CreateLine(int index, string source, DecodedPartsState state) =>
+        new(index, source, Parser, new Selection(), NoTransformations, _monitor, decodedParts: state);
 
     [TestMethod]
     public void RecreatedLineKeepsBinToggle()
@@ -144,7 +137,7 @@ public class DecodedPartsStateTests
         var state = new DecodedPartsState();
         CreateLine(3, EncodedLine, state).IsDecoded = true;
 
-        BinaryDetectionOptions.Current = BinaryDetectionOptions.None;
+        _monitor.Settings.Publish(BinaryDetectionOptions.None);
         var recreated = CreateLine(3, EncodedLine, state);
 
         Assert.IsFalse(recreated.IsDecodable);
