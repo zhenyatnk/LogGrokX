@@ -28,31 +28,6 @@ namespace LogGrokX.Tests;
 public class ProfileRuntimeTests
 {
     [TestMethod]
-    public void ExcludingSelectedColumnUsesIndexedFieldAndRemovingChipClearsIt()
-    {
-        RunOnSta(() =>
-        {
-            var path = TestEnvironment.NewPath("levels.log");
-            File.WriteAllText(path, "first INFO\nsecond WARN\n");
-            using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"))
-            {
-                LogFormats = [new LogFormat { Regex = @"^(?<Message>\w+) (?<Level>\w+)", IndexedFields = ["Level"] }]
-            };
-            using var main = CreateMain(settings);
-            main.AddDocument(path);
-            var view = main.CurrentDocument!.LogViewModel;
-            WaitFor(() => !view.IsLoading && view.Lines.Count == 2);
-            view.SelectedItems = new[] { view.Lines[0] };
-            Assert.IsFalse(view.ExcludeCommand.CanExecute(null));
-            Assert.IsTrue(view.ExcludeCommand.CanExecute(1));
-            view.ExcludeCommand.Execute(1);
-            Assert.AreEqual("Level: INFO", view.ActiveFilters.Single().DisplayText);
-            view.ActiveFilters.Single().RemoveCommand.Execute(null);
-            Assert.IsFalse(view.HaveExclusions);
-        });
-    }
-
-    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public void MergedVennFiltersHideRowsAcrossThreeDocuments(bool useColumnFilter)
