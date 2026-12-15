@@ -74,11 +74,12 @@ namespace LogGrokX.Bootstrap
 
         private void ShowWhatsNewIfAny(Window owner)
         {
-            var pending = UpdateCheckService.TakePendingReleaseForCurrentVersion();
+            var pending = _container.Resolve<UpdateRestartStore>().TakePendingReleaseForCurrentVersion();
             if (pending == null)
                 return;
 
-            var window = new WhatsNewWindow(new WhatsNewViewModel(pending.Version, pending.Notes, pending.PageUrl, _container.Resolve<IDesktopService>()));
+            var create = _container.Resolve<Func<PendingRelease, WhatsNewViewModel>>();
+            var window = new WhatsNewWindow(create(pending));
             if (owner.IsVisible)
                 window.Owner = owner;
             window.Show();
@@ -110,7 +111,6 @@ namespace LogGrokX.Bootstrap
             container.Register<CallStackSymbolService>(Reuse.Singleton,
                 Made.Of(() => new CallStackSymbolService(Arg.Of<ISymbolReader>(), Arg.Of<ICallStackPresenter>(),
                     Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>())));
-            container.Register<UpdateHttpClients>(Reuse.Singleton);
             container.RegisterInstance<IDesktopService>(desktop);
             container.Register<IUpdatePresenter, WpfUpdatePresenter>(Reuse.Singleton);
             container.Register<IAppDialogs, WpfAppDialogs>(Reuse.Singleton);
@@ -125,6 +125,11 @@ namespace LogGrokX.Bootstrap
             container.Register<MergedFilesViewService>(Reuse.Singleton);
             container.Register<UpdateIndicatorService>(Reuse.Singleton);
             container.Register<IApplicationLifetime, WpfApplicationLifetime>(Reuse.Singleton);
+            container.Register<UpdateHttpClients>(Reuse.Singleton);
+            container.RegisterDelegate(_ => new UpdateRestartStore(
+                HomeDirectoryPathProvider.GetDataFileFullPath, BuildInfo.Version), Reuse.Singleton);
+            container.Register<SupportViewModel>();
+            container.Register<WhatsNewViewModel>();
             container.Register<UpdateCheckService>(Reuse.Singleton);
             container.RegisterMapping<IUpdateService, UpdateCheckService>();
             container.Register<MarkedLinesViewModel>(setup: Setup.With(allowDisposableTransient: true));
@@ -138,7 +143,7 @@ namespace LogGrokX.Bootstrap
             {
                 if (item == UpdateCheckService.RestoreFilesArgument)
                 {
-                    var documents = UpdateCheckService.TakeRestartDocuments();
+                    var documents = _container.Resolve<UpdateRestartStore>().TakeRestartDocuments();
                     Dispatcher.BeginInvoke(new Action(() => mainVm.RestoreDocuments(documents)));
                 }
                 else

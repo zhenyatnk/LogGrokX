@@ -9,11 +9,11 @@ public sealed class WhatsNewViewModel : ViewModelBase
 {
     private readonly string _pageUrl;
 
-    public WhatsNewViewModel(string version, string notes, string pageUrl, IDesktopService desktop)
+    public WhatsNewViewModel(PendingRelease release, IDesktopService desktop)
     {
-        _pageUrl = pageUrl;
-        Version = version.TrimStart('v', 'V');
-        ReleaseNotes = string.IsNullOrWhiteSpace(notes) ? Strings.Get("NoReleaseNotes") : notes.Trim();
+        _pageUrl = release.PageUrl;
+        Version = release.Version.TrimStart('v', 'V');
+        ReleaseNotes = string.IsNullOrWhiteSpace(release.Notes) ? Strings.Get("NoReleaseNotes") : release.Notes.Trim();
 
         OpenReleasePageCommand = new DelegateCommand(() => desktop.OpenUrl(_pageUrl));
         CloseCommand = new DelegateCommand(Close);

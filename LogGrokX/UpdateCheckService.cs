@@ -30,8 +30,6 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private const string ChecksumsAssetName = "SHA256SUMS.txt";
     private const string AvailableReleaseFile = "available-update.json";
     private const string LastCheckFile = "last-update-check.settings";
-    private const string PendingReleaseFile = "pending-update.json";
-    private const string RestartFilesFile = "update-restart.json";
     private const string SkippedVersionFile = "skipped-update.settings";
     private static readonly Regex ReleaseTagPattern = new(@"\A[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z");
     internal const string RestoreFilesArgument = "--restore-update";
@@ -46,6 +44,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private DateTime _apiRateLimitedUntilUtc = DateTime.MinValue;
 
     private readonly ApplicationSettings _settings;
+    private readonly UpdateRestartStore _restart;
     private (string Path, string Checksum, long Length)? _pendingInstaller;
     private ReleaseInfo? _availableRelease;
     private bool _isWindowOpen;
@@ -65,19 +64,20 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private bool _restartAfterInstall;
 
     public UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime, UpdateHttpClients clients)
+        IApplicationLifetime applicationLifetime, UpdateHttpClients clients, UpdateRestartStore restart)
         : this(settings, presenter, dispatcher, applicationLifetime, clients,
             HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
-            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10))
+            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10), restart)
     {
     }
 
     internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
         IApplicationLifetime applicationLifetime, UpdateHttpClients clients,
         Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
-        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout)
+        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout, UpdateRestartStore restart)
     {
         _settings = settings;
+        _restart = restart;
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
@@ -332,46 +332,6 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    private void SavePendingRelease(ReleaseInfo release)
-    {
-        try
-        {
-            var pending = new PendingRelease(release.Tag, release.Notes, release.PageUrl);
-            File.WriteAllText(_getDataFilePath(PendingReleaseFile), JsonSerializer.Serialize(pending));
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save pending release notes: {e.Message}");
-        }
-    }
-
-    public static PendingRelease? TakePendingReleaseForCurrentVersion()
-    {
-        try
-        {
-            var path = HomeDirectoryPathProvider.GetDataFileFullPath(PendingReleaseFile);
-            if (!File.Exists(path))
-                return null;
-
-            var json = File.ReadAllText(path);
-            File.Delete(path);
-
-            var pending = JsonSerializer.Deserialize<PendingRelease>(json);
-            return pending != null &&
-                   string.Equals(NormalizeVersion(pending.Version), NormalizeVersion(BuildInfo.Version),
-                       StringComparison.OrdinalIgnoreCase)
-                ? pending
-                : null;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read pending release notes: {e.Message}");
-            return null;
-        }
-    }
-
-    private static string NormalizeVersion(string version) => version.Trim().TrimStart('v', 'V');
-
     public static string? GetInstallerAssetName(ReleaseInfo release)
     {
         if (!IsReleaseTag(release.Tag))
@@ -453,7 +413,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
             File.Move(partialPath, path, overwrite: true);
             partialPath = null;
             _pendingInstaller = (path, expected, length);
-            SavePendingRelease(release);
+            _restart.SavePendingRelease(release);
             ready = true;
             SetStatus(new UpdateStatus(UpdateState.Ready, release.Tag, 100));
         }
@@ -483,108 +443,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
             SetStatus(new UpdateStatus(UpdateState.Available, Status.Version, 0));
             return false;
         }
-        if (!TrySaveRestartDocuments(_getDataFilePath(RestartFilesFile), documents))
+        if (!_restart.TrySaveRestartDocuments(documents))
             return false;
 
         _restartAfterInstall = true;
         _applicationLifetime.Shutdown();
         return true;
-    }
-
-    internal static bool TrySaveRestartFiles(string fileName, IEnumerable<string> openFiles)
-    {
-        try
-        {
-            File.WriteAllText(fileName, JsonSerializer.Serialize(openFiles.ToArray()));
-            return true;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save files for update restart: {e.Message}");
-            return false;
-        }
-    }
-
-    internal static bool TrySaveRestartDocuments(string fileName, IEnumerable<UpdateRestartDocument> documents)
-    {
-        try
-        {
-            File.WriteAllText(fileName, JsonSerializer.Serialize(documents.ToArray()));
-            return true;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save document state for update restart: {e.Message}");
-            return false;
-        }
-    }
-
-    public static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments() =>
-        TakeRestartDocuments(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
-
-    internal static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments(string fileName)
-    {
-        try
-        {
-            if (!File.Exists(fileName))
-                return [];
-            var json = File.ReadAllText(fileName);
-            File.Delete(fileName);
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-                return [];
-
-            var states = new List<UpdateRestartDocument>();
-            foreach (var element in document.RootElement.EnumerateArray())
-            {
-                try
-                {
-                    var state = element.ValueKind switch
-                    {
-                        JsonValueKind.String when element.GetString() is { } path => new UpdateRestartDocument(path),
-                        JsonValueKind.Object => element.Deserialize<UpdateRestartDocument>(),
-                        _ => null
-                    };
-                    if (state == null || string.IsNullOrWhiteSpace(state.DocumentId))
-                        continue;
-                    states.Add(state with
-                    {
-                        Searches = (state.Searches ?? []).Where(search => search is { Pattern: not null }).ToArray(),
-                        MarkedLines = state.MarkedLines ?? []
-                    });
-                }
-                catch (JsonException e)
-                {
-                    Trace.TraceWarning($"Failed to read one document for update restart: {e.Message}");
-                }
-            }
-            return states;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read document state for update restart: {e.Message}");
-            return [];
-        }
-    }
-
-    public static IReadOnlyList<string> TakeRestartFiles() =>
-        TakeRestartFiles(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
-
-    internal static IReadOnlyList<string> TakeRestartFiles(string fileName)
-    {
-        try
-        {
-            if (!File.Exists(fileName))
-                return [];
-            var json = File.ReadAllText(fileName);
-            File.Delete(fileName);
-            return JsonSerializer.Deserialize<string[]>(json)?.Where(file => !string.IsNullOrWhiteSpace(file)).ToArray() ?? [];
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read files for update restart: {e.Message}");
-            return [];
-        }
     }
 
     public void LaunchPendingInstaller()
