@@ -441,6 +441,7 @@ public sealed class PresentationBoundaryTests
     {
         RunOnSta(() =>
         {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             var directory = Path.Combine(Path.GetTempPath(), "loggrokx-cancel-update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try
@@ -453,8 +454,16 @@ public sealed class PresentationBoundaryTests
                 model.AddDocument(path);
                 var document = model.CurrentDocument!;
                 WaitFor(() => !document.LogViewModel.IsLoading);
+                var dispatcher = Dispatcher.CurrentDispatcher;
+                var publishedOnDispatcher = false;
+                model.MarkedLinesViewModel.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MarkedLinesViewModel.MarkedLines))
+                        publishedOnDispatcher = dispatcher.CheckAccess();
+                };
                 document.MarkedLines.SetRange(0, 299);
                 WaitFor(() => model.MarkedLinesViewModel.MarkedLines.Count == 300 && !model.BulkOperations.IsActive);
+                Assert.IsTrue(publishedOnDispatcher);
                 var originalCollection = model.MarkedLinesViewModel.MarkedLines;
                 var originalItems = originalCollection.ToArray();
 
