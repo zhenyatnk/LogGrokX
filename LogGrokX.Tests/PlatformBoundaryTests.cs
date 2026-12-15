@@ -59,6 +59,9 @@ public sealed class PlatformBoundaryTests
         Bootstrap.App.RegisterDependencies(container, new ManualDispatcher(), new Desktop());
         var viewModel = container.Resolve<MainWindowViewModel>();
 
+        var settings = container.Resolve<ApplicationSettings>();
+        Assert.AreSame(ApplicationSettings.Instance(), settings);
+        Assert.AreSame(settings, container.Resolve<ApplicationSettings>());
         Assert.IsNotNull(viewModel.MergedViewModel);
         Assert.IsInstanceOfType<IThemeService>(container.Resolve<IThemeService>());
         Assert.IsInstanceOfType<IAppDialogs>(container.Resolve<IAppDialogs>());

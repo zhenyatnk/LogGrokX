@@ -98,7 +98,7 @@ namespace LogGrokX.Bootstrap
             DocumentContainer.Register(container);
             // ApplicationSettings is IDisposable (stops the file watcher), but the process-wide instance is owned
             // by ApplicationSettings.Instance(), not by the container.
-            container.RegisterDelegate(ApplicationSettings.Instance, setup: Setup.With(allowDisposableTransient: true));
+            container.RegisterInstance(ApplicationSettings.Instance(), setup: Setup.With(preventDisposal: true));
             container.Register<MainWindowViewModel>(Reuse.Singleton);
             container.Register<BulkOperationService>(Reuse.Singleton);
             container.Register<SearchAutocompleteCache>(Reuse.Singleton); 
