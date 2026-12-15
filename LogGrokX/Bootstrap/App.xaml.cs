@@ -110,6 +110,7 @@ namespace LogGrokX.Bootstrap
             container.Register<CallStackSymbolService>(Reuse.Singleton,
                 Made.Of(() => new CallStackSymbolService(Arg.Of<ISymbolReader>(), Arg.Of<ICallStackPresenter>(),
                     Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>())));
+            container.Register<UpdateHttpClients>(Reuse.Singleton);
             container.RegisterInstance<IDesktopService>(desktop);
             container.Register<IUpdatePresenter, WpfUpdatePresenter>(Reuse.Singleton);
             container.Register<IAppDialogs, WpfAppDialogs>(Reuse.Singleton);

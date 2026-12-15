@@ -54,7 +54,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly IUpdatePresenter _presenter;
     private readonly IUiDispatcher _dispatcher;
     private readonly IApplicationLifetime _applicationLifetime;
-    private readonly Func<HttpMessageHandler> _createHandler;
+    private readonly UpdateHttpClients _clients;
     private readonly Func<string, string> _getDataFilePath;
     private readonly string _downloadDirectory;
     private readonly string _installDirectory;
@@ -65,15 +65,15 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private bool _restartAfterInstall;
 
     public UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime)
-        : this(settings, presenter, dispatcher, applicationLifetime, CreateHandler,
+        IApplicationLifetime applicationLifetime, UpdateHttpClients clients)
+        : this(settings, presenter, dispatcher, applicationLifetime, clients,
             HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
             AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10))
     {
     }
 
     internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime, Func<HttpMessageHandler> createHandler,
+        IApplicationLifetime applicationLifetime, UpdateHttpClients clients,
         Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
         Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout)
     {
@@ -81,7 +81,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
-        _createHandler = createHandler;
+        _clients = clients;
         _getDataFilePath = getDataFilePath;
         _downloadDirectory = downloadDirectory;
         _installDirectory = installDirectory;
@@ -401,8 +401,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
             var path = Path.Combine(_downloadDirectory, assetName);
             partialPath = Path.Combine(_downloadDirectory, Path.GetRandomFileName());
 
-            using var client = CreateClient(Timeout.InfiniteTimeSpan);
-            client.MaxResponseContentBufferSize = 128 * 1024;
+            var client = _clients.Assets;
             using (var response = await GetAssetAsync(client, installerUri, HttpCompletionOption.ResponseHeadersRead, token))
             {
                 response.EnsureSuccessStatusCode();
@@ -710,28 +709,11 @@ public class UpdateCheckService : IUpdateService, IDisposable
             .Any(folder => _installDirectory.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
 
-    private HttpClient CreateClient(TimeSpan timeout)
-    {
-        var client = new HttpClient(_createHandler(), disposeHandler: true) { Timeout = timeout };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
-        return client;
-    }
-
-    // Corporate proxies often require NTLM/Kerberos authentication (HTTP 407).
-    // Use the system proxy and pass the current Windows user's credentials to it.
-    internal static SocketsHttpHandler CreateHandler() => new()
-    {
-        AllowAutoRedirect = false,
-        UseProxy = true,
-        DefaultProxyCredentials = CredentialCache.DefaultCredentials
-    };
-
     // Resolves the latest release tag from the redirect of https://github.com/.../releases/latest
     // (-> .../releases/tag/<tag>). Falls back to the API only if the redirect cannot be parsed.
     private async Task<string?> GetLatestTagAsync()
     {
-        using (var client = CreateClient(TimeSpan.FromSeconds(10)))
-        using (var response = await client.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
+        using (var response = await _clients.Metadata.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
         {
             var location = response.Headers.Location;
             if (location != null && !location.IsAbsoluteUri)
@@ -823,10 +805,9 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
         try
         {
-            using var client = CreateClient(TimeSpan.FromSeconds(10));
-            client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-
-            using var response = await client.GetAsync(url);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await _clients.Metadata.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 // Status is checked without EnsureSuccessStatusCode to avoid first-chance exceptions in the log.

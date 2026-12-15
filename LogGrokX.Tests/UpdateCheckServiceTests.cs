@@ -31,6 +31,21 @@ public sealed class UpdateCheckServiceTests
     private static readonly byte[] InstallerBytes = [1, 2, 3, 4];
 
     [TestMethod]
+    public void MetadataAndDownloadsKeepSeparatePoliciesAndShareHandlerLifetime()
+    {
+        var handler = new Handler(_ => throw new InvalidOperationException());
+        var clients = new UpdateHttpClients(handler);
+        Assert.AreEqual(TimeSpan.FromSeconds(10), clients.Metadata.Timeout);
+        Assert.AreEqual(Timeout.InfiniteTimeSpan, clients.Assets.Timeout);
+        Assert.AreEqual(128 * 1024L, clients.Assets.MaxResponseContentBufferSize);
+        Assert.IsEmpty(clients.Metadata.DefaultRequestHeaders.Accept);
+        clients.Metadata.Dispose();
+        Assert.IsFalse(handler.IsDisposed);
+        clients.Dispose();
+        Assert.IsTrue(handler.IsDisposed);
+    }
+
+    [TestMethod]
     public async Task CheckNowAsyncPublishesNewReleaseFromRedirectAndApi()
     {
         using var fixture = new Fixture();
@@ -430,6 +445,7 @@ public sealed class UpdateCheckServiceTests
         private readonly ApplicationSettings _settings = new(TestEnvironment.NewPath("appsettings.yaml"));
         private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
         private readonly TimeSpan _downloadTimeout;
+        private readonly UpdateHttpClients _clients;
 
         public Fixture(bool perMachine = false, TimeSpan? downloadTimeout = null)
         {
@@ -445,6 +461,7 @@ public sealed class UpdateCheckServiceTests
             InstallDirectory = perMachine
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LogGrokX")
                 : Path.Combine(_root.FullName, "install");
+            _clients = new UpdateHttpClients(CreateHandler());
             Service = CreateService();
         }
 
@@ -461,7 +478,7 @@ public sealed class UpdateCheckServiceTests
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
         public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, CreateHandler, DataPath,
+            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
                 DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout);
 
         public Task DownloadAsync(ReleaseInfo? release = null) =>
@@ -507,12 +524,16 @@ public sealed class UpdateCheckServiceTests
             Assert.IsTrue(_requests.TryDequeue(out var expected), $"Unexpected HTTP request: {request.RequestUri}");
             Assert.AreEqual(expected.Url, request.RequestUri?.AbsoluteUri);
             Assert.AreEqual(HttpMethod.Get, request.Method);
+            Assert.AreEqual("LogGrokX", request.Headers.UserAgent.ToString());
+            Assert.AreEqual(expected.Url.StartsWith(ReleasesApi, StringComparison.Ordinal)
+                ? "application/vnd.github+json" : string.Empty, request.Headers.Accept.ToString());
             return expected.Respond!();
         });
 
         public void Dispose()
         {
             Service.Dispose();
+            _clients.Dispose();
             _settings.Dispose();
             _root.Delete(recursive: true);
             Assert.IsEmpty(_requests);
@@ -521,6 +542,14 @@ public sealed class UpdateCheckServiceTests
 
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
