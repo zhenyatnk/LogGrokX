@@ -40,6 +40,23 @@ public sealed class TimeRangeFilterViewModelTests
     private const long Start = 10 * TimeSpan.TicksPerHour;
 
     [TestMethod]
+    [DataRow(61, "1:01.000")]
+    [DataRow(3661, "1:01:01.000")]
+    public void TimeLabelsIncludeBothEndpointsAndDurationInBothViews(int seconds, string duration)
+    {
+        using var fixture = new Fixture();
+        fixture.Append(Start, Start + seconds * Second);
+        var single = fixture.ViewModel;
+        single.Refresh();
+        var merged = new MergedView.MergedTimeRangeFilterViewModel();
+        merged.Refresh(single.TimeIndex, 2);
+
+        var expected = $"{TimestampParser.Format(Start)} - {TimestampParser.Format(Start + seconds * Second)} ({duration})";
+        Assert.AreEqual(expected, single.SelectedRangeText);
+        Assert.AreEqual(expected, merged.SelectedRangeText);
+    }
+
+    [TestMethod]
     public void RefreshExpandsHandlesAndClampsAppliedFilterToTheGrownTimeIndex()
     {
         using var fixture = new Fixture();
