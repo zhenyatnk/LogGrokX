@@ -23,7 +23,8 @@ namespace LogGrokX
         public const string LegacyProfileName = "Default";
         private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
         private static ApplicationSettings? instance;
-        private readonly string _fileName;
+        private readonly object _settingsLock = new();
+        private readonly string? _fileName;
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
         private volatile bool _disposed;
@@ -47,7 +48,7 @@ namespace LogGrokX
         public ProfileSettings[] Profiles { get; set; } = Array.Empty<ProfileSettings>();
         public string SelectedProfile { get; set; } = LegacyProfileName;
         public event Action? ProfilesChanged;
-        internal string FileName => _fileName;
+        internal string FileName => _fileName ?? throw new InvalidOperationException("Settings have no backing file.");
 
         public IReadOnlyList<ProfileSettings> GetProfiles()
         {
@@ -84,6 +85,7 @@ namespace LogGrokX
         public void SetSelectedProfile(string name)
         {
             SelectedProfile = name;
+            if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
@@ -198,6 +200,7 @@ namespace LogGrokX
 
         private void SaveViewSettingValue(string key, string value)
         {
+            if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
@@ -275,9 +278,18 @@ namespace LogGrokX
             settings._configuration = configuration as IDisposable;
             settings._reloadSubscription = ChangeToken.OnChange(() => configuration.GetReloadToken(), () =>
             {
-                // A reload can already be queued on the thread pool when Dispose runs; it must not
-                // overwrite process-wide options (FoldingLayoutOptions, BinaryDetectionOptions, ...).
-                if (settings._disposed || lastLoadFailed?.Invoke() == true)
+                if (lastLoadFailed?.Invoke() != true)
+                {
+                    lock (settings._settingsLock)
+                        Reload();
+                }
+            });
+
+            return settings;
+
+            void Reload()
+            {
+                if (settings._disposed)
                     return;
 
                 var newSettings = BindSettings(configuration, fileName);
@@ -293,9 +305,7 @@ namespace LogGrokX
                 settings.SetValueMappings(newSettings.ValueMappings);
                 settings.SetSymbolSettings(newSettings.SymbolSettings);
                 settings.UpdateProfiles(newSettings.Profiles, newSettings.SelectedProfile);
-            });
-
-            return settings;
+            }
         }
 
         /// <summary>
@@ -305,8 +315,11 @@ namespace LogGrokX
         /// </summary>
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            lock (_settingsLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
             _reloadSubscription?.Dispose();
             _reloadSubscription = null;
             _configuration?.Dispose();
@@ -334,7 +347,7 @@ namespace LogGrokX
 
         internal ApplicationSettings(string? fileName = null)
         {
-            _fileName = fileName ?? SettingsFileName;
+            _fileName = fileName;
         }
     }
 }
