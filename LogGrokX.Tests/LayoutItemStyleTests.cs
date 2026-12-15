@@ -64,8 +64,9 @@ public sealed class LayoutItemStyleTests
             File.WriteAllText(path, "test");
             try
             {
-                var settings = ApplicationSettings.Instance();
-                using var main = TestServices.CreateMain(settings);
+                var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var viewModel = main.CurrentDocument!;
                 var document = new LayoutDocument { Content = new ContentControl { Content = viewModel } };

@@ -178,10 +178,8 @@ public class FilterViewModelTests
                     Name = "test", InheritLegacySettings = false,
                     LogFormats = [new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] }]
                 };
-                using var container = new DocumentContainer(path, profile, settings, TestServices.CreateAutocompleteCache(),
-                    TestServices.CreateSavedSearchStore(), new TimelinePlacementService(settings), new ThreadGroupingService(settings),
-                    new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher), TestServices.Desktop, TestServices.Dialogs,
-                    new Platform.WpfColorValidator(), TestServices.DisplaySettings, new BulkOperationService(new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher)));
+                using var app = new TestServices.TestApp(settings);
+                using var container = app.Open(path, profile);
                 document = container.GetDocumentViewModel();
                 var view = (GridView)new LogGridViewConverter().Convert(document.LogViewModel.CustomView, typeof(GridView), null!, System.Globalization.CultureInfo.InvariantCulture);
                 var template = view.Columns[^1].HeaderTemplate;

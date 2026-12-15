@@ -45,7 +45,8 @@ public class ProfileColumnSizingTests
             {
                 var settings = ApplicationSettings.LoadFromFile(settingsPath);
                 settings.SelectedProfile = "Classic";
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 foreach (var path in paths)
                 {
                     File.WriteAllText(path, string.Concat(Enumerable.Repeat(
@@ -223,8 +224,6 @@ public class ProfileColumnSizingTests
                 ? attribute.Value + ";assembly=LogGrokX" : attribute.Value);
         return (ResourceDictionary)XamlReader.Parse(dictionary.ToString());
     }
-
-    private static MainWindowViewModel CreateMain(ApplicationSettings settings) => TestServices.CreateMain(settings);
 
     private static void WaitForSizing(Window window)
     {

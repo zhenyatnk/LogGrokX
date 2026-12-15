@@ -701,6 +701,7 @@ public class MergedRebuildTests
 
     private sealed class Fixture : IDisposable
     {
+        private readonly TestServices.TestApp _app;
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "loggrokx-merge-rebuild-" + Guid.NewGuid().ToString("N"));
         public MainWindowViewModel Main { get; }
         public MergedViewModel Merged { get; }
@@ -714,7 +715,8 @@ public class MergedRebuildTests
                 "LogGrokX", "appsettings.yaml")), settingsPath);
             var settings = ApplicationSettings.LoadFromFile(settingsPath);
             settings.SelectedProfile = "Venn";
-            Main = TestServices.CreateMain(settings);
+            _app = new TestServices.TestApp(settings);
+            Main = _app.Main;
             Merged = buildData == null ? Main.MergedViewModel : new MergedViewModel(Main.Documents,
                 TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(), settings,
                 new ThreadGroupingService(settings), new TimelinePlacementService(settings), buildData, new Platform.WpfColorValidator(),
@@ -752,7 +754,7 @@ public class MergedRebuildTests
         {
             if (!ReferenceEquals(Merged, Main.MergedViewModel))
                 Merged.Dispose();
-            Main.Dispose();
+            _app.Dispose();
             Directory.Delete(_directory, true);
         }
     }
