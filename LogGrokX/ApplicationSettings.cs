@@ -292,7 +292,8 @@ namespace LogGrokX
                 if (settings._disposed)
                     return;
 
-                var newSettings = BindSettings(configuration, fileName);
+                var newSettings = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
+                settings.ViewSettings.BigLineSize = newSettings.ViewSettings.BigLineSize;
                 settings.ColorSettings = newSettings.ColorSettings;
                 settings.LogFormats = newSettings.LogFormats;
                 settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
@@ -327,11 +328,13 @@ namespace LogGrokX
             GC.SuppressFinalize(this);
         }
 
-        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName)
+        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName, int? previousBigLineSize = null)
         {
             var settings = new ApplicationSettings(fileName);
             var section = configuration.GetSection("Settings");
             section.Bind(settings);
+            if (settings.ViewSettings.BigLineSize <= 0)
+                settings.ViewSettings.BigLineSize = previousBigLineSize ?? new ViewSettings().BigLineSize;
             settings.Profiles = section.GetSection(nameof(Profiles)).GetChildren().Select(profileSection =>
             {
                 var profile = profileSection.Get<ProfileSettings>() ?? new ProfileSettings();

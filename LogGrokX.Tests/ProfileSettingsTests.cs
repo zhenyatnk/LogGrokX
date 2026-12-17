@@ -37,6 +37,47 @@ public class ProfileSettingsTests
     }
 
     [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    [DataRow("2147483648")]
+    public void InvalidInitialBigLineSizeUsesDefaultAndAppliesOtherSettings(string size)
+    {
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    BigLineSize: {size}\n    DetectBinary: false\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path);
+
+        Assert.AreEqual(new ViewSettings().BigLineSize, settings.ViewSettings.BigLineSize);
+        Assert.IsFalse(settings.ViewSettings.DetectBinary);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    public async Task InvalidReloadKeepsLastBigLineSizeAndAcceptsNextValidSize(string size)
+    {
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    BigLineSize: 4096\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        var invalid = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var corrected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.ProfilesChanged += () =>
+        {
+            if (!settings.ViewSettings.DetectBinary)
+                invalid.TrySetResult(settings.ViewSettings.BigLineSize);
+            if (settings.ViewSettings.BigLineSize == 2048)
+                corrected.TrySetResult(settings.ViewSettings.BigLineSize);
+        };
+
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    BigLineSize: {size}\n    DetectBinary: false\n");
+        Assert.AreEqual(4096, await invalid.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsFalse(settings.ViewSettings.DetectBinary);
+
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    BigLineSize: 2048\n    DetectBinary: true\n");
+        Assert.AreEqual(2048, await corrected.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(settings.ViewSettings.DetectBinary);
+    }
+
+    [TestMethod]
     public void LegacyConfigurationBecomesDefaultProfile()
     {
         File.WriteAllText(_path, "Settings:\n  ColorSettings:\n    Rules:\n      - RegexString: error\n  LogFormats:\n    - Regex: ^(?<Message>.*)\n");
