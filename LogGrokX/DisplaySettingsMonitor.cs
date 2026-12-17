@@ -17,12 +17,12 @@ public sealed class DisplaySettingsMonitor : IDisposable
     private bool _queued;
     private bool _disposed;
 
-    public DisplaySettingsMonitor(IUiDispatcher dispatcher, CallStackSymbolService? symbols = null,
-        SettingsMonitor? settings = null)
+    public DisplaySettingsMonitor(IUiDispatcher dispatcher, SettingsMonitor settings,
+        CallStackSymbolService? symbols = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         Symbols = symbols;
-        Settings = settings ?? symbols?.Settings ?? new SettingsMonitor();
+        Settings = settings ?? throw new ArgumentNullException(nameof(settings));
         Settings.Changed += OnChanged;
         if (symbols != null)
             symbols.Reset += OnChanged;

@@ -111,7 +111,7 @@ public class TextControlHighlightTests
             var initial = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex);
             Assert.AreEqual(0, initial!.Children.Count);
 
-            textView.TextModel = new TextModel(2, "{\"alpha\" : 1}", true);
+            textView.TextModel = new TextModel(2, "{\"alpha\" : 1}", true, TextOptions.Default);
             textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
             var updated = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex);
@@ -128,7 +128,7 @@ public class TextControlHighlightTests
             state.ExpandAll();
             var textView = new TextView();
             TextView.SetSharedFoldingState(textView, state);
-            textView.TextModel = new TextModel(1, "{\"alpha\":1,\"beta\":2}", true);
+            textView.TextModel = new TextModel(1, "{\"alpha\":1,\"beta\":2}", true, TextOptions.Default);
             textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var control = (TextControl)VisualTreeHelper.GetChild(textView, 0);
             var regex = new Regex("alpha|beta");
@@ -154,7 +154,7 @@ public class TextControlHighlightTests
     {
         RunOnSta(() =>
         {
-            var textView = new TextView { TextModel = new TextModel(1, "plain alpha", true) };
+            var textView = new TextView { TextModel = new TextModel(1, "plain alpha", true, TextOptions.Default) };
 
             var ranges = textView.GetHighlightRanges(0, "plain alpha", new Regex("alpha"));
 
@@ -165,7 +165,7 @@ public class TextControlHighlightTests
 
     private static TextView CreateTextView(string source)
     {
-        var textView = new TextView { TextModel = new TextModel(1, source, true) };
+        var textView = new TextView { TextModel = new TextModel(1, source, true, TextOptions.Default) };
         textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         return textView;
     }

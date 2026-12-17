@@ -43,7 +43,7 @@ public sealed class CallStackSymbolService : IDisposable
         _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _http = http ?? throw new ArgumentNullException(nameof(http));
-        Settings = settings;
+        Settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _options = settings.Current.Symbols;
         _store = CreateStore(_options);
         Settings.Changed += OnOptionsChanged;

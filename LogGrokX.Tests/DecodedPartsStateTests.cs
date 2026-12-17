@@ -17,7 +17,7 @@ public class DecodedPartsStateTests
 {
     private static readonly string EncodedLine = "INFO " + Encode("Hello, decoded World!");
 
-    private readonly DisplaySettingsMonitor _monitor = new(TestServices.Inline);
+    private readonly DisplaySettingsMonitor _monitor = new(TestServices.Inline, new SettingsMonitor());
 
     [TestCleanup]
     public void Cleanup() => _monitor.Dispose();

@@ -26,7 +26,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void PartFollowsDetectionSettingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor);
         var changed = new List<string>();
@@ -44,7 +44,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void ExplicitDetectionSnapshotIsNotAffectedBySettingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.None);
         var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor, detection: BinaryDetectionOptions.All);
 
@@ -56,7 +56,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void DisabledDetectionIsNotAffectedBySettingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor, detectBase64: false);
 
@@ -68,7 +68,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void DecodedStateIsClearedWhenDetectionDisablesKinds()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var part = new LinePartViewModel(1, $"hex 48656C6C6F20776F726C64 b64 {Encode("Hello, World!")}", monitor);
         part.IsDecoded = true;
@@ -87,7 +87,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void HexKindCanBeDisabledIndependently()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var part = new LinePartViewModel(1, "48656C6C6F20776F726C64", monitor);
         Assert.IsTrue(part.IsHex);
@@ -101,7 +101,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void PartFollowsValueMappingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(mapper: new ValueMapper(new[]
         {
             new ValueMappingList
@@ -124,7 +124,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void ExplicitValueMapperIsNotAffectedByMappingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(mapper: ValueMapper.Empty);
         var part = new LinePartViewModel(1, "status 0x00001", monitor, valueMapper: Mapper(("0x00001", "type 1")));
 
@@ -143,7 +143,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void LineDisplayTextFollowsValueMappingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         var meta = new LogMetaInformation(new LogFormat
         {
             Regex = @"^(?<Level>[^\s]+)\s+(?<Message>.*)$"
@@ -172,7 +172,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void RowLevelDecodableFollowsDetectionSettingChanges()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var meta = new LogMetaInformation(new LogFormat
         {
@@ -197,7 +197,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void PartStillNotifiesDetectionChangesAfterGarbageCollection()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(BinaryDetectionOptions.All);
         var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor);
         var changed = new List<string>();
@@ -217,7 +217,7 @@ public class LiveSettingsRefreshTests
     [TestMethod]
     public void PartStillNotifiesMappingChangesAfterGarbageCollection()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         monitor.Settings.Publish(mapper: ValueMapper.Empty);
         var part = new LinePartViewModel(1, "status 0x00001", monitor,
             valueMapperResolver: mapper => mapper.ForField(null));

@@ -23,6 +23,7 @@ namespace LogGrokX
         public const string LegacyProfileName = "Default";
         private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
         private static ApplicationSettings? instance;
+        private readonly object _settingsLock = new();
         private readonly string _fileName;
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
@@ -30,7 +31,6 @@ namespace LogGrokX
 
         public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
-        private readonly object _displayLock = new();
         internal SettingsMonitor Monitor { get; } = new();
 
         public DebugSettings DebugSettings { get; set; } = new();
@@ -171,23 +171,30 @@ namespace LogGrokX
 
         internal void ApplyDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
         {
-            lock (_displayLock)
+            Action? notify;
+            lock (_settingsLock)
             {
                 if (_disposed) return;
-                ViewSettings.BigLine = view.BigLine;
-                ViewSettings.BigLineSize = view.BigLineSize > 0 ? view.BigLineSize : Monitor.Current.Text.BigLineSize;
-                ViewSettings.DetectBinary = view.DetectBinary;
-                ViewSettings.DetectPem = view.DetectPem;
-                ViewSettings.DetectBase64 = view.DetectBase64;
-                ViewSettings.DetectHex = view.DetectHex;
-                SymbolSettings = symbols;
-                if (mappings != null)
-                    ValueMappings = mappings;
-
-                Monitor.Publish(BinaryDetectionOptions.FromSettings(view),
-                    mappings == null ? null : new ValueMapper(mappings), SymbolOptions.FromSettings(symbols),
-                    TextOptions.FromSettings(ViewSettings));
+                notify = UpdateDisplaySettings(view, symbols, mappings);
             }
+            notify?.Invoke();
+        }
+
+        private Action? UpdateDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
+        {
+            ViewSettings.BigLine = view.BigLine;
+            ViewSettings.BigLineSize = view.BigLineSize;
+            ViewSettings.DetectBinary = view.DetectBinary;
+            ViewSettings.DetectPem = view.DetectPem;
+            ViewSettings.DetectBase64 = view.DetectBase64;
+            ViewSettings.DetectHex = view.DetectHex;
+            SymbolSettings = symbols;
+            if (mappings != null)
+                ValueMappings = mappings;
+
+            return Monitor.Update(BinaryDetectionOptions.FromSettings(view),
+                mappings == null ? null : new ValueMapper(mappings), SymbolOptions.FromSettings(symbols),
+                TextOptions.FromSettings(view));
         }
 
         private void SetViewSetting(bool current, bool value, Action<bool> set, string key)
@@ -276,19 +283,24 @@ namespace LogGrokX
             settings._configuration = configuration as IDisposable;
             settings._reloadSubscription = ChangeToken.OnChange(() => configuration.GetReloadToken(), () =>
             {
-                // A reload can already be queued on the thread pool when Dispose runs; it must not
-                // overwrite process-wide options (FoldingLayoutOptions, BinaryDetectionOptions, ...).
-                if (settings._disposed || lastLoadFailed?.Invoke() == true)
+                if (lastLoadFailed?.Invoke() == true)
                     return;
 
-                var newSettings = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
-                settings.ViewSettings.BigLineSize = newSettings.ViewSettings.BigLineSize;
-                settings.ColorSettings = newSettings.ColorSettings;
-                settings.LogFormats = newSettings.LogFormats;
-                settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
-                FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
-                settings.ApplyDisplaySettings(newSettings.ViewSettings, newSettings.SymbolSettings, newSettings.ValueMappings);
-                settings.UpdateProfiles(newSettings.Profiles, newSettings.SelectedProfile);
+                Action? notify;
+                lock (settings._settingsLock)
+                {
+                    if (settings._disposed) return;
+                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
+                    settings.ColorSettings = next.ColorSettings;
+                    settings.LogFormats = next.LogFormats;
+                    settings.Profiles = next.Profiles;
+                    settings.SelectedProfile = next.SelectedProfile;
+                    settings.ViewSettings.UseMessageFoldingGutter = next.ViewSettings.UseMessageFoldingGutter;
+                    notify = FoldingLayoutOptions.Instance.UpdateMessageGutter(next.ViewSettings.UseMessageFoldingGutter);
+                    notify += settings.UpdateDisplaySettings(next.ViewSettings, next.SymbolSettings, next.ValueMappings);
+                    notify += settings.ProfilesChanged;
+                }
+                notify?.Invoke();
             });
 
             return settings;
@@ -301,8 +313,11 @@ namespace LogGrokX
         /// </summary>
         public void Dispose()
         {
-            if (_disposed) return;
-            _disposed = true;
+            lock (_settingsLock)
+            {
+                if (_disposed) return;
+                _disposed = true;
+            }
             _reloadSubscription?.Dispose();
             _reloadSubscription = null;
             _configuration?.Dispose();

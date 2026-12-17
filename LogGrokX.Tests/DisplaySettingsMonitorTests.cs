@@ -22,7 +22,7 @@ public sealed class DisplaySettingsMonitorTests
         RunOnSta(() =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
-            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
+            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher), new SettingsMonitor());
             var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
             var threads = new List<int>();
             ((INotifyPropertyChanged)part).PropertyChanged += (_, _) => threads.Add(Environment.CurrentManagedThreadId);
@@ -49,7 +49,7 @@ public sealed class DisplaySettingsMonitorTests
         RunOnSta(() =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
-            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher));
+            using var monitor = new DisplaySettingsMonitor(new WpfUiDispatcher(dispatcher), new SettingsMonitor());
             var part = new LinePartViewModel(1, "SGVsbG8sIHdvcmxkIQ==", monitor);
             var changes = 0;
             part.PropertyChanged += (_, _) => changes++;
@@ -65,7 +65,7 @@ public sealed class DisplaySettingsMonitorTests
     [TestMethod]
     public void MonitorDoesNotKeepDiscardedCellsAlive()
     {
-        using var monitor = new DisplaySettingsMonitor(TestServices.Inline);
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
         var cell = CreateWeakCell(monitor);
         GC.Collect();
         GC.WaitForPendingFinalizers();

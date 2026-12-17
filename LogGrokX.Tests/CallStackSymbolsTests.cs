@@ -129,7 +129,7 @@ public sealed class CallStackSymbolsTests
     public void LinePartShowsResolvedFramesWhenSymbolsAreToggled()
     {
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
         var state = new DecodedPartsState();
         var part = new LinePartViewModel(1, Message, monitor, decodedState: state.For(1, 0));
         var changed = new ManualResetEventSlim();
@@ -164,7 +164,7 @@ public sealed class CallStackSymbolsTests
     {
         var reader = new FakeReader();
         using var service = CreateService(reader);
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
         var part = new LinePartViewModel(1, Message, monitor);
 
         Assert.IsTrue(part.IsCallStack);
@@ -186,7 +186,7 @@ public sealed class CallStackSymbolsTests
     {
         _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false });
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
 
         var part = new LinePartViewModel(1, Message, monitor);
         part.IsSymbolsResolved = true;
@@ -199,7 +199,7 @@ public sealed class CallStackSymbolsTests
     public void TextWithoutFramesIsNotCallStack()
     {
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
 
         Assert.IsFalse(new LinePartViewModel(1, "plain message", monitor).IsCallStack);
         Assert.IsFalse(new LinePartViewModel(2, Message, monitor, detectBase64: false).IsCallStack);

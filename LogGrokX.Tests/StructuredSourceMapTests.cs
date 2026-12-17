@@ -62,7 +62,7 @@ public class StructuredSourceMapTests
     public void HighlightProjectsBothTextJsonBoundariesAndTheFollowingXml()
     {
         const string source = """prefix {"code":"ok"} bridge <r><a id='7'/></r> suffix""";
-        var model = new TextModel(0, source, enableOriginalTextSearch: true);
+        var model = new TextModel(0, source, enableOriginalTextSearch: true, TextOptions.Default);
         var regex = new Regex(Regex.Escape("""fix {"code":"ok"} bridge <r><a id='7'"""));
 
         var highlighted = Enumerable.Range(0, model.Count).SelectMany(line =>

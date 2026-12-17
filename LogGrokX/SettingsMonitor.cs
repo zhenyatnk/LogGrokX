@@ -16,7 +16,6 @@ public sealed record SettingsSnapshot(BinaryDetectionOptions Detection, ValueMap
 
 public sealed class SettingsMonitor
 {
-    private readonly object _sync = new();
     private SettingsSnapshot _current = new(BinaryDetectionOptions.All, ValueMapper.Empty,
         SymbolOptions.Default, TextOptions.Default, 0);
 
@@ -24,11 +23,15 @@ public sealed class SettingsMonitor
     public event Action? Changed;
 
     internal void Publish(BinaryDetectionOptions? detection = null, ValueMapper? mapper = null,
-        SymbolOptions? symbols = null, TextOptions? text = null)
+        SymbolOptions? symbols = null, TextOptions? text = null) =>
+        Update(detection, mapper, symbols, text)?.Invoke();
+
+    internal Action? Update(BinaryDetectionOptions? detection, ValueMapper? mapper,
+        SymbolOptions? symbols, TextOptions? text)
     {
-        lock (_sync)
+        while (true)
         {
-            var previous = _current;
+            var previous = Current;
             var next = previous with
             {
                 Detection = detection ?? previous.Detection,
@@ -37,12 +40,11 @@ public sealed class SettingsMonitor
                 Text = text ?? previous.Text
             };
             if (next == previous)
-                return;
+                return null;
 
-            Volatile.Write(ref _current, next with { Version = previous.Version + 1 });
+            next = next with { Version = previous.Version + 1 };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _current, next, previous), previous))
+                return Changed;
         }
-
-        // Notifications are invalidations. Always read the latest complete snapshot.
-        Changed?.Invoke();
     }
 }

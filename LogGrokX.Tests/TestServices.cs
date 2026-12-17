@@ -17,7 +17,7 @@ internal static class TestServices
     internal static IAppDialogs Dialogs { get; } = new DialogsStub();
     internal static UpdatesStub Updates { get; } = new();
     internal static IUiDispatcher Inline { get; } = new InlineDispatcher();
-    internal static DisplaySettingsMonitor DisplaySettings { get; } = new(Inline);
+    internal static DisplaySettingsMonitor DisplaySettings { get; } = new(Inline, new SettingsMonitor());
 
     internal static SearchAutocompleteCache CreateAutocompleteCache() => new(TestEnvironment.NewPath("AutocompleteCache.json"));
     internal static SavedSearchPatternStore CreateSavedSearchStore() => SavedSearchPatternStore.LoadFromFile(TestEnvironment.NewPath("SavedSearches.json"));
@@ -33,7 +33,7 @@ internal static class TestServices
             CreateThemeService(), new TimelinePlacementService(settings), new TextZoomService(settings),
             new ThreadGroupingService(settings), new MergedFilesViewService(), dialogs ?? Dialogs,
             documents => new MarkedLinesViewModel(documents, bulkOperations), new WpfColorValidator(), dispatcher, Desktop,
-            new DisplaySettingsMonitor(dispatcher), new UpdateIndicatorService(settings), updates ?? Updates, bulkOperations);
+            new DisplaySettingsMonitor(dispatcher, settings.Monitor), new UpdateIndicatorService(settings), updates ?? Updates, bulkOperations);
     }
 
     private sealed class DesktopStub : IDesktopService

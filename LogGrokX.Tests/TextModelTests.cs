@@ -262,7 +262,7 @@ namespace LogGrokX.Tests
         public void OriginalTextAndHighlightPreserveJsonWithEmbeddedXml()
         {
             const string source = "{\"payload\":\"<root><item id = '1'><name>a</name></item></root>\",\"alpha\" : 1}";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
 
             AssertOriginalText(source, "id=\\\"1\\\"", "id = '1'");
             AssertOriginalText(source, "\"alpha\": 1", "\"alpha\" : 1");
@@ -414,7 +414,7 @@ namespace LogGrokX.Tests
         [TestMethod]
         public void OriginalJsonTextSupportsCollapsedSubstitution()
         {
-            var model = new TextModel(1, Json, true);
+            var model = new TextModel(1, Json, true, TextOptions.Default);
             var root = model.CollapsibleRanges!.OrderByDescending(r => r.length).First();
             var collapsed = model.GetCollapsedTextSubstitution(root.start).ToString();
             const string displayedTerm = "\"a\": 1";
@@ -429,7 +429,7 @@ namespace LogGrokX.Tests
         [DataRow("{\"a\":\"\\u0061\"}")]
         public void OriginalJsonTextRejectsNonWhitespaceChanges(string source)
         {
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             const string displayedTerm = "\"a\": ";
             var line = model[1].ToString();
             var start = line.IndexOf(displayedTerm);
@@ -442,7 +442,7 @@ namespace LogGrokX.Tests
         public void OriginalXmlTextAndHighlightPreserveSourceWhitespace()
         {
             const string source = "<root><item id = '1'><name>a</name></item></root>";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             var line = model[1].ToString();
             var start = line.IndexOf("id=\"1\"");
 
@@ -458,7 +458,7 @@ namespace LogGrokX.Tests
         public void OriginalXmlHighlightProjectsCollapsedWildcards()
         {
             const string source = "<root><item id = '1'><name>a</name></item></root>";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             var root = model.CollapsibleRanges!.OrderByDescending(r => r.length).First();
 
             var ranges = model.GetOriginalHighlightRanges(root.start, true,
@@ -472,7 +472,7 @@ namespace LogGrokX.Tests
         public void OriginalHighlightCrossesJsonPlainTextAndXml()
         {
             const string source = "prefix {\"alpha\":1} middle <root><item id = '1'/></root> suffix";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             var regex = new Regex("\"alpha\":1.*id = '1'");
 
             var ranges = Enumerable.Range(0, model.Count)
@@ -488,7 +488,7 @@ namespace LogGrokX.Tests
             var disabled = new TextModel(1, Json);
             Assert.IsFalse(disabled.TryGetOriginalText(1, 2, 5, false, out _));
 
-            var plain = new TextModel(1, "plain text", true);
+            var plain = new TextModel(1, "plain text", true, TextOptions.Default);
             Assert.IsFalse(plain.TryGetOriginalText(0, 0, 5, false, out _));
         }
 
@@ -496,7 +496,7 @@ namespace LogGrokX.Tests
         public void OriginalJsonHighlightProjectsRawWhitespace()
         {
             const string source = "{\"alpha\" : \"two  words\"}";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             var regex = new Regex(Regex.Escape("\"alpha\" : \"two  words\""));
             var line = model[1].ToString();
             const string displayed = "\"alpha\": \"two  words\"";
@@ -511,7 +511,7 @@ namespace LogGrokX.Tests
         public void OriginalJsonHighlightProjectsMultilineAndCollapsedMatches()
         {
             const string source = "{\"alpha\":1,\"beta\":[2,3]}";
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             var regex = new Regex("\"alpha\":1.*\"beta\":\\[2,3\\]");
 
             var expandedCount = Enumerable.Range(0, model.Count)
@@ -528,7 +528,7 @@ namespace LogGrokX.Tests
         [TestMethod]
         public void OriginalJsonHighlightUsesCorrectInlineFragment()
         {
-            var model = new TextModel(1, "before {\"alpha\":1} middle {\"beta\":2} after", true);
+            var model = new TextModel(1, "before {\"alpha\":1} middle {\"beta\":2} after", true, TextOptions.Default);
             var regex = new Regex(Regex.Escape("\"beta\":2"));
 
             var matches = Enumerable.Range(0, model.Count)
@@ -544,7 +544,7 @@ namespace LogGrokX.Tests
         {
             foreach (var source in new[] { "{\"a\":1,}", "{\"a\":\"\\u0061\"}" })
             {
-                var model = new TextModel(1, source, true);
+                var model = new TextModel(1, source, true, TextOptions.Default);
                 var regex = new Regex("1|a");
                 Assert.IsTrue(Enumerable.Range(0, model.Count)
                     .All(i => model.GetOriginalHighlightRanges(i, false, regex).Count == 0));
@@ -553,7 +553,7 @@ namespace LogGrokX.Tests
             var disabled = new TextModel(1, Json);
             Assert.AreEqual(0, disabled.GetOriginalHighlightRanges(1, false, new Regex("a")).Count);
 
-            var whitespace = new TextModel(1, "{\"a\" : 1}", true);
+            var whitespace = new TextModel(1, "{\"a\" : 1}", true, TextOptions.Default);
             Assert.IsTrue(Enumerable.Range(0, whitespace.Count)
                 .All(i => whitespace.GetOriginalHighlightRanges(i, false, new Regex(" +")).Count == 0));
             Assert.IsTrue(Enumerable.Range(0, whitespace.Count)
@@ -562,7 +562,7 @@ namespace LogGrokX.Tests
 
         private static void AssertOriginalText(string source, string displayedTerm, string expected)
         {
-            var model = new TextModel(1, source, true);
+            var model = new TextModel(1, source, true, TextOptions.Default);
             for (var i = 0; i < model.Count; i++)
             {
                 var line = model[i].ToString();

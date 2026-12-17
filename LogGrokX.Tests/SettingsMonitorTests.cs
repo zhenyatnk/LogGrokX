@@ -1,8 +1,13 @@
+#nullable enable
 using System;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using DryIoc;
+using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 using LogGrokX.Symbols;
+using Microsoft.Extensions.Configuration;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests;
@@ -10,6 +15,59 @@ namespace LogGrokX.Tests;
 [TestClass]
 public class SettingsMonitorTests
 {
+    [TestMethod]
+    public void SymbolClientIsOnlyAvailableByKey()
+    {
+        using var container = new Container();
+        Bootstrap.App.RegisterDependencies(container, TestServices.Inline, TestServices.Desktop);
+        Assert.IsNull(container.Resolve<HttpClient>(IfUnresolved.ReturnDefault));
+        var client = container.Resolve<HttpClient>(Bootstrap.App.SymbolClientKey);
+        Assert.AreEqual(TimeSpan.FromMinutes(5), client.Timeout);
+        Assert.AreEqual("Microsoft-Symbol-Server/10.0.0.0 LogGrokX", client.DefaultRequestHeaders.UserAgent.ToString());
+        var display = container.Resolve<DisplaySettingsMonitor>();
+        Assert.AreSame(container.Resolve<CallStackSymbolService>(), display.Symbols);
+        Assert.AreSame(container.Resolve<ApplicationSettings>().Monitor, display.Settings);
+    }
+
+    [TestMethod]
+    public void SaveAndReloadReleaseSettingsLockBeforeNotifyingSubscribers()
+    {
+        var folding = FoldingLayoutOptions.Instance;
+        var previous = folding.UseMessageGutter;
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        using var settings = ApplicationSettings.LoadFromConfiguration(configuration, TestEnvironment.NewPath("appsettings.yaml"));
+        var calls = 0;
+        void OnChanged()
+        {
+            calls++;
+            var save = Task.Run(() => settings.ApplyDisplaySettings(settings.ViewSettings, settings.SymbolSettings, null));
+            Assert.IsTrue(save.Wait(TimeSpan.FromSeconds(5)), "A subscriber blocked a concurrent save.");
+        }
+        void OnFoldingChanged(object? sender, EventArgs args) => OnChanged();
+
+        try
+        {
+            settings.Monitor.Changed += OnChanged;
+            settings.ProfilesChanged += OnChanged;
+            folding.Changed += OnFoldingChanged;
+            settings.ApplyDisplaySettings(new ViewSettings { BigLineSize = 12 }, new SymbolSettings(), null);
+            Assert.AreEqual(1, calls);
+            configuration["Settings:ViewSettings:BigLineSize"] = "0";
+            configuration["Settings:ViewSettings:UseMessageFoldingGutter"] = (!folding.UseMessageGutter).ToString();
+            configuration.Reload();
+            Assert.AreEqual(4, calls);
+            Assert.AreEqual(12, settings.Monitor.Current.Text.BigLineSize);
+            settings.Dispose();
+            settings.ApplyDisplaySettings(new ViewSettings(), new SymbolSettings(), []);
+            Assert.AreEqual(4, calls);
+        }
+        finally
+        {
+            folding.Changed -= OnFoldingChanged;
+            folding.UseMessageGutter = previous;
+        }
+    }
+
     [TestMethod]
     public void ConcurrentPublishersCannotLoseVersionsOrTearSnapshots()
     {
