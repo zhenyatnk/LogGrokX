@@ -31,6 +31,26 @@ namespace LogGrokX.Tests;
 public class MergedRebuildTests
 {
     [TestMethod]
+    public void MergedMatchNavigationWrapsAndKeepsFullLineSelection()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable();
+            using var search = new MergedSearchDocumentViewModel(fixture.Merged, new SearchPattern("match", false, false));
+            WaitFor(() => !search.IsSearching && search.Lines.Count > 1);
+            search.CurrentItemIndex = 0;
+            search.FindPrevious();
+            Assert.AreEqual(search.Lines.Count - 1, search.CurrentItemIndex);
+            search.FindNext();
+            Assert.AreEqual(0, search.CurrentItemIndex);
+            Assert.AreEqual(Strings.Format("MatchPosition", 1, search.Lines.Count), search.MatchCounterText);
+            search.SelectedItems = [search.Lines[0]];
+            Assert.AreEqual(search.CurrentMatchLine, search.SelectedMatchLines.Single());
+        });
+    }
+
+    [TestMethod]
     public void EnablingMergeYieldsToDispatcherBeforePublishingRows()
     {
         RunOnSta(() =>
@@ -47,6 +67,25 @@ public class MergedRebuildTests
             WaitFor(() => !merged.IsLoading && merged.TotalLineCount == 12);
             Assert.IsTrue(handledBeforePublish);
             Assert.AreEqual(12, merged.Lines.Count);
+        });
+    }
+
+    [TestMethod]
+    public void ExcludingSelectedColumnUsesIndexedFieldAndRemovingChipClearsIt()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var view = fixture.Main.Documents[0].LogViewModel;
+            var field = Array.IndexOf(view.MetaInformation.FieldNames, "Level");
+            Assert.AreNotEqual(field, view.MetaInformation.GetIndexedFieldIndexByFieldIndex(field));
+            view.SelectedItems = new[] { view.Lines[0] };
+            Assert.IsFalse(view.ExcludeCommand.CanExecute(null));
+            Assert.IsTrue(view.ExcludeCommand.CanExecute(field));
+            view.ExcludeCommand.Execute(field);
+            Assert.AreEqual("Level: INFO", view.ActiveFilters.Single().DisplayText);
+            view.ActiveFilters.Single().RemoveCommand.Execute(null);
+            Assert.IsFalse(view.HaveExclusions);
         });
     }
 
