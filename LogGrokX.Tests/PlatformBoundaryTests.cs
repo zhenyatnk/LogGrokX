@@ -63,6 +63,14 @@ public sealed class PlatformBoundaryTests
         Assert.IsInstanceOfType<IThemeService>(container.Resolve<IThemeService>());
         Assert.IsInstanceOfType<IAppDialogs>(container.Resolve<IAppDialogs>());
         Assert.IsInstanceOfType<IUpdateService>(container.Resolve<IUpdateService>());
+        Assert.AreSame(container.Resolve<UpdateRestartStore>(), container.Resolve<UpdateRestartStore>());
+        var support = container.Resolve<Func<SupportViewModel>>();
+        Assert.AreNotSame(support(), support());
+        var create = container.Resolve<Func<PendingRelease, WhatsNewViewModel>>();
+        var first = create(new PendingRelease("v2.0", "one", "https://example.test/one"));
+        var second = create(new PendingRelease("v3.0", "two", "https://example.test/two"));
+        Assert.AreEqual("2.0", first.Version);
+        Assert.AreEqual("two", second.ReleaseNotes);
     }
 
     [STATestMethod]

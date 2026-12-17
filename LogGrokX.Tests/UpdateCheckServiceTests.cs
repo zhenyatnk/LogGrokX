@@ -31,6 +31,21 @@ public sealed class UpdateCheckServiceTests
     private static readonly byte[] InstallerBytes = [1, 2, 3, 4];
 
     [TestMethod]
+    public void MetadataAndDownloadsKeepSeparatePoliciesAndShareHandlerLifetime()
+    {
+        var handler = new Handler(_ => throw new InvalidOperationException());
+        var clients = new UpdateHttpClients(handler);
+        Assert.AreEqual(TimeSpan.FromSeconds(10), clients.Metadata.Timeout);
+        Assert.AreEqual(Timeout.InfiniteTimeSpan, clients.Assets.Timeout);
+        Assert.AreEqual(128 * 1024L, clients.Assets.MaxResponseContentBufferSize);
+        Assert.IsEmpty(clients.Metadata.DefaultRequestHeaders.Accept);
+        clients.Metadata.Dispose();
+        Assert.IsFalse(handler.IsDisposed);
+        clients.Dispose();
+        Assert.IsTrue(handler.IsDisposed);
+    }
+
+    [TestMethod]
     public async Task CheckNowAsyncPublishesNewReleaseFromRedirectAndApi()
     {
         using var fixture = new Fixture();
@@ -288,11 +303,14 @@ public sealed class UpdateCheckServiceTests
     }
 
     [TestMethod]
-    public async Task DownloadInstallerAsyncTimesOutWhileReadingBody()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DownloadInstallerAsyncTimesOutWhileReadingBody(bool checksum)
     {
         using var fixture = new Fixture(downloadTimeout: TimeSpan.FromSeconds(1));
         using var stream = new StalledStream();
-        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
+        if (checksum) fixture.ExpectInstaller();
+        fixture.Expect(fixture.Release.Assets[checksum ? ChecksumName : fixture.InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(stream)
         });
@@ -301,7 +319,46 @@ public sealed class UpdateCheckServiceTests
             () => fixture.DownloadAsync().WaitAsync(TimeSpan.FromSeconds(10)));
 
         Assert.AreEqual(Strings.Get("UpdateDownloadTimeout"), exception.Message);
-        Assert.IsTrue(stream.ReadStarted);
+        Assert.IsTrue(stream.ReadStarted.Task.IsCompletedSuccessfully);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposedClientIsCancellationOnlyDuringShutdown(bool shutdown)
+    {
+        using var fixture = new Fixture();
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () =>
+        {
+            if (shutdown) fixture.Service.Dispose();
+            throw new ObjectDisposedException(nameof(HttpClient));
+        });
+
+        if (shutdown)
+            await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.DownloadAsync());
+        else
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => fixture.DownloadAsync());
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposingUpdaterCancelsInFlightDownloadAndDiscardsPartialFile(bool checksum)
+    {
+        using var fixture = new Fixture();
+        using var stream = new StalledStream();
+        if (checksum) fixture.ExpectInstaller();
+        fixture.Expect(fixture.Release.Assets[checksum ? ChecksumName : fixture.InstallerName],
+            () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
+        var download = fixture.DownloadAsync();
+        await stream.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        fixture.Service.Dispose();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => download.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(download.IsCanceled);
         fixture.AssertDownloadDiscarded();
     }
 
@@ -321,7 +378,7 @@ public sealed class UpdateCheckServiceTests
             Assert.IsTrue(fixture.Service.RestartAndInstall([new UpdateRestartDocument("session.log")]));
             Assert.IsTrue(fixture.Lifetime.ShutdownRequested);
             Assert.AreEqual("session.log",
-                UpdateCheckService.TakeRestartDocuments(fixture.DataPath("update-restart.json")).Single().DocumentId);
+                fixture.Restart.TakeRestartDocuments().Single().DocumentId);
         }
 
         fixture.Service.LaunchPendingInstaller();
@@ -424,15 +481,65 @@ public sealed class UpdateCheckServiceTests
         Headers = { Location = new Uri(url, UriKind.RelativeOrAbsolute) }
     };
 
+    [TestMethod]
+    public async Task PendingReleaseIsVersionGatedAndConsumedOnlyOnce()
+    {
+        using var fixture = new Fixture();
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+        var readers = Enumerable.Range(0, 8)
+            .Select(_ => Task.Run(fixture.Restart.TakePendingReleaseForCurrentVersion));
+        var results = await Task.WhenAll(readers);
+        var pending = results.OfType<PendingRelease>().Single();
+        Assert.AreEqual(fixture.Release.Notes, pending.Notes);
+        Assert.AreEqual(fixture.Release.PageUrl, pending.PageUrl);
+
+        fixture.Restart.SavePendingRelease(fixture.Release);
+        var otherVersion = new UpdateRestartStore(fixture.DataPath, "1.0");
+        Assert.IsNull(otherVersion.TakePendingReleaseForCurrentVersion());
+        Assert.IsNull(fixture.Restart.TakePendingReleaseForCurrentVersion());
+    }
+
+    [TestMethod]
+    public async Task OnlyOneConcurrentReaderGetsTheCompleteSession()
+    {
+        using var fixture = new Fixture();
+        var store = fixture.Restart;
+        Assert.IsTrue(store.TrySaveRestartDocuments([new("a.log"), new("b.log")]));
+        var readers = Enumerable.Range(0, 8).Select(_ => Task.Run(store.TakeRestartDocuments));
+        var session = (await Task.WhenAll(readers)).Single(items => items.Count != 0);
+        CollectionAssert.AreEqual(new[] { "a.log", "b.log" }, session.Select(item => item.DocumentId).ToArray());
+        Assert.IsEmpty(store.TakeRestartDocuments());
+    }
+
+    [TestMethod]
+    public void DamagedRestartFilesAreConsumedAndFailedWritesAreReported()
+    {
+        using var fixture = new Fixture();
+        foreach (var invalid in new[] { "{", "{}" })
+        {
+            var path = fixture.DataPath("update-restart.json");
+            File.WriteAllText(path, invalid);
+            Assert.IsEmpty(fixture.Restart.TakeRestartDocuments());
+            Assert.IsFalse(File.Exists(path));
+        }
+        File.WriteAllText(fixture.DataPath("pending-update.json"), "{");
+        Assert.IsNull(fixture.Restart.TakePendingReleaseForCurrentVersion());
+        var unavailable = new UpdateRestartStore(_ => throw new IOException(), NewerTag);
+        Assert.IsFalse(unavailable.TrySaveRestartDocuments([new("a.log")]));
+    }
+
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("LogGrokX'update-");
         private readonly ApplicationSettings _settings = new(TestEnvironment.NewPath("appsettings.yaml"));
         private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
         private readonly TimeSpan _downloadTimeout;
+        private readonly UpdateHttpClients _clients;
 
         public Fixture(bool perMachine = false, TimeSpan? downloadTimeout = null)
         {
+            Restart = new UpdateRestartStore(DataPath, NewerTag);
             _downloadTimeout = downloadTimeout ?? TimeSpan.FromMinutes(10);
             var architecture = RuntimeInformation.ProcessArchitecture == Architecture.X86 ? "x86" : "x64";
             InstallerName = $"LogGrokX-{NewerTag[1..]}-{architecture}-setup.exe";
@@ -445,10 +552,12 @@ public sealed class UpdateCheckServiceTests
             InstallDirectory = perMachine
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "LogGrokX")
                 : Path.Combine(_root.FullName, "install");
+            _clients = new UpdateHttpClients(CreateHandler());
             Service = CreateService();
         }
 
         public UpdateCheckService Service { get; }
+        public UpdateRestartStore Restart { get; }
         public PresenterStub Presenter { get; } = new();
         public LifetimeStub Lifetime { get; } = new();
         public List<ProcessStartInfo> Launched { get; } = [];
@@ -461,8 +570,8 @@ public sealed class UpdateCheckServiceTests
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
         public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, CreateHandler, DataPath,
-                DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout);
+            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
+                DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout, Restart);
 
         public Task DownloadAsync(ReleaseInfo? release = null) =>
             Service.DownloadInstallerAsync(release ?? Release, new ProgressReporter(_ => { }), CancellationToken.None);
@@ -507,12 +616,16 @@ public sealed class UpdateCheckServiceTests
             Assert.IsTrue(_requests.TryDequeue(out var expected), $"Unexpected HTTP request: {request.RequestUri}");
             Assert.AreEqual(expected.Url, request.RequestUri?.AbsoluteUri);
             Assert.AreEqual(HttpMethod.Get, request.Method);
+            Assert.AreEqual("LogGrokX", request.Headers.UserAgent.ToString());
+            Assert.AreEqual(expected.Url.StartsWith(ReleasesApi, StringComparison.Ordinal)
+                ? "application/vnd.github+json" : string.Empty, request.Headers.Accept.ToString());
             return expected.Respond!();
         });
 
         public void Dispose()
         {
             Service.Dispose();
+            _clients.Dispose();
             _settings.Dispose();
             _root.Delete(recursive: true);
             Assert.IsEmpty(_requests);
@@ -521,17 +634,25 @@ public sealed class UpdateCheckServiceTests
 
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
 
     private sealed class StalledStream : MemoryStream
     {
-        public bool ReadStarted { get; private set; }
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            ReadStarted = true;
+            ReadStarted.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         }
