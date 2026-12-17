@@ -19,7 +19,7 @@ using LogGrokX.Search;
 
 namespace LogGrokX
 {
-    public class DocumentViewModel : ViewModelBase
+    public class DocumentViewModel : ViewModelBase, IDisposable
     {
         private static readonly Logger Logger = Logger.Get(nameof(DocumentViewModel));
         private readonly IDesktopService _desktop;
@@ -331,6 +331,8 @@ namespace LogGrokX
             set => SetAndRaiseIfChanged(ref _isCurrentDocument, value);
         }
         
+        public void Dispose() => CloseFile();
+
         public void CloseFile()
         {
             if (_isClosed)

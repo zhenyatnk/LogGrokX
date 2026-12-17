@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
-using LogGrokX.MarkedLines;
+using DryIoc;
 using LogGrokX.Platform;
 using LogGrokX.Search;
 using LogGrokX.Theming;
@@ -23,17 +23,30 @@ internal static class TestServices
     internal static SavedSearchPatternStore CreateSavedSearchStore() => SavedSearchPatternStore.LoadFromFile(TestEnvironment.NewPath("SavedSearches.json"));
     internal static UiThemeService CreateThemeService() => new(TestEnvironment.NewPath("Theme.json"));
 
-    internal static MainWindowViewModel CreateMain(ApplicationSettings settings, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
+    internal sealed class TestApp : IDisposable
     {
-        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
-            throw new InvalidOperationException("UI fixtures require an STA thread.");
-        var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
-        var bulkOperations = new BulkOperationService(dispatcher);
-        return new MainWindowViewModel(settings, CreateAutocompleteCache(), CreateSavedSearchStore(),
-            CreateThemeService(), new TimelinePlacementService(settings), new TextZoomService(settings),
-            new ThreadGroupingService(settings), new MergedFilesViewService(), dialogs ?? Dialogs,
-            documents => new MarkedLinesViewModel(documents, bulkOperations), new WpfColorValidator(), dispatcher, Desktop,
-            new DisplaySettingsMonitor(dispatcher), new UpdateIndicatorService(settings), updates ?? Updates, bulkOperations);
+        private readonly Container _root = new();
+
+        public TestApp(ApplicationSettings? settings = null, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
+        {
+            if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+                throw new InvalidOperationException("UI fixtures require an STA thread.");
+            var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
+            Bootstrap.App.RegisterDependencies(_root, dispatcher, Desktop);
+            _root.RegisterInstance(settings ?? new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")), IfAlreadyRegistered.Replace);
+            _root.RegisterInstance(CreateAutocompleteCache(), IfAlreadyRegistered.Replace);
+            _root.RegisterInstance(CreateSavedSearchStore(), IfAlreadyRegistered.Replace);
+            _root.RegisterInstance(CreateThemeService(), IfAlreadyRegistered.Replace);
+            _root.RegisterInstance<IAppDialogs>(dialogs ?? Dialogs, IfAlreadyRegistered.Replace);
+            _root.RegisterInstance<IUpdateService>(updates ?? Updates, IfAlreadyRegistered.Replace);
+            Main = _root.Resolve<MainWindowViewModel>();
+        }
+
+        public MainWindowViewModel Main { get; }
+        public DocumentContainer Open(string path, ProfileSettings profile) =>
+            _root.Resolve<Func<string, ProfileSettings, DocumentContainer>>()(path, profile);
+
+        public void Dispose() => _root.Dispose();
     }
 
     private sealed class DesktopStub : IDesktopService

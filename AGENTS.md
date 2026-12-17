@@ -202,7 +202,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   light `AvalonDock.Themes.Metro` theme. Metro keys (e.g.
   `AvalonDock_ThemeMetro_BaseColor5`) therefore sometimes need theme-aware
   overrides in `Styles/DocumentSearchTemplate.xaml`.
-- **JSON folding state** is shared per opened document: `DocumentContainer`
+- **JSON folding state** is shared per opened document. `DocumentContainer` opens a child
+  scope of the application container and
   registers one `TextViewSharedFoldingState` (exposed as `FoldingState` on
   `LogViewModel` / `SearchDocumentViewModel` / `DocumentViewModel`) and the
   templates bind it via `textRender:TextView.SharedFoldingState`. The marked-lines

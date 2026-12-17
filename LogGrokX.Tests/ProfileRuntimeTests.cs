@@ -43,7 +43,8 @@ public class ProfileRuntimeTests
             {
                 var settings = ApplicationSettings.LoadFromFile(settingsPath);
                 settings.SelectedProfile = "Venn";
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.IsMergedView = true;
                 foreach (var path in paths)
                 {
@@ -129,7 +130,8 @@ public class ProfileRuntimeTests
                     Profiles = [levelProfile, sourceProfile],
                     SelectedProfile = "Level"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.IsMergedView = true;
                 main.AddDocument(path);
                 var merged = main.MergedViewModel;
@@ -189,7 +191,8 @@ public class ProfileRuntimeTests
                     "Settings:\n  Profiles:\n    - Name: Broken\n      LogFormats:\n" +
                     "        - Regex: '^(?<Level>[A-Z]+) (?<Message>.*)$'\n          IndexedFields:\n            - Levl\n");
                 var settings = ApplicationSettings.LoadFromFile(settingsPath);
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
 
                 main.AddDocument(path);
 
@@ -244,7 +247,8 @@ public class ProfileRuntimeTests
                 File.WriteAllText(settingsPath, yaml);
                 File.WriteAllText(logPath, "2026-01-02 03:04:05.678 INFO main App hello\n");
                 var settings = ApplicationSettings.LoadFromFile(settingsPath);
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
 
                 main.AddDocument(logPath);
 
@@ -300,7 +304,8 @@ public class ProfileRuntimeTests
                     "2026-07-22 9:01:02.125 - [INFO] - [123:456:790:M:U] - third"
                 ]);
                 var settings = ApplicationSettings.LoadFromFile(settingsPath);
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.SelectedProfile = main.Profiles.Single(profile => profile.Name == "Venn");
                 main.AddDocument(path);
                 var document = main.CurrentDocument!;
@@ -360,7 +365,8 @@ public class ProfileRuntimeTests
                         Profile("Text", "^(?'Text'.*)", "Blue")],
                     SelectedProfile = "Structured"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.IsMergedView = true;
                 main.AddDocument(path);
                 var first = main.CurrentDocument!;
@@ -412,7 +418,8 @@ public class ProfileRuntimeTests
                     Profiles = [Profile("Active", "^(?'Message'.*)", "Red")],
                     SelectedProfile = "Active"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var original = main.CurrentDocument!;
                 WaitFor(() => !original.LogViewModel.IsLoading);
@@ -444,7 +451,8 @@ public class ProfileRuntimeTests
                     Profiles = [Profile("Active", "^(?'Message'.*)", "Red")],
                     SelectedProfile = "Active"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var original = main.CurrentDocument!;
                 WaitFor(() => !original.LogViewModel.IsLoading);
@@ -491,7 +499,8 @@ public class ProfileRuntimeTests
                         Profile("Invalid", "^(?'Text'.*)", "invalid-color")],
                     SelectedProfile = "Valid"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var document = main.CurrentDocument!;
                 WaitFor(() => !document.LogViewModel.IsLoading);
@@ -519,7 +528,8 @@ public class ProfileRuntimeTests
             Trace.Listeners.Add(listener);
             try
             {
-                using var main = CreateMain(InvalidFormatSettings());
+                using var testApp = new TestServices.TestApp(InvalidFormatSettings());
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var document = main.CurrentDocument!;
                 WaitFor(() => !document.LogViewModel.IsLoading);
@@ -555,7 +565,8 @@ public class ProfileRuntimeTests
             try
             {
                 var dialogs = new NestedLoopDialogs(TimeSpan.FromMilliseconds(700));
-                using var main = TestServices.CreateMain(settings, dialogs: dialogs);
+                using var testApp = new TestServices.TestApp(settings, dialogs: dialogs);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 WaitFor(() => !main.CurrentDocument!.LogViewModel.IsLoading);
                 var comboBox = new ComboBox
@@ -627,7 +638,8 @@ public class ProfileRuntimeTests
             settings.SelectedProfile = "Broken";
             try
             {
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 Assert.AreEqual("Default", main.SelectedProfile.Name);
                 Assert.AreSame(main.Profiles[0], main.SelectedProfile);
 
@@ -665,7 +677,8 @@ public class ProfileRuntimeTests
                         Profile("Removed", "^(?'Message'.*)", "Red")],
                     SelectedProfile = "Active"
                 };
-                using var main = CreateMain(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var main = testApp.Main;
                 main.AddDocument(path);
                 var original = main.CurrentDocument!;
                 WaitFor(() => !original.LogViewModel.IsLoading);
@@ -756,8 +769,6 @@ public class ProfileRuntimeTests
         }],
         SelectedProfile = "Valid"
     };
-
-    private static MainWindowViewModel CreateMain(ApplicationSettings settings) => TestServices.CreateMain(settings);
 
     private static void WaitFor(Func<bool> ready)
     {
