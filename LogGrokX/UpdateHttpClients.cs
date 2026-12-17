@@ -23,6 +23,7 @@ public sealed class UpdateHttpClients : IDisposable
         _handler = handler;
         Metadata = Create(TimeSpan.FromSeconds(10));
         Assets = Create(Timeout.InfiniteTimeSpan);
+        // Only buffered responses (SHA256SUMS.txt) use this limit. The installer streams with ResponseHeadersRead.
         Assets.MaxResponseContentBufferSize = 128 * 1024;
     }
 

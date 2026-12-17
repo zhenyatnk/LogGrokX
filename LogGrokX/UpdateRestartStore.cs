@@ -8,6 +8,10 @@ using LogGrokX.Platform;
 
 namespace LogGrokX;
 
+/// <summary>
+/// Serializes reads and writes for callers sharing this instance within one process.
+/// Separate instances and processes can still read the same restart state.
+/// </summary>
 public sealed class UpdateRestartStore(Func<string, string> getPath, string currentVersion)
 {
     private const string PendingReleaseFile = "pending-update.json";

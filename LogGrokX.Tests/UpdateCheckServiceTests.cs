@@ -303,11 +303,14 @@ public sealed class UpdateCheckServiceTests
     }
 
     [TestMethod]
-    public async Task DownloadInstallerAsyncTimesOutWhileReadingBody()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DownloadInstallerAsyncTimesOutWhileReadingBody(bool checksum)
     {
         using var fixture = new Fixture(downloadTimeout: TimeSpan.FromSeconds(1));
         using var stream = new StalledStream();
-        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
+        if (checksum) fixture.ExpectInstaller();
+        fixture.Expect(fixture.Release.Assets[checksum ? ChecksumName : fixture.InstallerName], () => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StreamContent(stream)
         });
@@ -316,7 +319,46 @@ public sealed class UpdateCheckServiceTests
             () => fixture.DownloadAsync().WaitAsync(TimeSpan.FromSeconds(10)));
 
         Assert.AreEqual(Strings.Get("UpdateDownloadTimeout"), exception.Message);
-        Assert.IsTrue(stream.ReadStarted);
+        Assert.IsTrue(stream.ReadStarted.Task.IsCompletedSuccessfully);
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposedClientIsCancellationOnlyDuringShutdown(bool shutdown)
+    {
+        using var fixture = new Fixture();
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () =>
+        {
+            if (shutdown) fixture.Service.Dispose();
+            throw new ObjectDisposedException(nameof(HttpClient));
+        });
+
+        if (shutdown)
+            await Assert.ThrowsAsync<OperationCanceledException>(() => fixture.DownloadAsync());
+        else
+            await Assert.ThrowsExactlyAsync<ObjectDisposedException>(() => fixture.DownloadAsync());
+        fixture.AssertDownloadDiscarded();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task DisposingUpdaterCancelsInFlightDownloadAndDiscardsPartialFile(bool checksum)
+    {
+        using var fixture = new Fixture();
+        using var stream = new StalledStream();
+        if (checksum) fixture.ExpectInstaller();
+        fixture.Expect(fixture.Release.Assets[checksum ? ChecksumName : fixture.InstallerName],
+            () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(stream) });
+        var download = fixture.DownloadAsync();
+        await stream.ReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        fixture.Service.Dispose();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => download.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(download.IsCanceled);
         fixture.AssertDownloadDiscarded();
     }
 
@@ -606,11 +648,11 @@ public sealed class UpdateCheckServiceTests
 
     private sealed class StalledStream : MemoryStream
     {
-        public bool ReadStarted { get; private set; }
+        public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            ReadStarted = true;
+            ReadStarted.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             return 0;
         }

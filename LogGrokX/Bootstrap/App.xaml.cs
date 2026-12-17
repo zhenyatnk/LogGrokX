@@ -88,7 +88,9 @@ namespace LogGrokX.Bootstrap
         protected override void OnExit(ExitEventArgs e)
         {
             base.OnExit(e);
-            _container.Resolve<UpdateCheckService>().LaunchPendingInstaller();
+            var updates = _container.Resolve<UpdateCheckService>();
+            updates.LaunchPendingInstaller();
+            updates.Dispose();
             _container.Resolve<SearchAutocompleteCache>().Save();
             _container.Resolve<SavedSearchPatternStore>().Save();
             _container.Dispose();

@@ -59,6 +59,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly string _installDirectory;
     private readonly Action<ProcessStartInfo> _startProcess;
     private readonly TimeSpan _downloadTimeout;
+    private readonly CancellationTokenSource _shutdown = new();
     private IUiTimer? _checkTimer;
     private bool _disposed;
     private bool _restartAfterInstall;
@@ -131,7 +132,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
         _disposed = true;
+        _shutdown.Cancel();
+        _shutdown.Dispose();
         _checkTimer?.Dispose();
         _checkTimer = null;
     }
@@ -345,9 +349,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public async Task DownloadInstallerAsync(ReleaseInfo release, IProgress<double> progress, CancellationToken cancellationToken)
     {
+        var shutdown = _shutdown.Token;
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown);
         SetAvailableRelease(release);
         SetStatus(new UpdateStatus(UpdateState.Downloading, release.Tag, 0));
-        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         download.CancelAfter(_downloadTimeout);
         var token = download.Token;
         string? partialPath = null;
@@ -417,7 +422,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
             ready = true;
             SetStatus(new UpdateStatus(UpdateState.Ready, release.Tag, 100));
         }
-        catch (OperationCanceledException e) when (download.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (ObjectDisposedException e) when (shutdown.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Update service stopped.", e, shutdown);
+        }
+        catch (OperationCanceledException e) when (download.IsCancellationRequested &&
+            !cancellationToken.IsCancellationRequested && !shutdown.IsCancellationRequested)
         {
             throw new TimeoutException(Strings.Get("UpdateDownloadTimeout"), e);
         }
@@ -628,6 +638,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     {
         for (var redirects = 0; redirects < 5; redirects++)
         {
+            token.ThrowIfCancellationRequested();
             var response = await client.GetAsync(uri, completion, token);
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or
                 HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect))
