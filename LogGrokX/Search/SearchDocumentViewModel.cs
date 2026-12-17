@@ -19,31 +19,24 @@ using LogGrokX.Filter;
 
 namespace LogGrokX.Search
 {
-    public class SearchDocumentViewModel : ViewModelBase, ISearchDocument
+    public class SearchDocumentViewModel : SearchResultsViewModel<LineViewModel>, ISearchDocument
     {
-        public const int MatchBucketCount = 1000;
+        protected override int MatchCount => Lines.Count;
+        protected override int GetMatchLine(LineViewModel line) => line.Index;
 
         private readonly LogGridModel _gridModel;
         private SearchPattern _searchPattern;
         private bool[] _matchBuckets = Array.Empty<bool>();
         
         public Action<int>? NavigateToIndexRequested { get; set; }
-        private  bool _isIndeterminateProgress;
 
         private readonly object _cancellationTokenSourceLock = new();
         private CancellationTokenSource? _currentSearchCancellationTokenSource;
-        private bool _isSearching;
-        private double _progress;
-        private string? _searchError;
-        private Regex? _highlightRegex;
         private readonly FilterSettings _filterSettings;
      
         private SubIndexer? _currentSearchIndexer;
         private IIndexedLinesProvider? _currentFilteredResults;
         private int? _currentItemIndex;
-        private IEnumerable<object>? _selectedItems;
-        private const int MaxSelectedMatchLines = 4096;
-        private IReadOnlyList<int> _selectedMatchLines = Array.Empty<int>();
         private readonly LogModelFacade _logModelFacade;
         private readonly TimeIndex _timeIndex;
         private SearchLineIndex? _currentSearchLineIndex;
@@ -110,20 +103,6 @@ namespace LogGrokX.Search
             }
         }
 
-        public string MatchCounterText
-        {
-            get
-            {
-                var count = Lines.Count;
-                if (count == 0)
-                    return string.Empty;
-
-                return CurrentItemIndex is { } current
-                    ? Strings.Format("MatchPosition", current + 1, count)
-                    : Strings.Format("MatchCount", count);
-            }
-        }
-
         public void FindNext() => MoveMatch(1, -1);
 
         public void FindPrevious() => MoveMatch(-1, -1);
@@ -151,12 +130,7 @@ namespace LogGrokX.Search
                 return;
             }
 
-            var current = CurrentItemIndex ?? (direction > 0 ? -1 : 0);
-            var next = current + direction;
-            if (next >= count) next = 0;
-            if (next < 0) next = count - 1;
-
-            SelectMatch(next);
+            SelectMatch(NextIndex(direction));
         }
 
         private void SelectMatch(int resultIndex)
@@ -179,36 +153,6 @@ namespace LogGrokX.Search
 
         public NavigateToLineRequest NavigateToLineRequest { get; } = new();
 
-        public bool IsIndeterminateProgress
-        {
-            get => _isIndeterminateProgress;
-            set => SetAndRaiseIfChanged(ref _isIndeterminateProgress, value); 
-        }
-
-        public bool IsSearching         
-        {
-            get => _isSearching;
-            set => SetAndRaiseIfChanged(ref _isSearching, value); 
-        }
-
-        public double SearchProgress 
-        {
-            get => _progress;
-            set => SetAndRaiseIfChanged(ref _progress, value); 
-        }
-
-        public Regex? HighlightRegex
-        {
-            get => _highlightRegex;
-            set => SetAndRaiseIfChanged(ref _highlightRegex, value);
-        }
-
-        public string? SearchError
-        {
-            get => _searchError;
-            private set => SetAndRaiseIfChanged(ref _searchError, value);
-        }
-
         public GrowingLogLinesCollection Lines { get; } = 
             new(new List<ItemViewModel>(), new List<ItemViewModel>());
         
@@ -226,7 +170,7 @@ namespace LogGrokX.Search
             }
         }
 
-        public int? CurrentItemIndex
+        public override int? CurrentItemIndex
         {
             get => _currentItemIndex;
             set
@@ -245,28 +189,6 @@ namespace LogGrokX.Search
         public BulkOperationService BulkOperations { get; }
 
         internal Task SearchUpdateTask { get; private set; } = Task.CompletedTask;
-
-        public IEnumerable<object>? SelectedItems
-        {
-            get => _selectedItems;
-            set
-            {
-                _selectedItems = value;
-                SelectedMatchLines = value?.OfType<LineViewModel>().Select(line => line.Index)
-                    .Take(MaxSelectedMatchLines).ToArray() ?? Array.Empty<int>();
-            }
-        }
-
-        public IReadOnlyList<int> SelectedMatchLines
-        {
-            get => _selectedMatchLines;
-            private set
-            {
-                if (_selectedMatchLines.SequenceEqual(value)) return;
-                _selectedMatchLines = value;
-                InvokePropertyChanged();
-            }
-        }
 
         public int CurrentMatchLine
         {
@@ -536,10 +458,7 @@ namespace LogGrokX.Search
                     originalLineNumbers.Fetch(start, buffer.AsSpan(0, count));
                     for (var i = 0; i < count; i++)
                     {
-                        var bucket = (int)((long)buffer[i] * MatchBucketCount / totalLines);
-                        if (bucket < 0) bucket = 0;
-                        if (bucket >= MatchBucketCount) bucket = MatchBucketCount - 1;
-                        buckets[bucket] = true;
+                        buckets[Bucket(buffer[i], totalLines)] = true;
                     }
                 }
             }

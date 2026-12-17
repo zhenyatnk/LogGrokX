@@ -11,8 +11,50 @@ namespace LogGrokX.Tests;
 [TestClass]
 public sealed class TimeRangeFilterViewModelTests
 {
+    [TestMethod]
+    public void RefreshResetsSingleHandlesButPreservesMergedSelection()
+    {
+        using var fixture = new Fixture();
+        fixture.Append(-1, -1, -1, -1);
+        var single = fixture.ViewModel;
+        var merged = new MergedView.MergedTimeRangeFilterViewModel();
+        single.Refresh();
+        merged.Refresh(single.TimeIndex, 4);
+        single.LowerValue = merged.LowerValue = 1;
+        Assert.AreEqual(single.SelectedRangeText, merged.SelectedRangeText);
+        var changes = 0;
+        merged.Changed += () => changes++;
+
+        single.Refresh();
+        merged.Refresh(single.TimeIndex, 4);
+
+        Assert.AreEqual(0d, single.LowerValue);
+        Assert.AreEqual(1d, merged.LowerValue);
+        Assert.AreEqual(0, changes);
+        merged.ResetCommand.Execute(null);
+        Assert.AreEqual(single.DurationText, merged.DurationText);
+        Assert.AreEqual(1, changes);
+    }
+
     private const long Second = TimeSpan.TicksPerSecond;
     private const long Start = 10 * TimeSpan.TicksPerHour;
+
+    [TestMethod]
+    [DataRow(61, "1:01.000")]
+    [DataRow(3661, "1:01:01.000")]
+    public void TimeLabelsIncludeBothEndpointsAndDurationInBothViews(int seconds, string duration)
+    {
+        using var fixture = new Fixture();
+        fixture.Append(Start, Start + seconds * Second);
+        var single = fixture.ViewModel;
+        single.Refresh();
+        var merged = new MergedView.MergedTimeRangeFilterViewModel();
+        merged.Refresh(single.TimeIndex, 2);
+
+        var expected = $"{TimestampParser.Format(Start)} - {TimestampParser.Format(Start + seconds * Second)} ({duration})";
+        Assert.AreEqual(expected, single.SelectedRangeText);
+        Assert.AreEqual(expected, merged.SelectedRangeText);
+    }
 
     [TestMethod]
     public void RefreshExpandsHandlesAndClampsAppliedFilterToTheGrownTimeIndex()

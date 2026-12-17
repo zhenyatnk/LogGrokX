@@ -15,9 +15,10 @@ using LogGrokX.Localization;
 
 namespace LogGrokX.MergedView
 {
-    public sealed class MergedSearchDocumentViewModel : ViewModelBase, ISearchDocument
+    public sealed class MergedSearchDocumentViewModel : SearchResultsViewModel<MergedLineViewModel>, ISearchDocument
     {
-        public const int MatchBucketCount = 1000;
+        protected override int MatchCount => _matchedIndices.Length;
+        protected override int GetMatchLine(MergedLineViewModel line) => line.MergedIndex;
 
         private readonly MergedViewModel _merged;
         private readonly object _ctsLock = new();
@@ -30,14 +31,6 @@ namespace LogGrokX.MergedView
         private SearchMatches? _cachedMatches;
         private bool[] _matchBuckets = Array.Empty<bool>();
         private int? _currentItemIndex;
-        private IEnumerable<object>? _selectedItems;
-        private const int MaxSelectedMatchLines = 4096;
-        private IReadOnlyList<int> _selectedMatchLines = Array.Empty<int>();
-        private Regex? _highlightRegex;
-        private bool _isSearching;
-        private bool _isIndeterminateProgress;
-        private double _searchProgress;
-        private string? _searchError;
 
         public MergedSearchDocumentViewModel(MergedViewModel merged, SearchPattern searchPattern)
         {
@@ -89,24 +82,11 @@ namespace LogGrokX.MergedView
             }
         }
 
-        public Regex? HighlightRegex
-        {
-            get => _highlightRegex;
-            private set => SetAndRaiseIfChanged(ref _highlightRegex, value);
-        }
-
         public bool[] MatchBuckets
         {
             get => _matchBuckets;
             private set => SetAndRaiseIfChanged(ref _matchBuckets, value);
         }
-
-        public string MatchCounterText =>
-            _matchedIndices.Length == 0
-                ? string.Empty
-                : CurrentItemIndex is { } current
-                    ? Strings.Format("MatchPosition", current + 1, _matchedIndices.Length)
-                    : Strings.Format("MatchCount", _matchedIndices.Length);
 
         public int CurrentMatchLine =>
             CurrentItemIndex is { } index && index >= 0 && index < _matchedIndices.Length
@@ -115,29 +95,7 @@ namespace LogGrokX.MergedView
 
         public BulkOperationService BulkOperations => _merged.BulkOperations;
 
-        public IEnumerable<object>? SelectedItems
-        {
-            get => _selectedItems;
-            set
-            {
-                _selectedItems = value;
-                SelectedMatchLines = value?.OfType<MergedLineViewModel>().Select(line => line.MergedIndex)
-                    .Take(MaxSelectedMatchLines).ToArray() ?? Array.Empty<int>();
-            }
-        }
-
-        public IReadOnlyList<int> SelectedMatchLines
-        {
-            get => _selectedMatchLines;
-            private set
-            {
-                if (_selectedMatchLines.SequenceEqual(value)) return;
-                _selectedMatchLines = value;
-                InvokePropertyChanged();
-            }
-        }
-
-        public int? CurrentItemIndex
+        public override int? CurrentItemIndex
         {
             get => _currentItemIndex;
             set
@@ -150,30 +108,6 @@ namespace LogGrokX.MergedView
                 InvokePropertyChanged(nameof(MatchCounterText));
                 InvokePropertyChanged(nameof(CurrentMatchLine));
             }
-        }
-
-        public bool IsSearching
-        {
-            get => _isSearching;
-            private set => SetAndRaiseIfChanged(ref _isSearching, value);
-        }
-
-        public bool IsIndeterminateProgress
-        {
-            get => _isIndeterminateProgress;
-            private set => SetAndRaiseIfChanged(ref _isIndeterminateProgress, value);
-        }
-
-        public double SearchProgress
-        {
-            get => _searchProgress;
-            private set => SetAndRaiseIfChanged(ref _searchProgress, value);
-        }
-
-        public string? SearchError
-        {
-            get => _searchError;
-            private set => SetAndRaiseIfChanged(ref _searchError, value);
         }
 
         public void FindNext() => MoveMatch(1);
@@ -354,10 +288,7 @@ namespace LogGrokX.MergedView
 
             foreach (var index in _matchedIndices)
             {
-                var bucket = (int)((long)MapToFull(index) * MatchBucketCount / total);
-                if (bucket < 0) bucket = 0;
-                if (bucket >= MatchBucketCount) bucket = MatchBucketCount - 1;
-                buckets[bucket] = true;
+                buckets[Bucket(MapToFull(index), total)] = true;
             }
 
             return buckets;
@@ -369,12 +300,7 @@ namespace LogGrokX.MergedView
             if (count == 0)
                 return;
 
-            var current = CurrentItemIndex ?? (direction > 0 ? -1 : 0);
-            var next = current + direction;
-            if (next >= count) next = 0;
-            if (next < 0) next = count - 1;
-
-            SelectMatch(next);
+            SelectMatch(NextIndex(direction));
         }
 
         private void SelectMatch(int resultIndex)

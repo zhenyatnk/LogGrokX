@@ -42,6 +42,12 @@ internal sealed class ProfileYamlConfigurationSource : YamlConfigurationSource
             {
                 base.Load(buffer);
 
+                // Use the same fallback for unparseable and non-positive sizes before configuration binding.
+                const string sizeKey = "Settings:ViewSettings:BigLineSize";
+                if (Data.TryGetValue(sizeKey, out var size) &&
+                    !int.TryParse(size, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                    Data[sizeKey] = "0";
+
                 buffer.Position = 0;
                 using var reader = new StreamReader(buffer);
                 var yaml = new YamlStream();
