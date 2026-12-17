@@ -18,51 +18,16 @@ public sealed class ValueMapper
     {
         _lists = (lists ?? Enumerable.Empty<ValueMappingList>())
             .Where(list => list.Enabled && list.Items.Any(item => !string.IsNullOrEmpty(item.Value)))
-            .ToList();
+            .Select(list => new ValueMappingList
+            {
+                IgnoreCase = list.IgnoreCase,
+                Fields = list.Fields.ToArray(),
+                Items = list.Items.Select(item => new ValueMappingItem { Value = item.Value, Mapping = item.Mapping }).ToArray()
+            }).ToList();
         _wholeLineMapper = CreateMapper(null);
     }
 
     public static ValueMapper Empty { get; } = new(null);
-
-    private static readonly List<WeakReference<Action>> CurrentChangedHandlers = new();
-    private static ValueMapper _current = Empty;
-
-    public static ValueMapper Current
-    {
-        get => _current;
-        set
-        {
-            _current = value;
-            CurrentVersion++;
-            RaiseCurrentChanged();
-        }
-    }
-
-    public static int CurrentVersion { get; private set; }
-
-    public static event Action CurrentChanged
-    {
-        add
-        {
-            if (value == null)
-                return;
-            lock (CurrentChangedHandlers)
-                CurrentChangedHandlers.Add(new WeakReference<Action>(value));
-        }
-        remove
-        {
-            if (value == null)
-                return;
-
-            lock (CurrentChangedHandlers)
-            {
-                var index = CurrentChangedHandlers.FindLastIndex(reference =>
-                    reference.TryGetTarget(out var handler) && handler == value);
-                if (index >= 0)
-                    CurrentChangedHandlers.RemoveAt(index);
-            }
-        }
-    }
 
     public bool IsEmpty => _lists.Count == 0;
 
@@ -95,29 +60,6 @@ public sealed class ValueMapper
                fields.Any(f => string.Equals(f.Trim(), fieldName, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static void RaiseCurrentChanged()
-    {
-        List<WeakReference<Action>>? dead = null;
-        Action[] targets;
-        lock (CurrentChangedHandlers)
-        {
-            targets = new Action[CurrentChangedHandlers.Count];
-            for (var i = 0; i < CurrentChangedHandlers.Count; i++)
-            {
-                if (CurrentChangedHandlers[i].TryGetTarget(out var target))
-                    targets[i] = target;
-                else
-                    (dead ??= new List<WeakReference<Action>>()).Add(CurrentChangedHandlers[i]);
-            }
-
-            if (dead != null)
-                foreach (var weak in dead)
-                    CurrentChangedHandlers.Remove(weak);
-        }
-
-        foreach (var target in targets)
-            target?.Invoke();
-    }
 }
 
 public sealed class FieldValueMapper

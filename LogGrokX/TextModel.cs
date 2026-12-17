@@ -380,13 +380,12 @@ public class TextModel : IReadOnlyList<StringRange>
         }
     }
 
-    public TextModel(int uniqueId, string source) : this(uniqueId, source, false) { }
+    public TextModel(int uniqueId, string source) : this(uniqueId, source, false, TextOptions.Default) { }
 
-    internal TextModel(int uniqueId, string source, bool enableOriginalTextSearch)
+    internal TextModel(int uniqueId, string source, bool enableOriginalTextSearch, TextOptions viewSettings)
     {
         UniqueId = uniqueId;
         var structuredRanges = TextOperations.GetStructuredRanges(source);
-        var viewSettings = ApplicationSettings.Instance().ViewSettings;
         if (structuredRanges.Count != 0)
         {
             if (enableOriginalTextSearch)

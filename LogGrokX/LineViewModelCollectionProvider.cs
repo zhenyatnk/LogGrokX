@@ -66,7 +66,7 @@ namespace LogGrokX
                 indexAndString => 
                     new LineViewModel(indexAndString.index, indexAndString.str, _lineParser,
                         _markedLines, _transformationPerformer, _displaySettings,
-                        valueMappersResolver: () => ValueMapper.Current.ForFields(_fieldNames),
+                        valueMappersResolver: mapper => mapper.ForFields(_fieldNames),
                         decodedParts: _decodedParts, isReadUnavailable: _lineProvider.HasReadError));
         }
 

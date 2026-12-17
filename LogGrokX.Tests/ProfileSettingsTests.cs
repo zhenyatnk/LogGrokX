@@ -20,20 +20,17 @@ namespace LogGrokX.Tests;
 public class ProfileSettingsTests
 {
     private string _path = string.Empty;
-    private BinaryDetectionOptions _initialBinaryDetection = BinaryDetectionOptions.All;
 
     [TestInitialize]
     public void Setup()
     {
         _path = Path.Combine(Path.GetTempPath(), $"loggrokx-profiles-{Guid.NewGuid():N}.yaml");
-        _initialBinaryDetection = BinaryDetectionOptions.Current;
     }
 
     [TestCleanup]
     public void Cleanup()
     {
         File.Delete(_path);
-        BinaryDetectionOptions.Current = _initialBinaryDetection;
     }
 
     [TestMethod]
@@ -448,7 +445,30 @@ public class ProfileSettingsTests
         using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         settings.ProfilesChanged += () => changed.TrySetResult();
-        File.WriteAllText(_path, "Settings:\n  SelectedProfile: Second\n  Profiles:\n    - Name: Second\n  ViewSettings:\n    DetectBinary: false\n    DetectPem: false\n    DetectBase64: false\n    DetectHex: false\n");
+        var published = new TaskCompletionSource<SettingsSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.Monitor.Changed += () => published.TrySetResult(settings.Monitor.Current);
+        File.WriteAllText(_path, """
+            Settings:
+              SelectedProfile: Second
+              Profiles:
+                - Name: Second
+              ViewSettings:
+                DetectBinary: false
+                DetectPem: false
+                DetectBase64: false
+                DetectHex: false
+              SymbolSettings:
+                SymbolPath: new-path
+              ValueMappings:
+                - Name: codes
+                  Items:
+                    - Value: abc
+                      Mapping: expanded
+            """);
+        var snapshot = await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(BinaryDetectionOptions.None, snapshot.Detection);
+        Assert.AreEqual("new-path", snapshot.Symbols.SymbolPath);
+        Assert.AreEqual("abc(expanded)", snapshot.Mapper.ForField(null).Map("abc"));
         await changed.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual("Second", settings.GetSelectedProfile().Name);
         Assert.IsFalse(settings.ViewSettings.DetectBinary);

@@ -33,18 +33,18 @@ namespace LogGrokX
             Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
 
-        public static StringRange Normalize(StringRange stringRange, ViewSettings settings)
+        public static StringRange Normalize(StringRange stringRange, TextOptions settings)
         {
             return stringRange.Length < settings.BigLineSize
                 ? stringRange
                 : StringRange.FromString(Normalize(stringRange.ToString(), settings));
         }
 
-        public static string Normalize(string source, ViewSettings settings)
+        public static string Normalize(string source, TextOptions settings)
         {
             return (source.Length < settings.BigLineSize ? source : FormatLongString(source.TrimEnd('\0'), settings)).TrimEnd();
         }
-        private static string FormatLongString(string source, ViewSettings settings)
+        private static string FormatLongString(string source, TextOptions settings)
         {
             var lines = 
                 source.Split(Environment.NewLine);
@@ -81,7 +81,7 @@ namespace LogGrokX
             return sb.ToString();
         }
 
-        private static string BreakLongString(string source, ViewSettings settings)
+        private static string BreakLongString(string source, TextOptions settings)
         {
             var sb = new StringBuilder();
             for (var i = 0; i <= source.Length / settings.BigLineSize; ++i)

@@ -103,7 +103,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), dialogs, documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
+            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
             new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
 
         viewModel.OpenSettings.Execute(null);
@@ -126,7 +126,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
+            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
             new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
 
         viewModel.ShowTimelineAtBottomCommand.Execute(null);
@@ -160,7 +160,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             new Theme(), new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher()),
+            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
             indicator, updates, new BulkOperationService(new ManualDispatcher()));
         var baseTitle = viewModel.WindowTitle;
         var updateTextChanges = 0;

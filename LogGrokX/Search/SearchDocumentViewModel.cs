@@ -312,7 +312,7 @@ namespace LogGrokX.Search
                     filteredLineWithOriginalLineNumber, indexAndString =>
                         new LineViewModel(indexAndString.originalLogLineNumber, indexAndString.str, lineParser, 
                             _markedLines, _transformationPerformer, _displaySettings,
-                            valueMappersResolver: () => ValueMapper.Current.ForFields(fieldNames),
+                            valueMappersResolver: mapper => mapper.ForFields(fieldNames),
                             decodedParts: _decodedParts, isReadUnavailable: _logModelFacade.HasReadError));
         } 
         

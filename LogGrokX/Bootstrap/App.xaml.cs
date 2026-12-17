@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using System.Windows;
 using DryIoc;
@@ -18,6 +19,8 @@ namespace LogGrokX.Bootstrap
 {
     public partial class App
     {
+        internal const string SymbolClientKey = "Symbols";
+
         private readonly Container _container;
         public App()
         {
@@ -97,19 +100,27 @@ namespace LogGrokX.Bootstrap
         {
             // ApplicationSettings is IDisposable (stops the file watcher), but the process-wide instance is owned
             // by ApplicationSettings.Instance(), not by the container.
-            container.RegisterDelegate(ApplicationSettings.Instance, setup: Setup.With(allowDisposableTransient: true));
+            container.RegisterInstance(ApplicationSettings.Instance(), setup: Setup.With(preventDisposal: true));
             container.Register<MainWindowViewModel>(Reuse.Singleton);
             container.Register<BulkOperationService>(Reuse.Singleton);
             container.Register<SearchAutocompleteCache>(Reuse.Singleton); 
             container.Register<SavedSearchPatternStore>(Reuse.Singleton);
             container.RegisterInstance<IUiDispatcher>(dispatcher);
+            container.RegisterDelegate(c => c.Resolve<ApplicationSettings>().Monitor, Reuse.Singleton);
             container.Register<DisplaySettingsMonitor>(Reuse.Singleton,
-                Made.Of(() => new DisplaySettingsMonitor(Arg.Of<IUiDispatcher>(), Arg.Of<CallStackSymbolService>())));
+                Made.Of(() => new DisplaySettingsMonitor(Arg.Of<IUiDispatcher>(), Arg.Of<SettingsMonitor>(), Arg.Of<CallStackSymbolService>())));
             container.Register<ISymbolReader, DbgHelpSymbolReader>(Reuse.Singleton);
             container.Register<ICallStackPresenter, WpfCallStackPresenter>(Reuse.Singleton);
+            container.RegisterDelegate(_ =>
+            {
+                var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+                var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(5) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Microsoft-Symbol-Server/10.0.0.0");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
+                return client;
+            }, Reuse.Singleton, serviceKey: SymbolClientKey);
             container.Register<CallStackSymbolService>(Reuse.Singleton,
-                Made.Of(() => new CallStackSymbolService(Arg.Of<ISymbolReader>(), Arg.Of<ICallStackPresenter>(),
-                    Arg.Of<IDesktopService>(), Arg.Of<IUiDispatcher>())));
+                made: Parameters.Of.Type<HttpClient>(serviceKey: SymbolClientKey));
             container.RegisterInstance<IDesktopService>(desktop);
             container.Register<IUpdatePresenter, WpfUpdatePresenter>(Reuse.Singleton);
             container.Register<IAppDialogs, WpfAppDialogs>(Reuse.Singleton);

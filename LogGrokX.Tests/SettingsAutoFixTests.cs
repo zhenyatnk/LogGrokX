@@ -347,7 +347,6 @@ public sealed class SettingsAutoFixTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"loggrokx-autofix-{Guid.NewGuid():N}.yaml");
         File.WriteAllText(path, "Settings:\n  ViewSettings:\n    TimelineAtTop: false\n");
-        var previousMapper = ValueMapper.Current;
         try
         {
             var settings = ApplicationSettings.LoadFromFile(path);
@@ -358,7 +357,6 @@ public sealed class SettingsAutoFixTests
         }
         finally
         {
-            ValueMapper.Current = previousMapper;
             File.Delete(path);
         }
     }

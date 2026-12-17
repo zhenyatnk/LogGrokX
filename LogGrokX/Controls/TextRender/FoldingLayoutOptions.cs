@@ -11,12 +11,14 @@ public sealed class FoldingLayoutOptions
     public bool UseMessageGutter
     {
         get => _useMessageGutter;
-        set
-        {
-            if (_useMessageGutter == value) return;
-            _useMessageGutter = value;
-            Changed?.Invoke(this, EventArgs.Empty);
-        }
+        set => UpdateMessageGutter(value)?.Invoke();
+    }
+
+    internal Action? UpdateMessageGutter(bool value)
+    {
+        if (_useMessageGutter == value) return null;
+        _useMessageGutter = value;
+        return () => Changed?.Invoke(this, EventArgs.Empty);
     }
 
     public event EventHandler? Changed;
