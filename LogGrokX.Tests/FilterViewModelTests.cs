@@ -22,6 +22,29 @@ namespace LogGrokX.Tests;
 [TestClass]
 public class FilterViewModelTests
 {
+    [STATestMethod]
+    public async Task ExcludeAllButBuildsRemovableChipsAndMergedViewSkipsMissingFields()
+    {
+        var indexer = new TestIndexer(["INFO", "WARN", "ERROR"]);
+        var meta = new LogMetaInformation(new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] });
+        var filters = new FilterSettings(indexer, meta);
+        var operations = new BulkOperationService(new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher));
+        var command = new ExclusionCommand((field, allBut) => SelectionExclusion.ApplyAsync<string>(
+            new[] { "WARN", "WARN" }, 2, this, operations, value => value, field, filters, allBut), true);
+        await command.ExecuteAsync(0);
+        CollectionAssert.AreEquivalent(new[] { "INFO", "ERROR" }, filters.Exclusions[0].ToArray());
+
+        filters.SetExclusions(1, ["old field"]);
+        var chips = new List<FilterChipViewModel>();
+        FilterChipViewModel.Refresh(chips, filters, meta, skipUnknownFields: false);
+        Assert.AreEqual(2, chips.Count);
+        FilterChipViewModel.Refresh(chips, filters, meta, skipUnknownFields: true);
+        Assert.AreEqual("Level", chips.Single().FieldName);
+        chips.Single().RemoveCommand.Execute(null);
+        Assert.IsFalse(filters.Exclusions.ContainsKey(0));
+        Assert.IsTrue(filters.Exclusions.ContainsKey(1));
+    }
+
     [TestMethod]
     public void ExclusionSnapshotsAreStableAcrossEdits()
     {

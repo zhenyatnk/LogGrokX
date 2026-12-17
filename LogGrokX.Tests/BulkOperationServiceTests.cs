@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
+using LogGrokX.Data;
+using LogGrokX.Data.Index;
+using LogGrokX.Filter;
 using LogGrokX.Platform;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -108,6 +112,39 @@ public sealed class BulkOperationServiceTests
         operations.Complete(second);
         Assert.IsFalse(operations.IsActive);
         Assert.IsFalse(operations.IsIndicatorVisible);
+    }
+
+    [TestMethod]
+    public async Task ExclusionCommandPropagatesErrorsAndCompletesOperation()
+    {
+        using var indexer = new Indexer();
+        var filters = new FilterSettings(indexer, LogMetaInformation.CreateTextFileMetaInformation());
+        var operations = new BulkOperationService(new ManualDispatcher());
+        var command = new ExclusionCommand((field, allBut) => SelectionExclusion.ApplyAsync<string>(
+            new[] { "one", "two" }, 2, this, operations,
+            value => value == "one" ? value : throw new InvalidOperationException(), field, filters, allBut), false);
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => command.ExecuteAsync(0));
+
+        Assert.IsFalse(operations.IsActive);
+        Assert.IsFalse(filters.HaveExclusions);
+    }
+
+    [TestMethod]
+    public async Task ExclusionSkipsOtherRowsAndNeverAppliesCancelledSelection()
+    {
+        using var indexer = new Indexer();
+        var filters = new FilterSettings(indexer, LogMetaInformation.CreateTextFileMetaInformation());
+        var operations = new BulkOperationService(new ManualDispatcher());
+        await SelectionExclusion.ApplyAsync<string>(new object[] { "one", "one", 5 }, 3, this, operations,
+            value => value, 2, filters, false);
+        Assert.AreEqual("one", filters.Exclusions[2].Single());
+
+        await SelectionExclusion.ApplyAsync<string>(new[] { "two" }, 1, this, operations,
+            value => { operations.Cancel(this); return value; }, 2, filters, false);
+
+        Assert.IsFalse(operations.IsActive);
+        Assert.AreEqual("one", filters.Exclusions[2].Single());
     }
 
     private sealed class ManualDispatcher : IUiDispatcher

@@ -51,6 +51,25 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void ExcludingSelectedColumnUsesIndexedFieldAndRemovingChipClearsIt()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var view = fixture.Main.Documents[0].LogViewModel;
+            var field = Array.IndexOf(view.MetaInformation.FieldNames, "Level");
+            Assert.AreNotEqual(field, view.MetaInformation.GetIndexedFieldIndexByFieldIndex(field));
+            view.SelectedItems = new[] { view.Lines[0] };
+            Assert.IsFalse(view.ExcludeCommand.CanExecute(null));
+            Assert.IsTrue(view.ExcludeCommand.CanExecute(field));
+            view.ExcludeCommand.Execute(field);
+            Assert.AreEqual("Level: INFO", view.ActiveFilters.Single().DisplayText);
+            view.ActiveFilters.Single().RemoveCommand.Execute(null);
+            Assert.IsFalse(view.HaveExclusions);
+        });
+    }
+
+    [TestMethod]
     public void FiltersReuseMergedOrderAndKeepFullTimelineAndPreviousSnapshot()
     {
         RunOnSta(() =>

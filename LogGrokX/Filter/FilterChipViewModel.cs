@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Input;
-using LogGrokX.Data.Index;
+using LogGrokX.Data;
 using LogGrokX.Localization;
 
 namespace LogGrokX.Filter
@@ -10,6 +10,22 @@ namespace LogGrokX.Filter
     {
         private readonly int _indexedComponentIndex;
         private readonly IFilterSettings _filterSettings;
+
+        internal static void Refresh(ICollection<FilterChipViewModel> chips, IFilterSettings filters,
+            LogMetaInformation meta, bool skipUnknownFields)
+        {
+            chips.Clear();
+            foreach (var (index, values) in filters.Exclusions)
+            {
+                var excluded = values.ToList();
+                if (excluded.Count == 0) continue;
+
+                var fieldName = meta.GetFieldNameByIndexedFieldIndex(index);
+                if (skipUnknownFields && string.IsNullOrEmpty(fieldName)) continue;
+
+                chips.Add(new FilterChipViewModel(fieldName, index, excluded, filters));
+            }
+        }
 
         public FilterChipViewModel(
             string fieldName,
