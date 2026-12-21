@@ -30,8 +30,6 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private const string ChecksumsAssetName = "SHA256SUMS.txt";
     private const string AvailableReleaseFile = "available-update.json";
     private const string LastCheckFile = "last-update-check.settings";
-    private const string PendingReleaseFile = "pending-update.json";
-    private const string RestartFilesFile = "update-restart.json";
     private const string SkippedVersionFile = "skipped-update.settings";
     private static readonly Regex ReleaseTagPattern = new(@"\A[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z");
     internal const string RestoreFilesArgument = "--restore-update";
@@ -46,6 +44,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private DateTime _apiRateLimitedUntilUtc = DateTime.MinValue;
 
     private readonly ApplicationSettings _settings;
+    private readonly UpdateRestartStore _restart;
     private (string Path, string Checksum, long Length)? _pendingInstaller;
     private ReleaseInfo? _availableRelease;
     private bool _isWindowOpen;
@@ -54,34 +53,36 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly IUpdatePresenter _presenter;
     private readonly IUiDispatcher _dispatcher;
     private readonly IApplicationLifetime _applicationLifetime;
-    private readonly Func<HttpMessageHandler> _createHandler;
+    private readonly UpdateHttpClients _clients;
     private readonly Func<string, string> _getDataFilePath;
     private readonly string _downloadDirectory;
     private readonly string _installDirectory;
     private readonly Action<ProcessStartInfo> _startProcess;
     private readonly TimeSpan _downloadTimeout;
+    private readonly CancellationTokenSource _shutdown = new();
     private IUiTimer? _checkTimer;
     private bool _disposed;
     private bool _restartAfterInstall;
 
     public UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime)
-        : this(settings, presenter, dispatcher, applicationLifetime, CreateHandler,
+        IApplicationLifetime applicationLifetime, UpdateHttpClients clients, UpdateRestartStore restart)
+        : this(settings, presenter, dispatcher, applicationLifetime, clients,
             HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
-            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10))
+            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10), restart)
     {
     }
 
     internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
-        IApplicationLifetime applicationLifetime, Func<HttpMessageHandler> createHandler,
+        IApplicationLifetime applicationLifetime, UpdateHttpClients clients,
         Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
-        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout)
+        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout, UpdateRestartStore restart)
     {
         _settings = settings;
+        _restart = restart;
         _presenter = presenter ?? throw new ArgumentNullException(nameof(presenter));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _applicationLifetime = applicationLifetime ?? throw new ArgumentNullException(nameof(applicationLifetime));
-        _createHandler = createHandler;
+        _clients = clients;
         _getDataFilePath = getDataFilePath;
         _downloadDirectory = downloadDirectory;
         _installDirectory = installDirectory;
@@ -131,7 +132,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
         _disposed = true;
+        _shutdown.Cancel();
+        _shutdown.Dispose();
         _checkTimer?.Dispose();
         _checkTimer = null;
     }
@@ -332,46 +336,6 @@ public class UpdateCheckService : IUpdateService, IDisposable
         }
     }
 
-    private void SavePendingRelease(ReleaseInfo release)
-    {
-        try
-        {
-            var pending = new PendingRelease(release.Tag, release.Notes, release.PageUrl);
-            File.WriteAllText(_getDataFilePath(PendingReleaseFile), JsonSerializer.Serialize(pending));
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save pending release notes: {e.Message}");
-        }
-    }
-
-    public static PendingRelease? TakePendingReleaseForCurrentVersion()
-    {
-        try
-        {
-            var path = HomeDirectoryPathProvider.GetDataFileFullPath(PendingReleaseFile);
-            if (!File.Exists(path))
-                return null;
-
-            var json = File.ReadAllText(path);
-            File.Delete(path);
-
-            var pending = JsonSerializer.Deserialize<PendingRelease>(json);
-            return pending != null &&
-                   string.Equals(NormalizeVersion(pending.Version), NormalizeVersion(BuildInfo.Version),
-                       StringComparison.OrdinalIgnoreCase)
-                ? pending
-                : null;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read pending release notes: {e.Message}");
-            return null;
-        }
-    }
-
-    private static string NormalizeVersion(string version) => version.Trim().TrimStart('v', 'V');
-
     public static string? GetInstallerAssetName(ReleaseInfo release)
     {
         if (!IsReleaseTag(release.Tag))
@@ -385,9 +349,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public async Task DownloadInstallerAsync(ReleaseInfo release, IProgress<double> progress, CancellationToken cancellationToken)
     {
+        var shutdown = _shutdown.Token;
+        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdown);
         SetAvailableRelease(release);
         SetStatus(new UpdateStatus(UpdateState.Downloading, release.Tag, 0));
-        using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         download.CancelAfter(_downloadTimeout);
         var token = download.Token;
         string? partialPath = null;
@@ -401,8 +366,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
             var path = Path.Combine(_downloadDirectory, assetName);
             partialPath = Path.Combine(_downloadDirectory, Path.GetRandomFileName());
 
-            using var client = CreateClient(Timeout.InfiniteTimeSpan);
-            client.MaxResponseContentBufferSize = 128 * 1024;
+            var client = _clients.Assets;
             using (var response = await GetAssetAsync(client, installerUri, HttpCompletionOption.ResponseHeadersRead, token))
             {
                 response.EnsureSuccessStatusCode();
@@ -454,11 +418,16 @@ public class UpdateCheckService : IUpdateService, IDisposable
             File.Move(partialPath, path, overwrite: true);
             partialPath = null;
             _pendingInstaller = (path, expected, length);
-            SavePendingRelease(release);
+            _restart.SavePendingRelease(release);
             ready = true;
             SetStatus(new UpdateStatus(UpdateState.Ready, release.Tag, 100));
         }
-        catch (OperationCanceledException e) when (download.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        catch (ObjectDisposedException e) when (shutdown.IsCancellationRequested)
+        {
+            throw new OperationCanceledException("Update service stopped.", e, shutdown);
+        }
+        catch (OperationCanceledException e) when (download.IsCancellationRequested &&
+            !cancellationToken.IsCancellationRequested && !shutdown.IsCancellationRequested)
         {
             throw new TimeoutException(Strings.Get("UpdateDownloadTimeout"), e);
         }
@@ -484,108 +453,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
             SetStatus(new UpdateStatus(UpdateState.Available, Status.Version, 0));
             return false;
         }
-        if (!TrySaveRestartDocuments(_getDataFilePath(RestartFilesFile), documents))
+        if (!_restart.TrySaveRestartDocuments(documents))
             return false;
 
         _restartAfterInstall = true;
         _applicationLifetime.Shutdown();
         return true;
-    }
-
-    internal static bool TrySaveRestartFiles(string fileName, IEnumerable<string> openFiles)
-    {
-        try
-        {
-            File.WriteAllText(fileName, JsonSerializer.Serialize(openFiles.ToArray()));
-            return true;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save files for update restart: {e.Message}");
-            return false;
-        }
-    }
-
-    internal static bool TrySaveRestartDocuments(string fileName, IEnumerable<UpdateRestartDocument> documents)
-    {
-        try
-        {
-            File.WriteAllText(fileName, JsonSerializer.Serialize(documents.ToArray()));
-            return true;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to save document state for update restart: {e.Message}");
-            return false;
-        }
-    }
-
-    public static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments() =>
-        TakeRestartDocuments(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
-
-    internal static IReadOnlyList<UpdateRestartDocument> TakeRestartDocuments(string fileName)
-    {
-        try
-        {
-            if (!File.Exists(fileName))
-                return [];
-            var json = File.ReadAllText(fileName);
-            File.Delete(fileName);
-            using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Array)
-                return [];
-
-            var states = new List<UpdateRestartDocument>();
-            foreach (var element in document.RootElement.EnumerateArray())
-            {
-                try
-                {
-                    var state = element.ValueKind switch
-                    {
-                        JsonValueKind.String when element.GetString() is { } path => new UpdateRestartDocument(path),
-                        JsonValueKind.Object => element.Deserialize<UpdateRestartDocument>(),
-                        _ => null
-                    };
-                    if (state == null || string.IsNullOrWhiteSpace(state.DocumentId))
-                        continue;
-                    states.Add(state with
-                    {
-                        Searches = (state.Searches ?? []).Where(search => search is { Pattern: not null }).ToArray(),
-                        MarkedLines = state.MarkedLines ?? []
-                    });
-                }
-                catch (JsonException e)
-                {
-                    Trace.TraceWarning($"Failed to read one document for update restart: {e.Message}");
-                }
-            }
-            return states;
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read document state for update restart: {e.Message}");
-            return [];
-        }
-    }
-
-    public static IReadOnlyList<string> TakeRestartFiles() =>
-        TakeRestartFiles(HomeDirectoryPathProvider.GetDataFileFullPath(RestartFilesFile));
-
-    internal static IReadOnlyList<string> TakeRestartFiles(string fileName)
-    {
-        try
-        {
-            if (!File.Exists(fileName))
-                return [];
-            var json = File.ReadAllText(fileName);
-            File.Delete(fileName);
-            return JsonSerializer.Deserialize<string[]>(json)?.Where(file => !string.IsNullOrWhiteSpace(file)).ToArray() ?? [];
-        }
-        catch (Exception e)
-        {
-            Trace.TraceWarning($"Failed to read files for update restart: {e.Message}");
-            return [];
-        }
     }
 
     public void LaunchPendingInstaller()
@@ -710,28 +583,11 @@ public class UpdateCheckService : IUpdateService, IDisposable
             .Any(folder => _installDirectory.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
     }
 
-    private HttpClient CreateClient(TimeSpan timeout)
-    {
-        var client = new HttpClient(_createHandler(), disposeHandler: true) { Timeout = timeout };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
-        return client;
-    }
-
-    // Corporate proxies often require NTLM/Kerberos authentication (HTTP 407).
-    // Use the system proxy and pass the current Windows user's credentials to it.
-    internal static SocketsHttpHandler CreateHandler() => new()
-    {
-        AllowAutoRedirect = false,
-        UseProxy = true,
-        DefaultProxyCredentials = CredentialCache.DefaultCredentials
-    };
-
     // Resolves the latest release tag from the redirect of https://github.com/.../releases/latest
     // (-> .../releases/tag/<tag>). Falls back to the API only if the redirect cannot be parsed.
     private async Task<string?> GetLatestTagAsync()
     {
-        using (var client = CreateClient(TimeSpan.FromSeconds(10)))
-        using (var response = await client.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
+        using (var response = await _clients.Metadata.GetAsync(LatestReleasePageUrl, HttpCompletionOption.ResponseHeadersRead))
         {
             var location = response.Headers.Location;
             if (location != null && !location.IsAbsoluteUri)
@@ -782,6 +638,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     {
         for (var redirects = 0; redirects < 5; redirects++)
         {
+            token.ThrowIfCancellationRequested();
             var response = await client.GetAsync(uri, completion, token);
             if (response.StatusCode is not (HttpStatusCode.MovedPermanently or HttpStatusCode.Found or
                 HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect))
@@ -823,10 +680,9 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
         try
         {
-            using var client = CreateClient(TimeSpan.FromSeconds(10));
-            client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-
-            using var response = await client.GetAsync(url);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await _clients.Metadata.SendAsync(request);
             if (!response.IsSuccessStatusCode)
             {
                 // Status is checked without EnsureSuccessStatusCode to avoid first-chance exceptions in the log.

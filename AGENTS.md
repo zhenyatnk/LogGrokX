@@ -265,7 +265,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   any release and prompt when updates are enabled.
   When an installer is downloaded, its release notes are saved to
   `%LOCALAPPDATA%\LogGrokX\Data\pending-update.json`; on the next launch
-  `App.OnStartup` calls `UpdateCheckService.TakePendingReleaseForCurrentVersion`,
+  `App.OnStartup` calls `UpdateRestartStore.TakePendingReleaseForCurrentVersion`,
   which returns the notes only if the stored version matches `BuildInfo.Version`
   (a `v`-prefix is ignored), deletes the file either way, and `WhatsNewWindow` /
   `WhatsNewViewModel` shows them. `IUpdateService.Status` / `StatusChanged`

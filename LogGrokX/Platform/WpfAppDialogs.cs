@@ -8,8 +8,8 @@ using Microsoft.Win32;
 
 namespace LogGrokX.Platform;
 
-public sealed class WpfAppDialogs(Func<SettingsViewModel> settingsFactory, IUpdateService updates,
-    IDesktopService desktop, SavedSearchPatternStore savedSearches) : IAppDialogs
+public sealed class WpfAppDialogs(Func<SettingsViewModel> settingsFactory,
+    Func<SupportViewModel> supportFactory, SavedSearchPatternStore savedSearches) : IAppDialogs
 {
     public IReadOnlyList<string> SelectLogFiles()
     {
@@ -31,7 +31,7 @@ public sealed class WpfAppDialogs(Func<SettingsViewModel> settingsFactory, IUpda
 
     public void ShowSettings() => ShowDialog(new SettingsWindow(settingsFactory()));
 
-    public void ShowSupport() => ShowDialog(new SupportWindow(updates, desktop));
+    public void ShowSupport() => ShowDialog(new SupportWindow(supportFactory()));
 
     public void ShowSavedSearches() => ShowDialog(new SavedSearchesWindow(savedSearches));
 

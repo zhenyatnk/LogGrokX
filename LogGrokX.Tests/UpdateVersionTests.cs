@@ -127,12 +127,13 @@ namespace LogGrokX.Tests
         public void RestartFilesAreRestoredOnlyOnce()
         {
             var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-restart-{Guid.NewGuid():N}.json");
+            var store = new UpdateRestartStore(_ => fileName, "1.0");
             var expected = new[] { @"C:\Logs\first.log", @"D:\Logs with spaces\second.log" };
             try
             {
-                Assert.IsTrue(UpdateCheckService.TrySaveRestartFiles(fileName, expected));
-                CollectionAssert.AreEqual(expected, UpdateCheckService.TakeRestartFiles(fileName).ToArray());
-                Assert.AreEqual(0, UpdateCheckService.TakeRestartFiles(fileName).Count);
+                File.WriteAllText(fileName, System.Text.Json.JsonSerializer.Serialize(expected));
+                CollectionAssert.AreEqual(expected, store.TakeRestartDocuments().Select(state => state.DocumentId).ToArray());
+                Assert.AreEqual(0, store.TakeRestartDocuments().Count);
             }
             finally
             {
@@ -144,6 +145,7 @@ namespace LogGrokX.Tests
         public void RestartDocumentStateRoundTripsAndLegacyFilesRemainReadable()
         {
             var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-restart-state-{Guid.NewGuid():N}.json");
+            var store = new UpdateRestartStore(_ => fileName, "1.0");
             var expected = new UpdateRestartDocument(@"C:\Logs\first.log")
             {
                 Searches =
@@ -159,8 +161,8 @@ namespace LogGrokX.Tests
             };
             try
             {
-                Assert.IsTrue(UpdateCheckService.TrySaveRestartDocuments(fileName, [expected]));
-                var restored = UpdateCheckService.TakeRestartDocuments(fileName).Single();
+                Assert.IsTrue(store.TrySaveRestartDocuments([expected]));
+                var restored = store.TakeRestartDocuments().Single();
                 Assert.AreEqual(expected.DocumentId, restored.DocumentId);
                 CollectionAssert.AreEqual(expected.Searches, restored.Searches);
                 Assert.AreEqual(expected.CurrentSearchIndex, restored.CurrentSearchIndex);
@@ -168,10 +170,10 @@ namespace LogGrokX.Tests
                 Assert.AreEqual(expected.CurrentLine, restored.CurrentLine);
                 Assert.AreEqual(expected.ScrollPosition, restored.ScrollPosition);
                 Assert.AreEqual(expected.IsActive, restored.IsActive);
-                Assert.AreEqual(0, UpdateCheckService.TakeRestartDocuments(fileName).Count);
+                Assert.AreEqual(0, store.TakeRestartDocuments().Count);
 
                 File.WriteAllText(fileName, @"[""C:\\Logs\\legacy.log""]");
-                var legacy = UpdateCheckService.TakeRestartDocuments(fileName).Single();
+                var legacy = store.TakeRestartDocuments().Single();
                 Assert.AreEqual(@"C:\Logs\legacy.log", legacy.DocumentId);
                 Assert.AreEqual(0, legacy.Searches.Length);
                 Assert.AreEqual(-1, legacy.CurrentLine);
@@ -186,6 +188,7 @@ namespace LogGrokX.Tests
         public void RestartDocumentsSkipInvalidEntriesAndNormalizeNullState()
         {
             var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-restart-invalid-{Guid.NewGuid():N}.json");
+            var store = new UpdateRestartStore(_ => fileName, "1.0");
             try
             {
                 File.WriteAllText(fileName, """
@@ -200,7 +203,7 @@ namespace LogGrokX.Tests
                     ]
                     """);
 
-                var states = UpdateCheckService.TakeRestartDocuments(fileName);
+                var states = store.TakeRestartDocuments();
 
                 Assert.AreEqual(3, states.Count);
                 Assert.AreEqual(@"C:\Logs\legacy.log", states[0].DocumentId);
