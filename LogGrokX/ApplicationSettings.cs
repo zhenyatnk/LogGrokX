@@ -24,7 +24,7 @@ namespace LogGrokX
         private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
         private static ApplicationSettings? instance;
         private readonly object _settingsLock = new();
-        private readonly string _fileName;
+        private readonly string? _fileName;
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
         private volatile bool _disposed;
@@ -50,7 +50,7 @@ namespace LogGrokX
         public ProfileSettings[] Profiles { get; set; } = Array.Empty<ProfileSettings>();
         public string SelectedProfile { get; set; } = LegacyProfileName;
         public event Action? ProfilesChanged;
-        internal string FileName => _fileName;
+        internal string FileName => _fileName ?? throw new InvalidOperationException("Settings have no backing file.");
 
         public IReadOnlyList<ProfileSettings> GetProfiles()
         {
@@ -87,6 +87,7 @@ namespace LogGrokX
         public void SetSelectedProfile(string name)
         {
             SelectedProfile = name;
+            if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
@@ -208,6 +209,7 @@ namespace LogGrokX
 
         private void SaveViewSettingValue(string key, string value)
         {
+            if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
@@ -347,7 +349,7 @@ namespace LogGrokX
 
         internal ApplicationSettings(string? fileName = null)
         {
-            _fileName = fileName ?? SettingsFileName;
+            _fileName = fileName;
         }
     }
 }

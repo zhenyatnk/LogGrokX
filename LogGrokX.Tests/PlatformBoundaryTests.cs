@@ -59,10 +59,21 @@ public sealed class PlatformBoundaryTests
         Bootstrap.App.RegisterDependencies(container, new ManualDispatcher(), new Desktop());
         var viewModel = container.Resolve<MainWindowViewModel>();
 
+        var settings = container.Resolve<ApplicationSettings>();
+        Assert.AreSame(ApplicationSettings.Instance(), settings);
+        Assert.AreSame(settings, container.Resolve<ApplicationSettings>());
         Assert.IsNotNull(viewModel.MergedViewModel);
         Assert.IsInstanceOfType<IThemeService>(container.Resolve<IThemeService>());
         Assert.IsInstanceOfType<IAppDialogs>(container.Resolve<IAppDialogs>());
         Assert.IsInstanceOfType<IUpdateService>(container.Resolve<IUpdateService>());
+        Assert.AreSame(container.Resolve<UpdateRestartStore>(), container.Resolve<UpdateRestartStore>());
+        var support = container.Resolve<Func<SupportViewModel>>();
+        Assert.AreNotSame(support(), support());
+        var create = container.Resolve<Func<PendingRelease, WhatsNewViewModel>>();
+        var first = create(new PendingRelease("v2.0", "one", "https://example.test/one"));
+        var second = create(new PendingRelease("v3.0", "two", "https://example.test/two"));
+        Assert.AreEqual("2.0", first.Version);
+        Assert.AreEqual("two", second.ReleaseNotes);
     }
 
     [STATestMethod]
@@ -103,7 +114,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), dialogs, documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
+            new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
             new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
 
         viewModel.OpenSettings.Execute(null);
@@ -126,7 +137,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
+            new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
             new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
 
         viewModel.ShowTimelineAtBottomCommand.Execute(null);
@@ -160,7 +171,7 @@ public sealed class PlatformBoundaryTests
         using var viewModel = new MainWindowViewModel(settings, TestServices.CreateAutocompleteCache(), TestServices.CreateSavedSearchStore(),
             new Theme(), new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
-            new AcceptColors(), new ManualDispatcher(), new Desktop(), new DisplaySettingsMonitor(new ManualDispatcher(), settings.Monitor),
+            new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
             indicator, updates, new BulkOperationService(new ManualDispatcher()));
         var baseTitle = viewModel.WindowTitle;
         var updateTextChanges = 0;

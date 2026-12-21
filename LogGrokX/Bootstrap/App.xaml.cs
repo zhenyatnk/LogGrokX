@@ -29,7 +29,6 @@ namespace LogGrokX.Bootstrap
             ExceptionsLogger.Initialize();
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _container = new Container();
-            LoggerRegistrationHelper.Register(_container);
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
@@ -77,11 +76,12 @@ namespace LogGrokX.Bootstrap
 
         private void ShowWhatsNewIfAny(Window owner)
         {
-            var pending = UpdateCheckService.TakePendingReleaseForCurrentVersion();
+            var pending = _container.Resolve<UpdateRestartStore>().TakePendingReleaseForCurrentVersion();
             if (pending == null)
                 return;
 
-            var window = new WhatsNewWindow(new WhatsNewViewModel(pending.Version, pending.Notes, pending.PageUrl, _container.Resolve<IDesktopService>()));
+            var create = _container.Resolve<Func<PendingRelease, WhatsNewViewModel>>();
+            var window = new WhatsNewWindow(create(pending));
             if (owner.IsVisible)
                 window.Owner = owner;
             window.Show();
@@ -90,14 +90,18 @@ namespace LogGrokX.Bootstrap
         protected override void OnExit(ExitEventArgs e)
         {
             base.OnExit(e);
-            _container.Resolve<UpdateCheckService>().LaunchPendingInstaller();
+            var updates = _container.Resolve<UpdateCheckService>();
+            updates.LaunchPendingInstaller();
+            updates.Dispose();
             _container.Resolve<SearchAutocompleteCache>().Save();
             _container.Resolve<SavedSearchPatternStore>().Save();
             _container.Dispose();
         }
 
-        internal static void RegisterDependencies(IRegistrator container, IUiDispatcher dispatcher, IDesktopService desktop)
+        internal static void RegisterDependencies(Container container, IUiDispatcher dispatcher, IDesktopService desktop)
         {
+            LoggerRegistrationHelper.Register(container);
+            DocumentContainer.Register(container);
             // ApplicationSettings is IDisposable (stops the file watcher), but the process-wide instance is owned
             // by ApplicationSettings.Instance(), not by the container.
             container.RegisterInstance(ApplicationSettings.Instance(), setup: Setup.With(preventDisposal: true));
@@ -135,6 +139,11 @@ namespace LogGrokX.Bootstrap
             container.Register<MergedFilesViewService>(Reuse.Singleton);
             container.Register<UpdateIndicatorService>(Reuse.Singleton);
             container.Register<IApplicationLifetime, WpfApplicationLifetime>(Reuse.Singleton);
+            container.Register<UpdateHttpClients>(Reuse.Singleton);
+            container.RegisterDelegate(_ => new UpdateRestartStore(
+                HomeDirectoryPathProvider.GetDataFileFullPath, BuildInfo.Version), Reuse.Singleton);
+            container.Register<SupportViewModel>();
+            container.Register<WhatsNewViewModel>();
             container.Register<UpdateCheckService>(Reuse.Singleton);
             container.RegisterMapping<IUpdateService, UpdateCheckService>();
             container.Register<MarkedLinesViewModel>(setup: Setup.With(allowDisposableTransient: true));
@@ -148,7 +157,7 @@ namespace LogGrokX.Bootstrap
             {
                 if (item == UpdateCheckService.RestoreFilesArgument)
                 {
-                    var documents = UpdateCheckService.TakeRestartDocuments();
+                    var documents = _container.Resolve<UpdateRestartStore>().TakeRestartDocuments();
                     Dispatcher.BeginInvoke(new Action(() => mainVm.RestoreDocuments(documents)));
                 }
                 else
