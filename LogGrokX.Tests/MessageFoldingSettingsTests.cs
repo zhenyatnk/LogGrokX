@@ -129,6 +129,28 @@ public sealed class MessageFoldingSettingsTests
     }
 
     [TestMethod]
+    public void DisposingSettingsAfterReloadStartsPreventsPublication()
+    {
+        const string key = "Settings:SelectedProfile";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        configuration[key] = "Before";
+        ApplicationSettings settings = null;
+        settings = ApplicationSettings.LoadFromConfiguration(configuration,
+            TestEnvironment.NewPath("appsettings.yaml"), () =>
+            {
+                settings.Dispose();
+                return false;
+            });
+        var notifications = 0;
+        settings.ProfilesChanged += () => notifications++;
+        configuration[key] = "After";
+        configuration.Reload();
+        Assert.AreEqual("Before", settings.SelectedProfile);
+        Assert.AreEqual(0, notifications);
+        settings.Dispose();
+    }
+
+    [TestMethod]
     public void FailedConfigurationReloadKeepsLastGoodFoldingSettings()
     {
         const string key = "Settings:ViewSettings:UseMessageFoldingGutter";

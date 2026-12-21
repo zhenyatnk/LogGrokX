@@ -458,6 +458,18 @@ public class ProfileSettingsTests
     }
 
     [TestMethod]
+    public void InMemorySettingsDoNotFallBackToUserConfiguration()
+    {
+        using var settings = new ApplicationSettings();
+        settings.SetTimelineAtTop(!settings.ViewSettings.TimelineAtTop);
+        settings.SetSelectedProfile("In memory");
+
+        Assert.AreNotEqual(new ViewSettings().TimelineAtTop, settings.ViewSettings.TimelineAtTop);
+        Assert.AreEqual("In memory", settings.SelectedProfile);
+        Assert.ThrowsExactly<InvalidOperationException>(() => _ = settings.FileName);
+    }
+
+    [TestMethod]
     public async Task ReloadSurvivesGarbageCollection()
     {
         File.WriteAllText(_path, "Settings:\n  Profiles:\n    - Name: First\n");
