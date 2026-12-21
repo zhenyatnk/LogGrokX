@@ -35,8 +35,7 @@ namespace LogGrokX
         private readonly IAppDialogs _dialogs;
         private readonly Dictionary<DocumentViewModel, DocumentContainer> _containers = new();
         private readonly IUiDispatcher _dispatcher;
-        private readonly IDesktopService _desktop;
-        private readonly DisplaySettingsMonitor _displaySettings;
+        private readonly Func<string, ProfileSettings, DocumentContainer> _openDocument;
         private readonly UpdateIndicatorService _updateIndicatorService;
         private readonly IUpdateService _updates;
         private bool _disposed;
@@ -71,13 +70,12 @@ namespace LogGrokX
             MergedFilesViewService mergedFilesViewService,
             IAppDialogs dialogs,
             Func<ObservableCollection<DocumentViewModel>, MarkedLinesViewModel> markedLinesViewModelFactory,
-            IColorValidator colorValidator, IUiDispatcher dispatcher, IDesktopService desktop,
-            DisplaySettingsMonitor displaySettings, UpdateIndicatorService updateIndicatorService, IUpdateService updates,
+            IColorValidator colorValidator, IUiDispatcher dispatcher,
+            Func<string, ProfileSettings, DocumentContainer> openDocument, UpdateIndicatorService updateIndicatorService, IUpdateService updates,
             BulkOperationService bulkOperations)
         {
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-            _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
-            _displaySettings = displaySettings ?? throw new ArgumentNullException(nameof(displaySettings));
+            _openDocument = openDocument ?? throw new ArgumentNullException(nameof(openDocument));
             _updateIndicatorService = updateIndicatorService ?? throw new ArgumentNullException(nameof(updateIndicatorService));
             _updates = updates ?? throw new ArgumentNullException(nameof(updates));
             BulkOperations = bulkOperations ?? throw new ArgumentNullException(nameof(bulkOperations));
@@ -530,7 +528,7 @@ namespace LogGrokX
         private (DocumentViewModel document, DocumentContainer container) CreateDocumentResources(
             string fileName, ProfileSettings profile)
         {
-            var container = new DocumentContainer(fileName, profile, _applicationSettings, _searchAutocompleteCache, _savedSearchPatternStore, _timelinePlacementService, _threadGroupingService, _dispatcher, _desktop, _dialogs, _colorValidator, _displaySettings, BulkOperations);
+            var container = _openDocument(fileName, profile);
             DocumentViewModel viewModel;
             try
             {

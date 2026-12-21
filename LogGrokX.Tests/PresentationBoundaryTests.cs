@@ -235,7 +235,8 @@ public sealed class PresentationBoundaryTests
             {
                 var settingsPath = Path.Combine(directory, "settings.yaml");
                 File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
-                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                using var testApp = new TestServices.TestApp(ApplicationSettings.LoadFromFile(settingsPath));
+                var model = testApp.Main;
                 for (var i = 0; i < 2; i++)
                 {
                     var path = Path.Combine(directory, $"source-{i}.log");
@@ -311,7 +312,8 @@ public sealed class PresentationBoundaryTests
             {
                 var settingsPath = Path.Combine(directory, "settings.yaml");
                 File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
-                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                using var testApp = new TestServices.TestApp(ApplicationSettings.LoadFromFile(settingsPath));
+                var model = testApp.Main;
                 var path = Path.Combine(directory, "lines.log");
                 File.WriteAllLines(path, ["first", "middle", "last"]);
                 model.AddDocument(path);
@@ -448,7 +450,8 @@ public sealed class PresentationBoundaryTests
             {
                 var settingsPath = Path.Combine(directory, "settings.yaml");
                 File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
-                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                using var testApp = new TestServices.TestApp(ApplicationSettings.LoadFromFile(settingsPath));
+                var model = testApp.Main;
                 var path = Path.Combine(directory, "source.log");
                 File.WriteAllLines(path, Enumerable.Range(0, 300).Select(index => $"line {index}"));
                 model.AddDocument(path);
@@ -494,7 +497,8 @@ public sealed class PresentationBoundaryTests
             {
                 var settingsPath = Path.Combine(directory, "settings.yaml");
                 File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
-                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                using var testApp = new TestServices.TestApp(ApplicationSettings.LoadFromFile(settingsPath));
+                var model = testApp.Main;
                 foreach (var name in new[] { "first.log", "second.log" })
                 {
                     var path = Path.Combine(directory, name);
@@ -566,7 +570,8 @@ public sealed class PresentationBoundaryTests
             {
                 var settingsPath = Path.Combine(directory, "settings.yaml");
                 File.WriteAllText(settingsPath, "Settings:\n  LogFormats:\n    - Regex: '^(?<Message>.*)$'\n");
-                using var model = TestServices.CreateMain(ApplicationSettings.LoadFromFile(settingsPath));
+                using var testApp = new TestServices.TestApp(ApplicationSettings.LoadFromFile(settingsPath));
+                var model = testApp.Main;
                 for (var i = 0; i < 2; i++)
                 {
                     var path = Path.Combine(directory, $"source-{i}.log");
@@ -613,7 +618,8 @@ public sealed class PresentationBoundaryTests
             try
             {
                 File.WriteAllText(path, "marked message\n");
-                using var model = TestServices.CreateMain(new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")));
+                using var testApp = new TestServices.TestApp(new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")));
+                var model = testApp.Main;
                 model.AddDocument(path);
                 var document = model.CurrentDocument!;
                 WaitFor(() => !document.LogViewModel.IsLoading);

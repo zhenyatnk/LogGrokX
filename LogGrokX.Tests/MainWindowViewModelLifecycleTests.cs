@@ -31,7 +31,8 @@ public class MainWindowViewModelLifecycleTests
             File.WriteAllText(fileName, "2026-01-01 00:00:00 INFO 1 Test Message");
             try
             {
-                using var viewModel = CreateViewModel();
+                using var testApp = new TestServices.TestApp();
+                var viewModel = testApp.Main;
                 viewModel.AddDocument(fileName);
                 var first = viewModel.CurrentDocument;
                 Assert.IsNotNull(first);
@@ -71,7 +72,8 @@ public class MainWindowViewModelLifecycleTests
             {
                 var updates = new TestServices.UpdatesStub();
                 updates.SetStatus(new UpdateStatus(UpdateState.Ready, "v2.0", 100));
-                using var viewModel = CreateViewModel(updates: updates);
+                using var testApp = new TestServices.TestApp(updates: updates);
+                var viewModel = testApp.Main;
                 viewModel.AddDocument(firstFile);
                 var first = viewModel.CurrentDocument!;
                 WaitForLoading(first);
@@ -117,7 +119,8 @@ public class MainWindowViewModelLifecycleTests
             File.WriteAllText(secondFile, "second");
             try
             {
-                using var viewModel = CreateViewModel();
+                using var testApp = new TestServices.TestApp();
+                var viewModel = testApp.Main;
 
                 viewModel.RestoreDocuments([
                     new UpdateRestartDocument(firstFile) { IsActive = true },
@@ -193,7 +196,8 @@ public class MainWindowViewModelLifecycleTests
                 File.WriteAllText(settingsPath, "Settings:\n  ViewSettings:\n    TimelineAtTop: true\n");
                 var settings = new ApplicationSettings(settingsPath);
                 settings.ViewSettings.TimelineAtTop = true;
-                using var viewModel = CreateViewModel(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
                 viewModel.AddDocument(fileName);
                 var log = viewModel.CurrentDocument!.LogViewModel;
                 var merged = viewModel.MergedViewModel;
@@ -240,7 +244,8 @@ public class MainWindowViewModelLifecycleTests
             File.WriteAllText(fileName, "2026-01-01 00:00:00 INFO 1 Test Message");
             try
             {
-                using var viewModel = CreateViewModel();
+                using var testApp = new TestServices.TestApp();
+                var viewModel = testApp.Main;
                 viewModel.ActivateSearchCommand.Execute(null);
 
                 viewModel.AddDocument(fileName);
@@ -270,7 +275,8 @@ public class MainWindowViewModelLifecycleTests
             try
             {
                 var settings = new ApplicationSettings(settingsPath);
-                using var viewModel = CreateViewModel(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
                 viewModel.IsMergedView = true;
                 viewModel.IsMergedViewActive = true;
                 var focusRequests = 0;
@@ -296,7 +302,8 @@ public class MainWindowViewModelLifecycleTests
             File.WriteAllText(fileName, "2026-01-01 00:00:00 INFO 1 Synthetic message");
             try
             {
-                using var viewModel = CreateViewModel();
+                using var testApp = new TestServices.TestApp();
+                var viewModel = testApp.Main;
                 viewModel.ClearSearchCommand.Execute(null);
                 viewModel.AddDocument(fileName);
                 var search = viewModel.CurrentDocument!.SearchViewModel;
@@ -330,7 +337,8 @@ public class MainWindowViewModelLifecycleTests
             try
             {
                 var settings = new ApplicationSettings(settingsPath);
-                using var viewModel = CreateViewModel(settings);
+                using var testApp = new TestServices.TestApp(settings);
+                var viewModel = testApp.Main;
                 viewModel.IsMergedView = true;
                 viewModel.IsMergedViewActive = true;
                 var search = viewModel.MergedViewModel.Search;
@@ -364,13 +372,6 @@ public class MainWindowViewModelLifecycleTests
         Assert.IsFalse(document.LogViewModel.IsLoading, "Timed out waiting for document loading.");
     }
 
-    private static MainWindowViewModel CreateViewModel(ApplicationSettings? settings = null,
-        TestServices.UpdatesStub? updates = null)
-    {
-        settings ??= ApplicationSettings.Instance();
-        return TestServices.CreateMain(settings, updates);
-    }
-
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateAndDisposeMarkedLinesViewModel(
         ObservableCollection<DocumentViewModel> documents)
@@ -383,7 +384,8 @@ public class MainWindowViewModelLifecycleTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (WeakReference reference, DocumentViewModel document) CreateAndRemoveDocument(string fileName)
     {
-        using var viewModel = CreateViewModel();
+        using var testApp = new TestServices.TestApp();
+        var viewModel = testApp.Main;
         viewModel.AddDocument(fileName);
         var document = viewModel.CurrentDocument!;
         var reference = new WeakReference(viewModel.MarkedLinesViewModel);

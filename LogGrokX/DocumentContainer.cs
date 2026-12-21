@@ -14,7 +14,7 @@ using LogGrokX.Settings;
 
 namespace LogGrokX
 {
-    internal class DocumentContainer : IDisposable
+    public sealed class DocumentContainer : IDisposable
     {
         private enum ParserType
         {
@@ -28,136 +28,102 @@ namespace LogGrokX
             NotFilteringGridViewType
         }
 
-        private readonly Container _container;
-        public DocumentContainer(string fileName, ProfileSettings profile, ApplicationSettings applicationSettings,
-            SearchAutocompleteCache autocompleteCache, SavedSearchPatternStore savedSearchPatternStore,
-            TimelinePlacementService timelinePlacementService, ThreadGroupingService threadGroupingService, IUiDispatcher dispatcher, IDesktopService desktop,
-            IAppDialogs dialogs, IColorValidator colorValidator, DisplaySettingsMonitor displaySettings, BulkOperationService bulkOperations)
+        private sealed record Source(string FileName, ProfileSettings Profile);
+        private readonly IResolverContext _scope;
+
+        private DocumentContainer(IResolverContext root, string fileName, ProfileSettings profile)
         {
-            ArgumentNullException.ThrowIfNull(dispatcher);
-            ArgumentNullException.ThrowIfNull(desktop);
-            ArgumentNullException.ThrowIfNull(dialogs);
-            ArgumentNullException.ThrowIfNull(colorValidator);
-            ArgumentNullException.ThrowIfNull(displaySettings);
-            var logFormats = LogFormatValidation.GetValidFormats(profile);
-            _container = new Container(rules =>
-                rules
-                    .WithDefaultReuse(Reuse.Singleton)
-                    .WithUnknownServiceResolvers
-                        (Rules.AutoResolveConcreteTypeRule()));
-
-            LoggerRegistrationHelper.Register(_container);
-            
-            _container.RegisterInstance<IUiDispatcher>(dispatcher);
-            _container.RegisterInstance<IDesktopService>(desktop);
-            _container.RegisterInstance(dialogs);
-            _container.RegisterInstance(displaySettings, setup: Setup.With(preventDisposal: true));
-            _container.RegisterInstance(bulkOperations);
-            _container.RegisterInstance(autocompleteCache);
-            _container.RegisterInstance(savedSearchPatternStore);
-            _container.RegisterInstance(timelinePlacementService);
-            _container.RegisterInstance(threadGroupingService);
-            _container.Register<StringPool>(Reuse.Singleton);
-            _container.Register<LogModelFacade>(
-                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.Full));
-            
-            // loader pipeline
-            _container.Register<Loader>(Reuse.Singleton);
-            _container.Register<ILineDataConsumer, LineProcessor>(
-                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.OnlyIndexed));
-            _container.Register<ParsedBufferConsumer>(Reuse.Singleton);
-            
-            // log model
-            _container.RegisterDelegate(c =>
+            _scope = root.OpenScope();
+            try
             {
-                var meta = c.Resolve<LogMetaInformation>();
-                return new LogFile(fileName, meta.XorMask);
-            });
-            _container.RegisterDelegate(_ => LogMetaInformationProvider.GetLogMetaInformation(fileName,
-                logFormats),
-                Reuse.Singleton);
-            _container.Register<LineIndex>();
-            _container.RegisterMapping<ILineIndex, LineIndex>();
-            _container.Register<TimeIndex>(Reuse.Singleton);
-            _container.Register<Indexer>(Reuse.Singleton);
-            _container.RegisterMapping<IComponentIndexer, Indexer>();
-            _container.Register<LineProvider>(Reuse.Singleton);
+                _scope.Use(new Source(fileName, profile));
+                _ = _scope.Resolve<Loader>();
+                Trace.TraceInformation($"Start loading {fileName}");
+            }
+            catch
+            {
+                _scope.Dispose();
+                throw;
+            }
+        }
 
-            _container.RegisterDelegate<ILineParser>(
-                r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>(), true), 
-                serviceKey: ParserType.OnlyIndexed);
+        public DocumentViewModel GetDocumentViewModel() => _scope.Resolve<DocumentViewModel>();
 
-            _container.RegisterDelegate<ILineParser>(
-                r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>()), 
-                serviceKey: ParserType.Full);
-            
-            // Presentation
-            _container.RegisterDelegate(_ => new Platform.Colors.ColorRuleSet(
-                profile.ColorSettings ?? new Platform.Colors.Configuration.ColorSettings(), colorValidator));
-            _container.RegisterDelegate(c => 
-                applicationSettings.GetColumnSettings(c.Resolve<LogMetaInformation>().LineRegex), 
-                reuse: Reuse.Singleton);
+        public void Dispose() => _scope.Dispose();
 
-            _container.Register<LogViewModel>(
+        internal static void Register(IRegistrator root)
+        {
+            root.RegisterDelegate<Func<string, ProfileSettings, DocumentContainer>>(
+                r => (file, profile) => new DocumentContainer(r, file, profile), Reuse.Singleton);
+
+            root.Register<StringPool>(Reuse.Scoped);
+            root.Register<LogModelFacade>(Reuse.Scoped,
+                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.Full));
+            root.Register<Loader>(Reuse.Scoped);
+            root.Register<ILineDataConsumer, LineProcessor>(Reuse.Scoped,
+                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.OnlyIndexed));
+            root.Register<ParsedBufferConsumer>(Reuse.Scoped);
+            root.RegisterDelegate(c => new LogFile(c.Resolve<Source>().FileName,
+                c.Resolve<LogMetaInformation>().XorMask), Reuse.Scoped);
+            root.RegisterDelegate(c =>
+            {
+                var source = c.Resolve<Source>();
+                return LogMetaInformationProvider.GetLogMetaInformation(source.FileName,
+                    LogFormatValidation.GetValidFormats(source.Profile));
+            }, Reuse.Scoped);
+            root.Register<LineIndex>(Reuse.Scoped);
+            root.RegisterMapping<ILineIndex, LineIndex>();
+            root.Register<TimeIndex>(Reuse.Scoped);
+            root.Register<Indexer>(Reuse.Scoped);
+            root.RegisterMapping<IComponentIndexer, Indexer>();
+            root.Register<LineProvider>(Reuse.Scoped);
+
+            root.RegisterDelegate<ILineParser>(
+                r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>(), true),
+                Reuse.Scoped, serviceKey: ParserType.OnlyIndexed);
+            root.RegisterDelegate<ILineParser>(
+                r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>()),
+                Reuse.Scoped, serviceKey: ParserType.Full);
+
+            root.RegisterDelegate(c => new ColorRuleSet(
+                c.Resolve<Source>().Profile.ColorSettings ?? new Platform.Colors.Configuration.ColorSettings(),
+                c.Resolve<IColorValidator>()), Reuse.Scoped);
+            root.RegisterDelegate(c => c.Resolve<ApplicationSettings>()
+                .GetColumnSettings(c.Resolve<LogMetaInformation>().LineRegex), Reuse.Scoped);
+            root.Register<LogViewModel>(Reuse.Scoped,
                 made: Parameters.Of
                     .Type<ILineParser>(serviceKey: ParserType.Full)
                     .Type<LogGridModel>(serviceKey: GridViewType.FilteringGirdViewType));
+            root.Register<LogHeaderCollection>(Reuse.Scoped);
+            root.Register<LineViewModelCollectionProvider>(Reuse.Scoped,
+                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.Full));
+            root.Register<FilterSettings>(Reuse.Scoped);
+            root.Register<TimeRangeFilterViewModel>(Reuse.Scoped);
+            root.Register<TextViewSharedFoldingState>(Reuse.Scoped);
+            root.Register<DocumentViewModel>(Reuse.Scoped);
+            root.Register<SearchViewModel>(Reuse.Scoped);
+            root.Register<Selection>(Reuse.Scoped);
+            root.RegisterDelegate(c =>
+                new TransformationPerformer(c.Resolve<LogMetaInformation>().Transformations), Reuse.Scoped);
 
-            _container.Register<LineViewModelCollectionProvider>(Reuse.Singleton, 
-                made: Parameters.Of
-                    .Type<ILineParser>(serviceKey: ParserType.Full)
-                    .Type(request => request.Container.Resolve<LogHeaderCollection>()));
-            
-            _container.Register<FilterSettings>(Reuse.Singleton);
-            _container.Register<TextViewSharedFoldingState>(Reuse.Singleton);
-            
-            _container.Register<DocumentViewModel>();
-            _container.Register<SearchViewModel>();
-            _container.Register<Selection>(Reuse.Singleton);
-            _container.RegisterDelegate(c => 
-                new TransformationPerformer(c.Resolve<LogMetaInformation>().Transformations));
-            
-            _container.RegisterDelegate<Func<string, FilterViewModel>>(
-                r => fieldName => new FilterViewModel(
-                    fieldName, 
-                    r.Resolve<FilterSettings>(),
-                    r.Resolve<Indexer>(),
-                    r.Resolve<LogMetaInformation>(), dispatcher));
+            root.RegisterDelegate<Func<string, FilterViewModel>>(
+                r => fieldName => new FilterViewModel(fieldName, r.Resolve<FilterSettings>(),
+                    r.Resolve<Indexer>(), r.Resolve<LogMetaInformation>(), r.Resolve<IUiDispatcher>()), Reuse.Scoped);
 
-            _container.RegisterDelegate<Func<SearchPattern, ISearchDocument>>(
-                r =>
-                {
-                    var logModelFacade = r.Resolve<LogModelFacade>();
-                    var filterSettings = r.Resolve<FilterSettings>();
-                    var gridModel = r.Resolve<LogGridModel>(GridViewType.NotFilteringGridViewType);
-                    var markedLines = r.Resolve<Selection>();
-                    var columnSettings = r.Resolve<ColumnSettings>();
-                    var transofrmationPerformer = r.Resolve<TransformationPerformer>();
-                    var timeIndex = r.Resolve<TimeIndex>();
-                    var foldingState = r.Resolve<TextViewSharedFoldingState>();
-                    return pattern => new SearchDocumentViewModel(logModelFacade, filterSettings, gridModel, pattern,
-                        markedLines, columnSettings, transofrmationPerformer, timeIndex, foldingState,
-                        displaySettings, bulkOperations);
-                });
-            
-            // view
-            _container.RegisterDelegate(
+            root.RegisterDelegate<Func<SearchPattern, ISearchDocument>>(r =>
+                pattern => new SearchDocumentViewModel(r.Resolve<LogModelFacade>(), r.Resolve<FilterSettings>(),
+                    r.Resolve<LogGridModel>(GridViewType.NotFilteringGridViewType), pattern, r.Resolve<Selection>(),
+                    r.Resolve<ColumnSettings>(), r.Resolve<TransformationPerformer>(), r.Resolve<TimeIndex>(),
+                    r.Resolve<TextViewSharedFoldingState>(), r.Resolve<DisplaySettingsMonitor>(),
+                    r.Resolve<BulkOperationService>()), Reuse.Scoped);
+
+            root.RegisterDelegate(
                 r => new LogGridModel(r.Resolve<LogMetaInformation>(),
-                    r.Resolve<ColumnSettings>(), r.Resolve<Func<string, FilterViewModel>>()),
+                    r.Resolve<ColumnSettings>(), r.Resolve<Func<string, FilterViewModel>>()), Reuse.Scoped,
                 serviceKey: GridViewType.FilteringGirdViewType);
-
-            _container.RegisterDelegate(
-                r => new LogGridModel(r.Resolve<LogMetaInformation>(),
-                    r.Resolve<ColumnSettings>()),
+            root.RegisterDelegate(
+                r => new LogGridModel(r.Resolve<LogMetaInformation>(), r.Resolve<ColumnSettings>()), Reuse.Scoped,
                 serviceKey: GridViewType.NotFilteringGridViewType);
-
-            // start loading
-            _ = _container.Resolve<Loader>();
-            Trace.TraceInformation($"Start loading {fileName}");
         }
-
-        public DocumentViewModel GetDocumentViewModel() => _container.Resolve<DocumentViewModel>(); 
-
-        public void Dispose() => _container.Dispose();
     }
 }

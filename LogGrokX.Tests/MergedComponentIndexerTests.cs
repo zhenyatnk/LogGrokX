@@ -91,7 +91,7 @@ public class MergedComponentIndexerTests
     private sealed class Source : IDisposable
     {
         private readonly DocumentContainer _container;
-        private readonly ApplicationSettings _settings = new(TestEnvironment.NewPath("appsettings.yaml"));
+        private readonly TestServices.TestApp _app = new();
 
         public Source(string content, string regex, string[] indexedFields, int colorIndex)
         {
@@ -101,11 +101,7 @@ public class MergedComponentIndexerTests
                 Name = "test", InheritLegacySettings = false,
                 LogFormats = [new LogFormat { Regex = regex, IndexedFields = indexedFields }]
             };
-            var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
-            _container = new DocumentContainer(path, profile, _settings, TestServices.CreateAutocompleteCache(),
-                TestServices.CreateSavedSearchStore(), new TimelinePlacementService(_settings), new ThreadGroupingService(_settings),
-                dispatcher, TestServices.Desktop, TestServices.Dialogs, new WpfColorValidator(),
-                TestServices.DisplaySettings, new BulkOperationService(dispatcher));
+            _container = _app.Open(path, profile);
             Item = new MergedDocumentItem(_container.GetDocumentViewModel(), colorIndex);
         }
 
@@ -127,9 +123,8 @@ public class MergedComponentIndexerTests
 
         public void Dispose()
         {
-            Item.Document.CloseFile();
             _container.Dispose();
-            _settings.Dispose();
+            _app.Dispose();
             File.Delete(Item.Document.DocumentId);
         }
     }
