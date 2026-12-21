@@ -21,24 +21,40 @@ public sealed class CallStackSymbolsTests
 {
     private const string Message = "Call stack:\n 0# test_.dll!86da0\n 1# other.dll!10\n";
 
-    private SymbolOptions _previousOptions = SymbolOptions.Default;
+    private readonly HttpClient _client = new(new NotFoundHandler());
+    private readonly SettingsMonitor _settings = new();
     private string _root = string.Empty;
 
     [TestInitialize]
     public void Initialize()
     {
-        _previousOptions = SymbolOptions.Current;
         _root = Path.Combine(Path.GetTempPath(), "LogGrokX.CallStackSymbolsTests." + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
         File.WriteAllBytes(Path.Combine(_root, "test_.pdb"), [1]);
-        SymbolOptions.Current = new SymbolOptions(true, _root, Path.Combine(_root, "src"), Path.Combine(_root, "cache"), false);
+        _settings.Publish(symbols: new SymbolOptions(true, _root, Path.Combine(_root, "src"), Path.Combine(_root, "cache"), false));
     }
 
     [TestCleanup]
     public void Cleanup()
     {
-        SymbolOptions.Current = _previousOptions;
+        _client.Dispose();
         Directory.Delete(_root, recursive: true);
+    }
+
+    [TestMethod]
+    public async Task DisposedServiceUnsubscribesAndLeavesInjectedClientUsable()
+    {
+        var service = CreateService(new FakeReader());
+        var resets = 0;
+        service.Reset += () => resets++;
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false });
+        Assert.AreEqual(1, resets);
+
+        service.Dispose();
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = true });
+        Assert.AreEqual(1, resets);
+        using var response = await _client.GetAsync("https://example.test/missing");
+        Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [TestMethod]
@@ -98,7 +114,7 @@ public sealed class CallStackSymbolsTests
     {
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler());
+            _client, _settings);
 
         service.ShowCallStack("no frames");
         service.ShowCallStack(Message);
@@ -113,7 +129,7 @@ public sealed class CallStackSymbolsTests
     public void LinePartShowsResolvedFramesWhenSymbolsAreToggled()
     {
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
         var state = new DecodedPartsState();
         var part = new LinePartViewModel(1, Message, monitor, decodedState: state.For(1, 0));
         var changed = new ManualResetEventSlim();
@@ -148,7 +164,7 @@ public sealed class CallStackSymbolsTests
     {
         var reader = new FakeReader();
         using var service = CreateService(reader);
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
         var part = new LinePartViewModel(1, Message, monitor);
 
         Assert.IsTrue(part.IsCallStack);
@@ -168,9 +184,9 @@ public sealed class CallStackSymbolsTests
     [TestMethod]
     public void DisabledSymbolsHideCallStackToggle()
     {
-        SymbolOptions.Current = SymbolOptions.Current with { Enabled = false };
+        _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false });
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
 
         var part = new LinePartViewModel(1, Message, monitor);
         part.IsSymbolsResolved = true;
@@ -183,7 +199,7 @@ public sealed class CallStackSymbolsTests
     public void TextWithoutFramesIsNotCallStack()
     {
         using var service = CreateService(new FakeReader());
-        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), service);
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
 
         Assert.IsFalse(new LinePartViewModel(1, "plain message", monitor).IsCallStack);
         Assert.IsFalse(new LinePartViewModel(2, Message, monitor, detectBase64: false).IsCallStack);
@@ -197,7 +213,7 @@ public sealed class CallStackSymbolsTests
         File.WriteAllLines(source, Enumerable.Range(1, 60).Select(line => line == 42 ? "    return 0; // frame" : "int x;"));
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            new NotFoundHandler());
+            _client, _settings);
         service.ShowCallStack(Message);
         var viewModel = presenter.Shown.Single();
         await viewModel.Completion.WaitAsync(TimeSpan.FromSeconds(10));
@@ -271,8 +287,8 @@ public sealed class CallStackSymbolsTests
             "The current line marker must keep its width so the line does not shift.");
     }
 
-    private static CallStackSymbolService CreateService(ISymbolReader reader) =>
-        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), new NotFoundHandler());
+    private CallStackSymbolService CreateService(ISymbolReader reader) =>
+        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), _client, _settings);
 
     private sealed class FakeReader : ISymbolReader
     {

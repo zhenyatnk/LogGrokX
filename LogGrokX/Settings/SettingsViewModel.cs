@@ -378,9 +378,7 @@ namespace LogGrokX.Settings
             var bigLineSize = int.Parse(View.BigLineSizeText.Trim(), CultureInfo.InvariantCulture);
             var maxDumpsCount = int.Parse(Debug.MaxDumpsCountText.Trim(), CultureInfo.InvariantCulture);
 
-            _applicationSettings.ViewSettings.BigLine = View.BigLine;
             _applicationSettings.ViewSettings.Language = View.Language;
-            _applicationSettings.ViewSettings.BigLineSize = bigLineSize;
             _applicationSettings.ViewSettings.UpdateMode = View.UpdateMode;
             _applicationSettings.ViewSettings.AccentColor = View.AccentColor;
             _themeService.ApplyAccentColor(View.AccentColor);
@@ -394,14 +392,19 @@ namespace LogGrokX.Settings
             _updateIndicatorService.SetVisible(View.ShowUpdateIndicator);
             _textZoomService.SetFontSize(View.LogFontSize);
             _applicationSettings.SetUseMessageFoldingGutter(View.UseMessageFoldingGutter);
-            _applicationSettings.SetBinaryDetection(View.DetectBinary, View.DetectPem, View.DetectBase64, View.DetectHex);
 
             var valueMappings = GetValueMappingsData();
             var valueMappingsSignature = GetValueMappingsSignature(valueMappings);
-            if (valueMappingsSignature != _savedValueMappings)
-                _applicationSettings.SetValueMappings(valueMappings.ToArray());
             var symbols = Symbols.ToSettings();
-            _applicationSettings.SetSymbolSettings(symbols);
+            _applicationSettings.ApplyDisplaySettings(new ViewSettings
+            {
+                BigLine = View.BigLine,
+                BigLineSize = bigLineSize,
+                DetectBinary = View.DetectBinary,
+                DetectPem = View.DetectPem,
+                DetectBase64 = View.DetectBase64,
+                DetectHex = View.DetectHex
+            }, symbols, valueMappingsSignature != _savedValueMappings ? valueMappings.ToArray() : null);
 
             var file = new YamlSettingsFile(SettingsFileName);
             file.SetScalar("DebugSettings", "EnableCrashDumps", Debug.EnableCrashDumps ? "true" : "false");

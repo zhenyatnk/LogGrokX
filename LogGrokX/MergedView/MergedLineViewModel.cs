@@ -30,7 +30,7 @@ namespace LogGrokX.MergedView
                 componentIndex);
 
             Text = new LinePartViewModel(uniqueId, _transformedText, DisplaySettings,
-                valueMapperResolver: () => ValueMapper.Current.ForField(null));
+                valueMapperResolver: mapper => mapper.ForField(null));
             TimeText = ticks >= 0 ? TimestampParser.Format(ticks) : string.Empty;
         }
 
@@ -131,7 +131,7 @@ namespace LogGrokX.MergedView
             if (sourceFieldIndex >= 0 && sourceFieldIndex < fieldNames.Length)
             {
                 part = new LinePartViewModel(uniqueId, text, DisplaySettings,
-                    valueMapperResolver: () => ValueMapper.Current.ForField(fieldNames[sourceFieldIndex]),
+                    valueMapperResolver: mapper => mapper.ForField(fieldNames[sourceFieldIndex]),
                     decodedState: _decodedParts?.For(Source.Document, Index, sourceFieldIndex));
             }
             else

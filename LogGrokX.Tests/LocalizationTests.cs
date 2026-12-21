@@ -156,7 +156,6 @@ public sealed class LocalizationTests
     {
         using var culture = new CultureScope(language);
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".yaml");
-        var previousDetection = BinaryDetectionOptions.Current;
         try
         {
             File.WriteAllText(path, "Settings:\n  ViewSettings:\n    BigLineSize: 4096 # keep\n");
@@ -173,7 +172,6 @@ public sealed class LocalizationTests
         }
         finally
         {
-            BinaryDetectionOptions.Current = previousDetection;
             File.Delete(path);
         }
     }

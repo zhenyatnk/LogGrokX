@@ -147,7 +147,7 @@ public class TextControlAltHoverTests
         {
             const string source = "{\"key\" : \"a  b\"}";
             const string displayedTerm = "\"key\": \"a  b\"";
-            var textView = new TextView { TextModel = new TextModel(1, source, true) };
+            var textView = new TextView { TextModel = new TextModel(1, source, true, TextOptions.Default) };
             textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var control = (TextControl)VisualTreeHelper.GetChild(textView, 0);
             var lineIndex = 0;
@@ -189,7 +189,7 @@ public class TextControlAltHoverTests
         {
             const string source = "<root><item id = '1'><name>a</name></item></root>";
             const string displayedTerm = "id=\"1\"";
-            var textView = new TextView { TextModel = new TextModel(1, source, true) };
+            var textView = new TextView { TextModel = new TextModel(1, source, true, TextOptions.Default) };
             textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             var control = (TextControl)VisualTreeHelper.GetChild(textView, 0);
             var lineIndex = 0;

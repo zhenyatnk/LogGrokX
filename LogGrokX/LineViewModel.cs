@@ -17,16 +17,16 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
         private readonly string _transformResult;
         private readonly LinePartViewModel?[] _parts;
         private readonly FieldValueMapper[]? _valueMappers;
-        private readonly Func<FieldValueMapper[]>? _valueMappersResolver;
+        private readonly Func<ValueMapper, FieldValueMapper[]>? _valueMappersResolver;
         private readonly DecodedPartsState? _decodedParts;
         private FieldValueMapper[]? _resolvedValueMappers;
-        private int _resolvedValueMappersVersion = -1;
+        private ValueMapper? _resolvedMapper;
         private LinePartViewModel? _emptyPart;
         private string? _trimmed;
 
         public LineViewModel(int index, string sourceString, ILineParser parser, Selection markedLines,
             TransformationPerformer transformationPerformer, DisplaySettingsMonitor displaySettings, FieldValueMapper[]? valueMappers = null,
-            Func<FieldValueMapper[]>? valueMappersResolver = null, DecodedPartsState? decodedParts = null,
+            Func<ValueMapper, FieldValueMapper[]>? valueMappersResolver = null, DecodedPartsState? decodedParts = null,
             bool isReadUnavailable = false)
             : base(index, markedLines, displaySettings)
         {
@@ -89,25 +89,24 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
             var decodedState = _decodedParts?.For(base.Index, index);
             var part = _valueMappersResolver != null
                 ? new LinePartViewModel(uniqueId, text, DisplaySettings,
-                    valueMapperResolver: () => GetValueMapper(index) ?? FieldValueMapper.None,
+                    valueMapperResolver: mapper => GetValueMapper(index, mapper) ?? FieldValueMapper.None,
                     decodedState: decodedState)
-                : new LinePartViewModel(uniqueId, text, DisplaySettings, valueMapper: GetValueMapper(index),
+                : new LinePartViewModel(uniqueId, text, DisplaySettings, valueMapper: GetValueMapper(index, DisplaySettings.Current.Mapper),
                     decodedState: decodedState);
             _parts[index] = part;
 
             return part;
         }
 
-        private FieldValueMapper? GetValueMapper(int index)
+        private FieldValueMapper? GetValueMapper(int index, ValueMapper mapper)
         {
             var mappers = _valueMappers;
             if (_valueMappersResolver != null)
             {
-                if (_resolvedValueMappers == null ||
-                    _resolvedValueMappersVersion != ValueMapper.CurrentVersion)
+                if (_resolvedMapper != mapper)
                 {
-                    _resolvedValueMappers = _valueMappersResolver();
-                    _resolvedValueMappersVersion = ValueMapper.CurrentVersion;
+                    _resolvedValueMappers = _valueMappersResolver(mapper);
+                    _resolvedMapper = mapper;
                 }
 
                 mappers = _resolvedValueMappers;
@@ -162,11 +161,12 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
         private string GetComponentDisplayText(int componentIndex, string componentText,
             TextViewSharedFoldingState? foldingState)
         {
+            var snapshot = DisplaySettings.Current;
             var textModel = componentIndex >= 0 && componentIndex < _parts.Length &&
                             _parts[componentIndex] is { HasAlternateText: true } decodedPart
                 ? decodedPart.TextModel
                 : new TextModel(HashCode.Combine(Index, componentIndex),
-                    ValueMappingText.Apply(componentText, GetValueMapper(componentIndex)));
+                    ValueMappingText.Apply(componentText, GetValueMapper(componentIndex, snapshot.Mapper)), false, snapshot.Text);
 
             if (foldingState == null || textModel.CollapsibleRanges == null)
                 return textModel.GetDisplayedText(null);

@@ -31,6 +31,8 @@ namespace LogGrokX
 
         public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
+        internal SettingsMonitor Monitor { get; } = new();
+
         public DebugSettings DebugSettings { get; set; } = new();
 
         public ColorSettings ColorSettings { get; private set; } = new();
@@ -168,25 +170,32 @@ namespace LogGrokX
             FoldingLayoutOptions.Instance.UseMessageGutter = ViewSettings.UseMessageFoldingGutter;
         }
 
-        public void SetBinaryDetection(bool detectBinary, bool detectPem, bool detectBase64, bool detectHex)
+        internal void ApplyDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
         {
-            SetViewSetting(ViewSettings.DetectBinary, detectBinary, v => ViewSettings.DetectBinary = v, nameof(ViewSettings.DetectBinary));
-            SetViewSetting(ViewSettings.DetectPem, detectPem, v => ViewSettings.DetectPem = v, nameof(ViewSettings.DetectPem));
-            SetViewSetting(ViewSettings.DetectBase64, detectBase64, v => ViewSettings.DetectBase64 = v, nameof(ViewSettings.DetectBase64));
-            SetViewSetting(ViewSettings.DetectHex, detectHex, v => ViewSettings.DetectHex = v, nameof(ViewSettings.DetectHex));
-            BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(ViewSettings);
+            Action? notify;
+            lock (_settingsLock)
+            {
+                if (_disposed) return;
+                notify = UpdateDisplaySettings(view, symbols, mappings);
+            }
+            notify?.Invoke();
         }
 
-        public void SetSymbolSettings(SymbolSettings symbolSettings)
+        private Action? UpdateDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
         {
-            SymbolSettings = symbolSettings;
-            SymbolOptions.Current = SymbolOptions.FromSettings(symbolSettings);
-        }
+            ViewSettings.BigLine = view.BigLine;
+            ViewSettings.BigLineSize = view.BigLineSize;
+            ViewSettings.DetectBinary = view.DetectBinary;
+            ViewSettings.DetectPem = view.DetectPem;
+            ViewSettings.DetectBase64 = view.DetectBase64;
+            ViewSettings.DetectHex = view.DetectHex;
+            SymbolSettings = symbols;
+            if (mappings != null)
+                ValueMappings = mappings;
 
-        public void SetValueMappings(ValueMappingList[] valueMappings)
-        {
-            ValueMappings = valueMappings;
-            ValueMapper.Current = new ValueMapper(valueMappings);
+            return Monitor.Update(BinaryDetectionOptions.FromSettings(view),
+                mappings == null ? null : new ValueMapper(mappings), SymbolOptions.FromSettings(symbols),
+                TextOptions.FromSettings(view));
         }
 
         private void SetViewSetting(bool current, bool value, Action<bool> set, string key)
@@ -271,42 +280,32 @@ namespace LogGrokX
         {
             var settings = BindSettings(configuration, fileName);
             FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
-            BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(settings.ViewSettings);
-            ValueMapper.Current = new ValueMapper(settings.ValueMappings);
-            SymbolOptions.Current = SymbolOptions.FromSettings(settings.SymbolSettings);
+            settings.ApplyDisplaySettings(settings.ViewSettings, settings.SymbolSettings, settings.ValueMappings);
 
             settings._configuration = configuration as IDisposable;
             settings._reloadSubscription = ChangeToken.OnChange(() => configuration.GetReloadToken(), () =>
             {
-                if (lastLoadFailed?.Invoke() != true)
+                if (lastLoadFailed?.Invoke() == true)
+                    return;
+
+                Action? notify;
+                lock (settings._settingsLock)
                 {
-                    lock (settings._settingsLock)
-                        Reload();
+                    if (settings._disposed) return;
+                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
+                    settings.ColorSettings = next.ColorSettings;
+                    settings.LogFormats = next.LogFormats;
+                    settings.Profiles = next.Profiles;
+                    settings.SelectedProfile = next.SelectedProfile;
+                    settings.ViewSettings.UseMessageFoldingGutter = next.ViewSettings.UseMessageFoldingGutter;
+                    notify = FoldingLayoutOptions.Instance.UpdateMessageGutter(next.ViewSettings.UseMessageFoldingGutter);
+                    notify += settings.UpdateDisplaySettings(next.ViewSettings, next.SymbolSettings, next.ValueMappings);
+                    notify += settings.ProfilesChanged;
                 }
+                notify?.Invoke();
             });
 
             return settings;
-
-            void Reload()
-            {
-                if (settings._disposed)
-                    return;
-
-                var newSettings = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
-                settings.ViewSettings.BigLineSize = newSettings.ViewSettings.BigLineSize;
-                settings.ColorSettings = newSettings.ColorSettings;
-                settings.LogFormats = newSettings.LogFormats;
-                settings.ViewSettings.UseMessageFoldingGutter = newSettings.ViewSettings.UseMessageFoldingGutter;
-                settings.ViewSettings.DetectBinary = newSettings.ViewSettings.DetectBinary;
-                settings.ViewSettings.DetectPem = newSettings.ViewSettings.DetectPem;
-                settings.ViewSettings.DetectBase64 = newSettings.ViewSettings.DetectBase64;
-                settings.ViewSettings.DetectHex = newSettings.ViewSettings.DetectHex;
-                FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
-                BinaryDetectionOptions.Current = BinaryDetectionOptions.FromSettings(settings.ViewSettings);
-                settings.SetValueMappings(newSettings.ValueMappings);
-                settings.SetSymbolSettings(newSettings.SymbolSettings);
-                settings.UpdateProfiles(newSettings.Profiles, newSettings.SelectedProfile);
-            }
         }
 
         /// <summary>
