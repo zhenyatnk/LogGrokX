@@ -1,0 +1,51 @@
+<ui:FluentWindow x:Class="LogGrokX.ConfirmationWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:loc="clr-namespace:LogGrokX.Localization"
+                 xmlns:localControls="clr-namespace:LogGrokX.Controls"
+                 Width="400"
+                 MinWidth="0"
+                 MinHeight="0"
+                 SizeToContent="Height"
+                 Icon="pack://application:,,,/LogGrokX;component/app.ico"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="None"
+                 WindowCornerPreference="Round"
+                 WindowStartupLocation="CenterOwner"
+                 Background="{DynamicResource ApplicationBackgroundBrush}"
+                 FontFamily="{DynamicResource AppFontFamily}"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False">
+    <Grid UseLayoutRounding="True">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <localControls:StableTitleBar Grid.Row="0"
+                                      Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      ShowMinimize="False"
+                                      ShowMaximize="False">
+            <localControls:StableTitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/LogGrokX;component/app.ico" Width="16" Height="16" />
+            </localControls:StableTitleBar.Icon>
+        </localControls:StableTitleBar>
+
+        <StackPanel Grid.Row="1" Margin="24,8,24,24">
+            <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+            <WrapPanel Margin="0,24,0,0" HorizontalAlignment="Right">
+                <ui:Button x:Name="ConfirmButton"
+                           MinWidth="96"
+                           Margin="0,0,8,0"
+                           Click="OnConfirmClick" />
+                <ui:Button x:Name="CancelButton"
+                           MinWidth="96"
+                           Appearance="Primary"
+                           Content="{loc:Loc Cancel}"
+                           IsCancel="True"
+                           IsDefault="True" />
+            </WrapPanel>
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

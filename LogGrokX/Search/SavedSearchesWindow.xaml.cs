@@ -25,9 +25,8 @@ public partial class SavedSearchesWindow
         Closed += (_, _) => _viewModel.Dispose();
     }
 
-    private bool ConfirmDiscardChanges() => MessageBox.Show(this,
-        Strings.Get("DiscardSavedSearchChangesConfirmation"), Strings.Get("SavedSearches"),
-        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+    private bool ConfirmDiscardChanges() => ConfirmationWindow.Confirm(this,
+        Strings.Get("SavedSearches"), Strings.Get("DiscardSavedSearchChangesConfirmation"), Strings.Get("DiscardChanges"));
 
     private void OnClosing(object? sender, CancelEventArgs e) => e.Cancel = !_viewModel.ConfirmDiscardChanges();
 
