@@ -419,6 +419,35 @@ example and switching behaviour.
 | `Transformations` | Ordered rewrite rules applied to matched line fragments.           |
 | `XorMask`         | XOR mask used to decode encrypted log files.                       |
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Status: application pending. Current releases are not signed yet.
+
+- Committers and reviewers: [zhenyatnk](https://github.com/zhenyatnk)
+- Approvers: [zhenyatnk](https://github.com/zhenyatnk)
+
+Changes proposed by anyone else are reviewed by a team member before merging.
+Every signing request is approved manually. Download LogGrokX from the
+[Releases page](https://github.com/zhenyatnk/LogGrokX/releases/latest).
+
+### Privacy
+
+LogGrokX has no telemetry and does not upload log files. It connects to other systems
+only in these cases:
+
+- **Updates.** By default, LogGrokX contacts GitHub at most once a day to check for a
+  new version, and downloads it if you request it or enable automatic installation.
+  Turn checks off in **Settings → View → Automatic updates**. GitHub receives
+  standard connection data, such as your IP address; see the
+  [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- **Call stack symbols.** When you resolve a call stack, LogGrokX requests symbol and
+  source files from the servers set in **Settings → Symbols** or `_NT_SYMBOL_PATH`, and
+  from source servers referenced by the symbol files. Those servers receive the names
+  and identifiers needed to find the files.
+
 ## Downloads
 
 Build artifacts are produced by the **Upload Binaries** workflow and attached to
