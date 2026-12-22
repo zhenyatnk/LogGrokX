@@ -76,7 +76,6 @@ jobs:
           -p:PublishSingleFile=true `
           -p:CopyOutputSymbolsToPublishDirectory=false `
           -p:IncludeNativeLibrariesForSelfExtract=true `
-          -p:EnableCompressionInSingleFile=true `
           -p:Version=${{ steps.version.outputs.RELEASE_VERSION }} `
           --nologo `
           --output ./publish/win-x64-selfcontained
@@ -100,7 +99,6 @@ jobs:
           -p:PublishSingleFile=true `
           -p:CopyOutputSymbolsToPublishDirectory=false `
           -p:IncludeNativeLibrariesForSelfExtract=true `
-          -p:EnableCompressionInSingleFile=true `
           -p:Version=${{ steps.version.outputs.RELEASE_VERSION }} `
           --nologo `
           --output ./publish/win-x86-selfcontained
@@ -114,6 +112,56 @@ jobs:
           -p:Version=${{ steps.version.outputs.RELEASE_VERSION }} `
           --nologo `
           --output ./publish/win-x86-fdd
+
+    # The certificate goes to the user store so that neither the PFX nor its password
+    # appears in the signtool command line, which ISCC prints to the log.
+    - name: Import signing certificate
+      id: codesign
+      shell: pwsh
+      env:
+        CODESIGN_CERTIFICATE: ${{ secrets.CODESIGN_CERTIFICATE }}
+        CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.CODESIGN_CERTIFICATE_PASSWORD }}
+      run: |
+        if (-not $env:CODESIGN_CERTIFICATE) {
+          Write-Host "::warning::CODESIGN_CERTIFICATE is not configured; the release will not be signed."
+          exit 0
+        }
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+          Where-Object { $_.FullName -match '\\x64\\' } |
+          Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $signtool) { throw "signtool.exe was not found." }
+
+        $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+        try {
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:CODESIGN_CERTIFICATE))
+          $import = @{ FilePath = $certPath; CertStoreLocation = "Cert:\CurrentUser\My" }
+          if ($env:CODESIGN_CERTIFICATE_PASSWORD) {
+            $import.Password = ConvertTo-SecureString $env:CODESIGN_CERTIFICATE_PASSWORD -AsPlainText -Force
+          }
+          $cert = Import-PfxCertificate @import | Where-Object HasPrivateKey | Select-Object -First 1
+        }
+        finally {
+          Remove-Item $certPath -Force -ErrorAction SilentlyContinue
+        }
+        if (-not $cert) { throw "CODESIGN_CERTIFICATE has no private key." }
+        echo "THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
+        echo "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_OUTPUT
+
+    # Runs before the smoke test and packaging, so the signed files are the ones tested and shipped.
+    - name: Sign LogGrokX.exe
+      if: steps.codesign.outputs.THUMBPRINT != ''
+      shell: pwsh
+      env:
+        CODESIGN_THUMBPRINT: ${{ steps.codesign.outputs.THUMBPRINT }}
+        SIGNTOOL: ${{ steps.codesign.outputs.SIGNTOOL }}
+      run: |
+        foreach ($build in @("win-x64-selfcontained", "win-x64-fdd", "win-x86-selfcontained", "win-x86-fdd")) {
+          $exe = "./publish/$build/LogGrokX.exe"
+          & $env:SIGNTOOL sign /sha1 $env:CODESIGN_THUMBPRINT /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" $exe
+          if ($LASTEXITCODE -ne 0) { throw "Signing failed: $exe" }
+          & $env:SIGNTOOL verify /pa $exe
+          if ($LASTEXITCODE -ne 0) { throw "Signature verification failed: $exe" }
+        }
 
     - name: Smoke test (version)
       shell: pwsh
@@ -151,9 +199,20 @@ jobs:
 
     - name: Build installers
       shell: pwsh
+      env:
+        CODESIGN_THUMBPRINT: ${{ steps.codesign.outputs.THUMBPRINT }}
+        SIGNTOOL: ${{ steps.codesign.outputs.SIGNTOOL }}
       run: |
         $version = "${{ steps.version.outputs.RELEASE_VERSION }}"
         $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+
+        # ISCC signs the uninstaller, Setup's temporary self-copies and Setup itself.
+        # $q (quote) and $f (file) are expanded by ISCC, not by PowerShell.
+        $signArgs = @()
+        if ($env:CODESIGN_THUMBPRINT) {
+          $signCommand = '$q{0}$q sign /sha1 {1} /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com $f' -f $env:SIGNTOOL, $env:CODESIGN_THUMBPRINT
+          $signArgs = @("/DMySignTool=codesign", "/Scodesign=$signCommand")
+        }
 
         # Bundle the self-contained builds so the installers do not require a .NET runtime.
         New-Item -ItemType Directory -Force -Path ./installer/publish-x64 | Out-Null
@@ -161,15 +220,16 @@ jobs:
         Copy-Item -Path ./publish/win-x64-selfcontained/* -Destination ./installer/publish-x64/ -Recurse
         Copy-Item -Path ./publish/win-x86-selfcontained/* -Destination ./installer/publish-x86/ -Recurse
 
-        & $iscc `
+        & $iscc @signArgs `
           /DMyAppVersion="$version" `
           /DMyArchSuffix=x64 `
           /DMyArchitecturesAllowed=x64compatible `
           /DMySourceDir=publish-x64 `
           /O"./artifacts" `
           "./installer/LogGrokX.iss"
+        if ($LASTEXITCODE -ne 0) { throw "ISCC failed for x64: $LASTEXITCODE" }
 
-        & $iscc `
+        & $iscc @signArgs `
           /DMyAppVersion="$version" `
           /DMyArchSuffix=x86 `
           /DMyArchitecturesAllowed=x86compatible `
@@ -178,29 +238,28 @@ jobs:
           /DMySourceDir=publish-x86 `
           /O"./artifacts" `
           "./installer/LogGrokX.iss"
+        if ($LASTEXITCODE -ne 0) { throw "ISCC failed for x86: $LASTEXITCODE" }
 
-    - name: Sign installers
+    - name: Verify installer signatures
+      if: steps.codesign.outputs.THUMBPRINT != ''
       shell: pwsh
       env:
-        CODESIGN_CERTIFICATE: ${{ secrets.CODESIGN_CERTIFICATE }}
-        CODESIGN_CERTIFICATE_PASSWORD: ${{ secrets.CODESIGN_CERTIFICATE_PASSWORD }}
+        CODESIGN_THUMBPRINT: ${{ steps.codesign.outputs.THUMBPRINT }}
       run: |
-        if (-not $env:CODESIGN_CERTIFICATE) {
-          Write-Host "CODESIGN_CERTIFICATE is not configured; skipping code signing."
-          exit 0
+        foreach ($arch in @("x64", "x86")) {
+          $file = "./artifacts/LogGrokX-${{ steps.version.outputs.RELEASE_VERSION }}-$arch-setup.exe"
+          $signature = Get-AuthenticodeSignature $file
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Thumbprint -ne $env:CODESIGN_THUMBPRINT) {
+            throw "Invalid signature: $file ($($signature.Status))"
+          }
         }
-        $certPath = Join-Path $env:RUNNER_TEMP "codesign.pfx"
-        [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:CODESIGN_CERTIFICATE))
-        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-          Where-Object { $_.FullName -match '\\x64\\' } |
-          Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $signtool) { throw "signtool.exe was not found." }
-        $files = Get-ChildItem ./artifacts -File -Filter "*-setup.exe"
-        foreach ($file in $files) {
-          & $signtool.FullName sign /fd SHA256 /td SHA256 /tr "http://timestamp.digicert.com" /f $certPath /p $env:CODESIGN_CERTIFICATE_PASSWORD $file.FullName
-          if ($LASTEXITCODE -ne 0) { throw "Signing failed: $($file.FullName)" }
-        }
-        Remove-Item $certPath -Force
+
+    - name: Remove signing certificate
+      if: always() && steps.codesign.outputs.THUMBPRINT != ''
+      shell: pwsh
+      env:
+        CODESIGN_THUMBPRINT: ${{ steps.codesign.outputs.THUMBPRINT }}
+      run: Remove-Item "Cert:\CurrentUser\My\$env:CODESIGN_THUMBPRINT" -DeleteKey
 
     - name: Create ZIP archives
       shell: pwsh

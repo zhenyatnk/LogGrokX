@@ -431,3 +431,7 @@ builds Inno Setup installers, optionally signs them, and attaches the installers
 portable ZIPs and `SHA256SUMS.txt` to a GitHub Release. Installed copies use
 these assets for automatic updates; the installer's **Install updates
 automatically** option sets `UpdateMode: install` (unchecked — `UpdateMode: check`).
+
+When the `CODESIGN_CERTIFICATE` (Base64 PFX) and `CODESIGN_CERTIFICATE_PASSWORD`
+secrets are set, the workflow signs `LogGrokX.exe` before packaging, then Inno
+Setup signs the installer and uninstaller. Without them the release is unsigned.
