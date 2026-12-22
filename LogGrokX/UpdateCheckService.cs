@@ -10,7 +10,6 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -33,6 +32,10 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private const string SkippedVersionFile = "skipped-update.settings";
     private static readonly Regex ReleaseTagPattern = new(@"\A[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\z");
     internal const string RestoreFilesArgument = "--restore-update";
+
+    // Same folder as the application logs (nlog.config), opened by "Open logs folder".
+    internal static readonly string UpdateLogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LogGrokX", "update.log");
 
     internal static string FallbackReleaseNotes => Strings.Get("ReleaseNotesUnavailable");
 
@@ -58,6 +61,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
     private readonly string _downloadDirectory;
     private readonly string _installDirectory;
     private readonly Action<ProcessStartInfo> _startProcess;
+    private readonly Func<string, bool> _isSignatureAcceptable;
     private readonly TimeSpan _downloadTimeout;
     private readonly CancellationTokenSource _shutdown = new();
     private IUiTimer? _checkTimer;
@@ -68,14 +72,15 @@ public class UpdateCheckService : IUpdateService, IDisposable
         IApplicationLifetime applicationLifetime, UpdateHttpClients clients, UpdateRestartStore restart)
         : this(settings, presenter, dispatcher, applicationLifetime, clients,
             HomeDirectoryPathProvider.GetDataFileFullPath, Path.Combine(Path.GetTempPath(), "LogGrokX", "Update"),
-            AppContext.BaseDirectory, StartProcess, TimeSpan.FromMinutes(10), restart)
+            AppContext.BaseDirectory, StartProcess, InstallerSignature.IsValidOrAbsent, TimeSpan.FromMinutes(10), restart)
     {
     }
 
     internal UpdateCheckService(ApplicationSettings settings, IUpdatePresenter presenter, IUiDispatcher dispatcher,
         IApplicationLifetime applicationLifetime, UpdateHttpClients clients,
         Func<string, string> getDataFilePath, string downloadDirectory, string installDirectory,
-        Action<ProcessStartInfo> startProcess, TimeSpan downloadTimeout, UpdateRestartStore restart)
+        Action<ProcessStartInfo> startProcess, Func<string, bool> isSignatureAcceptable,
+        TimeSpan downloadTimeout, UpdateRestartStore restart)
     {
         _settings = settings;
         _restart = restart;
@@ -87,6 +92,7 @@ public class UpdateCheckService : IUpdateService, IDisposable
         _downloadDirectory = downloadDirectory;
         _installDirectory = installDirectory;
         _startProcess = startProcess;
+        _isSignatureAcceptable = isSignatureAcceptable;
         _downloadTimeout = downloadTimeout;
         RestoreAvailableRelease();
     }
@@ -468,55 +474,34 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
         try
         {
-            if (!_restartAfterInstall && !IsPendingInstallerIntact(pending.Path, pending.Checksum, pending.Length))
+            // The installer process inherits this handle, so the verified file cannot be replaced or
+            // renamed until setup (including its elevated instance) finishes.
+            using var installer = File.Open(pending.Path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Inheritable);
+            if (!IsInstallerIntact(installer, pending.Checksum, pending.Length))
                 return;
-
-            var perMachine = IsPerMachineInstall();
-            var installerArgs = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOUPDATE=1 /LANG=" +
-                LocalizationService.InstallerLanguage + " " + (perMachine ? "/ALLUSERS" : "/CURRENTUSER");
-            var verb = perMachine ? " -Verb RunAs" : string.Empty;
-            var restart = string.Empty;
-            if (_restartAfterInstall)
+            if (!_isSignatureAcceptable(pending.Path))
             {
-                var appPath = Path.Combine(_installDirectory, "LogGrokX.exe").Replace("'", "''");
-                restart = $@"Microsoft.PowerShell.Management\Start-Process -FilePath '{appPath}' -ArgumentList '{RestoreFilesArgument}'";
+                Trace.TraceWarning("The update installer has an invalid Authenticode signature.");
+                return;
             }
 
-            // The helper waits for this process to exit, so verify again while holding the installer open through launch.
-            var script = $$"""
-                $ErrorActionPreference = 'Stop'
-                $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
-                Microsoft.PowerShell.Management\Wait-Process -Id {{Environment.ProcessId}} -ErrorAction SilentlyContinue
-                try {
-                    $installerPath = '{{pending.Path.Replace("'", "''")}}'
-                    $installer = [IO.File]::Open($installerPath, 'Open', 'Read', 'Read')
-                    try {
-                        if ($installer.Length -ne {{pending.Length.ToString(CultureInfo.InvariantCulture)}}) {
-                            throw 'Update installer size mismatch.'
-                        }
-                        $hash = (Microsoft.PowerShell.Utility\Get-FileHash -InputStream $installer -Algorithm SHA256).Hash
-                        if ($hash -ne '{{pending.Checksum}}') {
-                            throw 'Update installer checksum mismatch.'
-                        }
-                        $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $installerPath
-                        if ($signature.Status -ne 'Valid' -and $signature.Status -ne 'NotSigned') {
-                            throw 'Update installer Authenticode signature is invalid.'
-                        }
-                        Microsoft.PowerShell.Management\Start-Process -FilePath $installerPath -ArgumentList '{{installerArgs}}'{{verb}} -Wait
-                    } finally {
-                        $installer.Dispose()
-                    }
-                } finally {
-                    {{restart}}
-                }
-                """;
-            _startProcess(new ProcessStartInfo
+            // Setup waits for this process to exit and restarts the application (see installer/LogGrokX.iss).
+            // It requests elevation for /ALLUSERS itself: starting it elevated would also elevate the restarted application.
+            var startInfo = new ProcessStartInfo(pending.Path)
             {
-                FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-                Arguments = $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(script))}",
                 UseShellExecute = false,
-                CreateNoWindow = true
-            });
+                ArgumentList =
+                {
+                    "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/AUTOUPDATE=1",
+                    "/LANG=" + LocalizationService.InstallerLanguage,
+                    IsPerMachineInstall() ? "/ALLUSERS" : "/CURRENTUSER",
+                    "/WAITPID=" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+                    "/UPDATELOG=" + UpdateLogPath
+                }
+            };
+            if (_restartAfterInstall)
+                startInfo.ArgumentList.Add("/RESTARTAPP=" + Path.Combine(_installDirectory, "LogGrokX.exe"));
+            _startProcess(startInfo);
             _pendingInstaller = null;
         }
         catch (Exception e)
@@ -530,16 +515,22 @@ public class UpdateCheckService : IUpdateService, IDisposable
         try
         {
             using var stream = File.OpenRead(path);
-            if (stream.Length == length &&
-                string.Equals(checksum, Convert.ToHexString(SHA256.HashData(stream)), StringComparison.OrdinalIgnoreCase))
-                return true;
-            Trace.TraceWarning("The pending update installer no longer matches its verified checksum.");
+            return IsInstallerIntact(stream, checksum, length);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Trace.TraceWarning($"Could not verify the pending update installer: {e.Message}");
         }
 
+        return false;
+    }
+
+    private static bool IsInstallerIntact(FileStream installer, string checksum, long length)
+    {
+        if (installer.Length == length &&
+            string.Equals(checksum, Convert.ToHexString(SHA256.HashData(installer)), StringComparison.OrdinalIgnoreCase))
+            return true;
+        Trace.TraceWarning("The pending update installer no longer matches its verified checksum.");
         return false;
     }
 

@@ -384,25 +384,21 @@ public sealed class UpdateCheckServiceTests
         fixture.Service.LaunchPendingInstaller();
 
         var startInfo = fixture.Launched.Single();
-        Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"), startInfo.FileName);
-        Assert.IsTrue(startInfo.CreateNoWindow);
+        Assert.AreEqual(fixture.InstallerPath, startInfo.FileName);
         Assert.IsFalse(startInfo.UseShellExecute);
-        var script = Encoding.Unicode.GetString(Convert.FromBase64String(startInfo.Arguments.Split(' ')[^1]));
-        var wait = script.IndexOf($"Wait-Process -Id {Environment.ProcessId}", StringComparison.Ordinal);
-        var hash = script.IndexOf("Get-FileHash -InputStream $installer -Algorithm SHA256", StringComparison.Ordinal);
-        var signature = script.IndexOf("Get-AuthenticodeSignature -LiteralPath $installerPath", StringComparison.Ordinal);
-        var launch = script.IndexOf("Start-Process -FilePath $installerPath", StringComparison.Ordinal);
-        Assert.IsTrue(wait >= 0 && wait < hash && hash < signature && signature < launch);
-        StringAssert.Contains(script, "$installer = [IO.File]::Open($installerPath, 'Open', 'Read', 'Read')");
-        StringAssert.Contains(script, Convert.ToHexString(SHA256.HashData(InstallerBytes)).ToLowerInvariant());
-        StringAssert.Contains(script, "$signature.Status -ne 'Valid' -and $signature.Status -ne 'NotSigned'");
-        StringAssert.Contains(script, $"$installerPath = '{fixture.InstallerPath.Replace("'", "''")}'");
-        StringAssert.Contains(script, $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /AUTOUPDATE=1 /LANG={LocalizationService.InstallerLanguage}");
-        StringAssert.Contains(script, perMachine ? "/ALLUSERS" : "/CURRENTUSER");
-        Assert.AreEqual(perMachine, script.Contains("-Verb RunAs", StringComparison.Ordinal));
-        Assert.AreEqual(restart, script.Contains("--restore-update", StringComparison.Ordinal));
+        Assert.IsEmpty(startInfo.Verb);
+        var expected = new List<string>
+        {
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/AUTOUPDATE=1",
+            "/LANG=" + LocalizationService.InstallerLanguage,
+            perMachine ? "/ALLUSERS" : "/CURRENTUSER",
+            "/WAITPID=" + Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
+            "/UPDATELOG=" + UpdateCheckService.UpdateLogPath
+        };
         if (restart)
-            StringAssert.Contains(script, Path.Combine(fixture.InstallDirectory, "LogGrokX.exe").Replace("'", "''"));
+            expected.Add("/RESTARTAPP=" + Path.Combine(fixture.InstallDirectory, "LogGrokX.exe"));
+        CollectionAssert.AreEqual(expected, startInfo.ArgumentList.ToArray());
+        Assert.IsTrue(fixture.InstallerWasLockedAtLaunch);
 
         File.Delete(fixture.InstallerPath);
         fixture.Service.LaunchPendingInstaller();
@@ -410,7 +406,7 @@ public sealed class UpdateCheckServiceTests
     }
 
     [TestMethod]
-    public async Task LaunchPendingInstallerRejectsChangedInstallerBeforeStartingHelper()
+    public async Task LaunchPendingInstallerRejectsChangedInstaller()
     {
         using var fixture = new Fixture(perMachine: true);
         fixture.ExpectDownload();
@@ -420,6 +416,43 @@ public sealed class UpdateCheckServiceTests
         fixture.Service.LaunchPendingInstaller();
 
         Assert.IsEmpty(fixture.Launched);
+    }
+
+    [TestMethod]
+    public async Task LaunchPendingInstallerRejectsInvalidSignature()
+    {
+        using var fixture = new Fixture { SignatureAcceptable = false };
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+
+        fixture.Service.LaunchPendingInstaller();
+
+        Assert.IsEmpty(fixture.Launched);
+    }
+
+    [TestMethod]
+    public void InstallerSignatureAcceptsUnsignedAndRejectsDamagedExecutables()
+    {
+        var directory = Directory.CreateTempSubdirectory("LogGrokX-signature-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "app.exe");
+            File.Copy(typeof(UpdateCheckService).Assembly.Location, path);
+            Assert.IsTrue(InstallerSignature.IsValidOrAbsent(path));
+
+            // The runtime library carries an embedded Microsoft signature.
+            File.Copy(typeof(object).Assembly.Location, path, overwrite: true);
+            Assert.IsTrue(InstallerSignature.IsValidOrAbsent(path));
+
+            var bytes = File.ReadAllBytes(path);
+            bytes[bytes.Length / 2] ^= 0xFF;
+            File.WriteAllBytes(path, bytes);
+            Assert.IsFalse(InstallerSignature.IsValidOrAbsent(path));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [TestMethod]
@@ -561,6 +594,8 @@ public sealed class UpdateCheckServiceTests
         public PresenterStub Presenter { get; } = new();
         public LifetimeStub Lifetime { get; } = new();
         public List<ProcessStartInfo> Launched { get; } = [];
+        public bool SignatureAcceptable { get; init; } = true;
+        public bool InstallerWasLockedAtLaunch { get; private set; }
         public ReleaseInfo Release { get; }
         public string InstallerName { get; }
         public string DownloadDirectory { get; }
@@ -571,7 +606,20 @@ public sealed class UpdateCheckServiceTests
 
         public UpdateCheckService CreateService() =>
             new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
-                DownloadDirectory, InstallDirectory, Launched.Add, _downloadTimeout, Restart);
+                DownloadDirectory, InstallDirectory, Launch, _ => SignatureAcceptable, _downloadTimeout, Restart);
+
+        private void Launch(ProcessStartInfo startInfo)
+        {
+            Launched.Add(startInfo);
+            try
+            {
+                using var stream = File.Open(InstallerPath, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            }
+            catch (IOException)
+            {
+                InstallerWasLockedAtLaunch = true;
+            }
+        }
 
         public Task DownloadAsync(ReleaseInfo? release = null) =>
             Service.DownloadInstallerAsync(release ?? Release, new ProgressReporter(_ => { }), CancellationToken.None);

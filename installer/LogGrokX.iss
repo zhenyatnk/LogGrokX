@@ -136,6 +136,18 @@ polish.UpdateModeWriteFailed=Nie można zapisać ustawienia aktualizacji. Wybier
 brazilianportuguese.UpdateModeWriteFailed=Não foi possível salvar o modo de atualização. Selecione-o no LogGrokX em Configurações → Exibição.
 
 [Code]
+const
+  SYNCHRONIZE = $00100000;
+  WAIT_TIMEOUT = $00000102;
+  AppExitTimeoutSeconds = 60;
+
+function OpenProcess(DesiredAccess: DWORD; InheritHandle: BOOL; ProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
 function AppLanguage: String;
 begin
   case ActiveLanguage of
@@ -154,6 +166,61 @@ end;
 function IsAutoUpdateRun: Boolean;
 begin
   Result := ExpandConstant('{param:AUTOUPDATE|0}') = '1';
+end;
+
+// Setup's own log exists only with /LOG, so the reason also goes to the file the application passes in /UPDATELOG.
+procedure LogUpdateCancelled(const Reason: String);
+var
+  FileName, Text: String;
+  Lines: TArrayOfString;
+begin
+  Text := 'Update to {#MyAppVersion} cancelled: ' + Reason;
+  Log(Text);
+  FileName := ExpandConstant('{param:UPDATELOG|}');
+  if FileName = '' then
+    Exit;
+  SetArrayLength(Lines, 1);
+  Lines[0] := GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') + ' ' + Text;
+  if not SaveStringsToUTF8FileWithoutBOM(FileName, Lines, True) then
+    Log('Could not write the update log: ' + FileName);
+end;
+
+// The application starts its own update and passes /WAITPID. Setup calls InitializeSetup before
+// it checks AppMutex, so wait here until the application has exited.
+function InitializeSetup: Boolean;
+var
+  ProcessId: Integer;
+  Process: THandle;
+begin
+  Result := True;
+  ProcessId := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
+  if not IsAutoUpdateRun or (ProcessId <= 0) then
+    Exit;
+
+  Process := OpenProcess(SYNCHRONIZE, False, ProcessId);
+  if Process = 0 then
+    Exit;
+  try
+    Result := WaitForSingleObject(Process, AppExitTimeoutSeconds * 1000) <> WAIT_TIMEOUT;
+  finally
+    CloseHandle(Process);
+  end;
+  if not Result then
+    LogUpdateCancelled(Format('LogGrokX (process %d) did not exit within %d seconds. No files were changed. ' +
+      'End LogGrokX.exe in Task Manager, start LogGrokX and run the update again.', [ProcessId, AppExitTimeoutSeconds]));
+end;
+
+// Runs after both successful and failed updates, so the user gets the application back either way.
+procedure DeinitializeSetup;
+var
+  AppPath: String;
+  ResultCode: Integer;
+begin
+  AppPath := ExpandConstant('{param:RESTARTAPP|}');
+  if not IsAutoUpdateRun or (AppPath = '') then
+    Exit;
+  if not ExecAsOriginalUser(AppPath, '--restore-update', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    Log(Format('Could not restart the application (code %d)', [ResultCode]));
 end;
 
 procedure SetViewSetting(const FileName, Key, Value: String);
