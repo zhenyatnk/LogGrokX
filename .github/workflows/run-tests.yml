@@ -86,3 +86,34 @@ jobs:
         Set-Content ./installer/publish-x64/LogGrokX.exe "stub"
         & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.0.0 /O"./artifacts" "./installer/LogGrokX.iss"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    # The release signs with a real certificate; a throwaway one checks the same ISCC setup here.
+    - name: Check installer and uninstaller signing
+      shell: pwsh
+      run: |
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+          Where-Object { $_.FullName -match '\\x64\\' } |
+          Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $signtool) { throw "signtool.exe was not found." }
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=LogGrokX CI" -CertStoreLocation Cert:\CurrentUser\My
+
+        # Setup starts LogGrokX.exe after installation, so the stub has to be a real executable that exits.
+        Copy-Item "$env:SystemRoot\System32\where.exe" ./installer/publish-x64/LogGrokX.exe -Force
+
+        $signCommand = '$q{0}$q sign /sha1 {1} /fd SHA256 $f' -f $signtool.FullName, $cert.Thumbprint
+        & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=0.0.1 /DMySignTool=codesign "/Scodesign=$signCommand" /O"./artifacts" "./installer/LogGrokX.iss"
+        if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+
+        $setup = Get-ChildItem ./artifacts -Recurse -Filter "LogGrokX-0.0.1-x64-setup.exe" | Select-Object -First 1
+        if (-not $setup) { throw "Installer was not found." }
+        $target = Join-Path $env:RUNNER_TEMP "LogGrokX-signed"
+        $process = Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=`"$target`"" -Wait -PassThru
+        if ($process.ExitCode -ne 0) { throw "Setup failed: $($process.ExitCode)" }
+
+        # The certificate is not trusted, so compare the signer instead of requiring the Valid status.
+        foreach ($file in @($setup.FullName, "$target\unins000.exe")) {
+          $signature = Get-AuthenticodeSignature $file
+          if ($signature.Status -eq 'HashMismatch' -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+            throw "Not signed by the test certificate: $file ($($signature.Status))"
+          }
+        }

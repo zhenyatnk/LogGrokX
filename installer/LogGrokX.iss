@@ -42,6 +42,11 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 AppMutex=2A7759B1-AA14-4ABA-A05C-CFFEF9CE1D5A
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+#ifdef MySignTool
+; Name of the Sign Tool passed to ISCC with /S. Signs Setup, its temporary self-copies and Uninstall.
+SignTool={#MySignTool}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
