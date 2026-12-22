@@ -438,8 +438,9 @@ Every signing request is approved manually. Download LogGrokX from the
 LogGrokX has no telemetry and does not upload log files. It connects to other systems
 only in these cases:
 
-- **Updates.** By default, LogGrokX contacts GitHub at most once a day to check for a
-  new version, and downloads it if you request it or enable automatic installation.
+- **Updates.** By default, LogGrokX automatically checks GitHub for a new version once
+  a day. If GitHub cannot be reached, it retries every hour while running. It downloads
+  a new version if you request it or enable automatic installation.
   Turn checks off in **Settings → View → Automatic updates**. GitHub receives
   standard connection data, such as your IP address; see the
   [GitHub Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
