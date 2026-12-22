@@ -435,3 +435,9 @@ automatically** option sets `UpdateMode: install` (unchecked — `UpdateMode: ch
 When the `CODESIGN_CERTIFICATE` (Base64 PFX) and `CODESIGN_CERTIFICATE_PASSWORD`
 secrets are set, the workflow signs `LogGrokX.exe` before packaging, then Inno
 Setup signs the installer and uninstaller. Without them the release is unsigned.
+
+## License
+
+LogGrokX is based on [LogGrokCore](https://github.com/pekabon/LogGrokCore) and is
+released under the [MIT License](LICENSE). The bundled JetBrains Mono font is
+distributed under the SIL Open Font License 1.1.
