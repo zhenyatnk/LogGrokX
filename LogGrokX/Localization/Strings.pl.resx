@@ -930,6 +930,9 @@
   <data name="DiscardSavedSearchChangesConfirmation" xml:space="preserve">
     <value>Odrzucić niezapisane zmiany?</value>
   </data>
+  <data name="DiscardChanges" xml:space="preserve">
+    <value>Odrzuć</value>
+  </data>
   <data name="RestoreSavedSearch" xml:space="preserve">
     <value>Przywróć wyszukiwanie</value>
   </data>

@@ -930,6 +930,9 @@
   <data name="DiscardSavedSearchChangesConfirmation" xml:space="preserve">
     <value>Сбросить несохранённые изменения?</value>
   </data>
+  <data name="DiscardChanges" xml:space="preserve">
+    <value>Сбросить</value>
+  </data>
   <data name="RestoreSavedSearch" xml:space="preserve">
     <value>Восстановить поиск</value>
   </data>
