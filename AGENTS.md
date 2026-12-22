@@ -255,7 +255,11 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   downloads `LogGrokX-<ver>-<arch>-setup.exe` to `%TEMP%\LogGrokX\Update`,
   verifies it against `SHA256SUMS.txt`, and `App.OnExit` starts it silently
   (`/VERYSILENT /AUTOUPDATE=1`, `/ALLUSERS` + UAC for Program Files installs)
-  after the process exits. Portable builds (no `unins000.exe`) only open the
+  with `/WAITPID=<pid>`: `InitializeSetup` in `installer/LogGrokX.iss` waits for the
+  process to exit for up to 60 seconds; on timeout it cancels the update and appends the reason to
+  `%LOCALAPPDATA%\LogGrokX\update.log` (`/UPDATELOG`). No PowerShell or other helper process is used. The app checks size, SHA-256 and
+  Authenticode (`InstallerSignature`) and lets setup inherit the read-locked file handle. Setup
+  elevates itself, so the restarted app stays unelevated. Portable builds (no `unins000.exe`) only open the
   release page. The mode is `ViewSettings.UpdateMode` (`disabled`/`check`/`install`,
   Settings -> View); `install` downloads without a dialog. The installer task
   `autoinstallupdates` applies `install`/`check` through the app running as
@@ -280,8 +284,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   single command downloads the available release; when installation is ready,
   it saves every open `DocumentId` with its search tabs, marked lines, current
   line, first visible line and active-document marker to `update-restart.json` and shuts down through
-  `IApplicationLifetime`; the installer script then waits for installation and
-  starts the app with `--restore-update`, which reads the state once, reopens
+  `IApplicationLifetime`; setup gets `/RESTARTAPP=<exe>` and its `DeinitializeSetup`
+  starts the app with `--restore-update` as the original user (also after a failed install,
+  but not when UAC is declined), which reads the state once, reopens
   the files and restores navigation after loading. The legacy path-only JSON
   format is still accepted. Ordinary application exit keeps the original
   install-without-restart behavior.
