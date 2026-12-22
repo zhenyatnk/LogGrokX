@@ -78,23 +78,24 @@
                                Content="{loc:Loc OpenLogLabel}" />
                 </StackPanel>
             </Border>
-            <Border Grid.Row="0"
-                    Padding="8"
-                    Background="{DynamicResource ControlFillColorDefaultBrush}">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasFileReadError}" Value="True">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <TextBlock Foreground="{DynamicResource SystemFillColorCriticalBrush}"
-                           TextWrapping="Wrap"
-                           Text="{loc:Loc LogFileReadFailed}" />
-            </Border>
+            <StackPanel Grid.Row="0">
+                <Border Padding="8"
+                        Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        Visibility="{Binding HasLoadError,
+                                    Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                               TextWrapping="Wrap"
+                               Text="{Binding LoadErrorMessage}" />
+                </Border>
+                <Border Padding="8"
+                        Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        Visibility="{Binding HasFileReadError,
+                                    Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <TextBlock Foreground="{DynamicResource SystemFillColorCriticalBrush}"
+                               TextWrapping="Wrap"
+                               Text="{loc:Loc LogFileReadFailed}" />
+                </Border>
+            </StackPanel>
         </Grid>
         </controls:RootDocumentControl>
     </DataTemplate>

@@ -25,6 +25,7 @@ public class LoaderEdgeTests
 
         Assert.IsFalse(loader.IsLoading);
         Assert.IsInstanceOfType<FileNotFoundException>(logger.Error);
+        Assert.AreSame(logger.Error, consumer.CompletionError);
         Assert.AreEqual(0L, consumer.CompletedLength);
         Assert.AreEqual(1, consumer.CompletionCount);
     }
@@ -45,6 +46,7 @@ public class LoaderEdgeTests
             }
 
             Assert.AreSame(exception, logger.Error);
+            Assert.AreSame(exception, consumer.CompletionError);
             Assert.AreEqual((long)Encoding.UTF8.GetByteCount(firstLine), consumer.CompletedLength);
             Assert.AreEqual(1, consumer.CompletionCount);
         }
@@ -58,6 +60,7 @@ public class LoaderEdgeTests
     {
         public long CompletedLength { get; private set; }
         public int CompletionCount { get; private set; }
+        public Exception? CompletionError { get; private set; }
 
         public void AddLineData(long offset, Span<byte> lineData)
         {
@@ -65,8 +68,9 @@ public class LoaderEdgeTests
                 throw failure;
         }
 
-        public void CompleteAdding(long totalBytesRead)
+        public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
+            CompletionError = error;
             CompletedLength = totalBytesRead;
             CompletionCount++;
         }

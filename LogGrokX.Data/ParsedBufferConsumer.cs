@@ -19,6 +19,7 @@ namespace LogGrokX.Data
         private readonly StringPool _stringPool;
         private readonly Task _consumingTask;
         private long? _totalBytesRead;
+        private Exception? _loadError;
         private int _disposed;
 
         public ParsedBufferConsumer(
@@ -47,8 +48,9 @@ namespace LogGrokX.Data
             }
         }
 
-        public void CompleteAdding(long totalBytesRead)
+        public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
+            _loadError = error;
             _totalBytesRead = totalBytesRead;
             _queue.CompleteAdding();
         }
@@ -80,6 +82,12 @@ namespace LogGrokX.Data
             try
             {
                 ConsumeBuffersCore();
+            }
+            catch (Exception exception)
+            {
+                _lineIndex.Abort(exception);
+                _indexer.Finish();
+                throw;
             }
             finally
             {
@@ -125,7 +133,7 @@ namespace LogGrokX.Data
 
             if (_totalBytesRead is { } fileSize)
             {
-                _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart));
+                _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart), _loadError);
                 _indexer.Finish();
             }
         }

@@ -59,6 +59,8 @@ namespace LogGrokX.Data
 
         public bool IsLoaded => LineIndex.IsFinished;
 
+        public Exception? LoadError => LineIndex.Error;
+
         // Поиск читает файл собственным потоком и после отмены завершается асинхронно.
         // Закрытие документа дожидается этих задач, чтобы файл освобождался сразу.
         internal void TrackSearch(Task search)

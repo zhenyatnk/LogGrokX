@@ -149,6 +149,12 @@
                                                        ToolTip="{loc:Loc LogFileReadFailed}"
                                                        Visibility="{Binding Document.HasFileReadError,
                                                                     Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                        <ui:SymbolIcon Margin="6,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       Symbol="Warning24"
+                                                       ToolTip="{Binding Document.LoadErrorMessage}"
+                                                       Visibility="{Binding Document.HasLoadError,
+                                                                    Converter={StaticResource BooleanToVisibilityConverter}}" />
                                     </StackPanel>
                                 </CheckBox>
                             </DataTemplate>

@@ -969,4 +969,13 @@
   <data name="SearchTimedOut" xml:space="preserve">
     <value>O tempo limite da pesquisa por expressão regular foi atingido.</value>
   </data>
+  <data name="LogLoadFailed" xml:space="preserve">
+    <value>O carregamento foi interrompido por um erro; apenas parte do log é exibida. {0}</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>Ocorreu um erro inesperado. O LogGrokX continuará em execução, mas a última ação pode não ter sido concluída.&#10;&#10;{0}</value>
+  </data>
+  <data name="FatalError" xml:space="preserve">
+    <value>O LogGrokX precisa ser fechado devido a um erro inesperado.&#10;&#10;{0}</value>
+  </data>
 </root>

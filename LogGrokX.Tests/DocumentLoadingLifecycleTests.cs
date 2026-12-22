@@ -8,7 +8,11 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
 using System.Windows.Threading;
+using System.Xml.Linq;
 using LogGrokX.Data;
 using LogGrokX.MarkedLines;
 using LogGrokX.Platform;
@@ -189,6 +193,79 @@ public class DocumentLoadingLifecycleTests
             {
                 File.Delete(fileName);
             }
+        });
+    }
+
+    [TestMethod]
+    public void InterruptedLoadingShowsTheLoadedPartAndReportsTheError()
+    {
+        RunOnDispatcher(() =>
+        {
+            var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-interrupted-{Guid.NewGuid():N}.log");
+            try
+            {
+                var lineCount = WriteLog(fileName, 4);
+                using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
+                using var testApp = new TestServices.TestApp(settings);
+                DocumentViewModel document;
+                var notifications = new List<string?>();
+                using (var locked = new FileStream(fileName, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    locked.Lock(3 * 1024 * 1024, 1);
+                    testApp.Main.AddDocument(fileName);
+                    document = testApp.Main.CurrentDocument!;
+                    Assert.IsNotNull(document);
+                    document.PropertyChanged += (_, args) => notifications.Add(args.PropertyName);
+                    Assert.IsTrue(PumpUntil(() => !document.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+                }
+
+                Assert.IsTrue(document.LineCount > 0 && document.LineCount < lineCount);
+                Assert.IsTrue(document.HasLoadError);
+                Assert.IsFalse(string.IsNullOrEmpty(document.LoadErrorMessage));
+                CollectionAssert.Contains(notifications, nameof(DocumentViewModel.HasLoadError));
+                CollectionAssert.Contains(notifications, nameof(DocumentViewModel.LoadErrorMessage));
+                Assert.IsFalse(document.HasFileReadError);
+                StringAssert.EndsWith(document.GetTransformedLine(document.LineCount - 1).TrimEnd(), "xxx");
+
+                testApp.Main.Documents.Remove(document);
+                testApp.Main.AddDocument(fileName);
+                var reopened = testApp.Main.CurrentDocument!;
+                Assert.IsTrue(PumpUntil(() => !reopened.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+                Assert.AreEqual(lineCount, reopened.LineCount);
+                Assert.IsFalse(reopened.HasLoadError);
+                Assert.IsNull(reopened.LoadErrorMessage);
+            }
+            finally
+            {
+                File.Delete(fileName);
+            }
+        });
+    }
+
+    [TestMethod]
+    public void LoadErrorBannerFollowsTheDocumentState()
+    {
+        RunOnDispatcher(() =>
+        {
+            var template = XDocument.Load(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory,
+                "..", "..", "..", "..", "LogGrokX", "Styles", "DocumentTemplate.xaml")));
+            var element = template.Descendants().Single(item => item.Name.LocalName == "Border" &&
+                item.Attribute("Visibility")?.Value.Contains("HasLoadError") == true);
+            var context = new ParserContext();
+            context.XmlnsDictionary.Add("", "http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+            var host = (Grid)XamlReader.Parse("<Grid><Grid.Resources><BooleanToVisibilityConverter " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' x:Key='BooleanToVisibilityConverter' />" +
+                $"</Grid.Resources>{element}</Grid>", context);
+            var banner = (Border)host.Children[0];
+
+            host.DataContext = new { HasLoadError = true, LoadErrorMessage = "partial" };
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+            Assert.AreEqual(Visibility.Visible, banner.Visibility);
+            Assert.AreEqual("partial", ((TextBlock)banner.Child).Text);
+
+            host.DataContext = new { HasLoadError = false, LoadErrorMessage = (string?)null };
+            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
+            Assert.AreEqual(Visibility.Collapsed, banner.Visibility);
         });
     }
 

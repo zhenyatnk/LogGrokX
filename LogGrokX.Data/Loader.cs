@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -32,6 +34,7 @@ namespace LogGrokX.Data
                 try
                 {
                     using var stream = logFile.OpenForSequentialRead();
+                    bytesProcessed = SkipPreamble(stream, encoding);
                     loaderImpl.ReadLines(stream, encoding.GetBytes("\r"), encoding.GetBytes("\n"),
                         cancellationToken, ref bytesProcessed);
                 }
@@ -42,7 +45,7 @@ namespace LogGrokX.Data
 
                 try
                 {
-                    lineProcessor.CompleteAdding(bytesProcessed);
+                    lineProcessor.CompleteAdding(bytesProcessed, error);
                 }
                 catch (Exception exception)
                 {
@@ -56,6 +59,18 @@ namespace LogGrokX.Data
                 else
                     Trace.TraceInformation($"Loaded {logFile.FilePath}, time spent: {DateTime.Now - timeStamp}.");
             });
+        }
+
+        private static long SkipPreamble(Stream stream, Encoding encoding)
+        {
+            var preamble = encoding.Preamble;
+            Span<byte> start = stackalloc byte[preamble.Length];
+            var length = stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false);
+            if (start[..length].SequenceEqual(preamble))
+                return length;
+
+            stream.Position = 0;
+            return 0;
         }
 
         public bool IsLoading => !_loadingTask.IsCompleted;

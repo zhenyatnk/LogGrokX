@@ -177,6 +177,21 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   (and the theme-dependent `ThemeAccentBrushColorKeys`) re-create them in the
   application resources; add new keys there when a window uses another one.
   Marked-line grouping and per-view saved-search filtering belong to XAML.
+- **Unhandled exceptions**: `Diagnostics/UnhandledExceptionHandler` (created in
+  `App`) logs exceptions that reach the UI dispatcher and shows them in a
+  message, then the app keeps running. A repeat of the same error is only logged
+  until it has been quiet for `RepeatInterval`, so a failing layout pass cannot
+  flood the user. Before the main window is loaded the error is shown and the
+  process still terminates. With `EnableCrashDumps` on, nothing is handled, so
+  Windows Error Reporting can write the dump. Unobserved task exceptions are only
+  logged.
+- **Load failures**: `ILineDataConsumer.CompleteAdding` carries the loader error to
+  `LineIndex.Finish`; an indexing failure calls `LineIndex.Abort`, which drops
+  the last, incompletely indexed line. The index is always finished, otherwise
+  loading and searches wait forever. `LogModelFacade.LoadError` backs
+  `DocumentViewModel.HasLoadError` / `LoadErrorMessage` (document banner and
+  merged source icon). `Loader` skips the encoding preamble, so line offsets of a
+  file with a BOM start after it.
 - **AvalonDock 5**: the XML layout serializer lives in the separate package
   `Dirkster.AvalonDock.Serializer.Xml`; its namespace is
   `AvalonDock.Serializer.Xml` (not `AvalonDock.Layout.Serialization`).
