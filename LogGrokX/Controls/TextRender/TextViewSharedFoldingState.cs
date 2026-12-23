@@ -11,12 +11,17 @@ public class TextViewSharedFoldingState
     private Func<IEnumerable<(int start, int length)>, int, HashSet<int>> _defaultSettingsFactory = CreateDefaultSettings;
     private Dictionary<int, WeakReference<ITextFoldingClient>> _clientRefs = new();
 
-    public HashSet<int>? this[int id]
+    public HashSet<int>? this[int id] => _collapsedLineIndicesByUniqueId.GetValueOrDefault(id);
+
+    public void SetCollapsedLines(int id, IReadOnlySet<int> collapsedLines, IReadOnlySet<int> defaultCollapsedLines)
     {
-        get => _collapsedLineIndicesByUniqueId.TryGetValue(id, out var result) ?
-            result : null;
-        set => _collapsedLineIndicesByUniqueId[id] = value;
+        if (collapsedLines.SetEquals(defaultCollapsedLines))
+            _collapsedLineIndicesByUniqueId.Remove(id);
+        else
+            _collapsedLineIndicesByUniqueId[id] = new HashSet<int>(collapsedLines);
     }
+
+    internal int StoredCount => _collapsedLineIndicesByUniqueId.Count;
 
     public void CollapseAll() => SetDefaultSettingsFactoryAndReset(CreateSettingsForAllCollapsed);
 
@@ -102,5 +107,5 @@ public class TextViewSharedFoldingState
         return CreateSettingsForAllCollapsed(collapsibleRanges, totalLineCount);
     }
 
-    private readonly Dictionary<int, HashSet<int>?> _collapsedLineIndicesByUniqueId = new();
+    private readonly Dictionary<int, HashSet<int>> _collapsedLineIndicesByUniqueId = new();
 }

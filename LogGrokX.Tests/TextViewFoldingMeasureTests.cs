@@ -152,7 +152,7 @@ namespace LogGrokX.Tests
                     window.Show();
                     container.UpdateLayout();
                     var root = textView.TextModel!.CollapsibleRanges!.OrderByDescending(range => range.length).First().start;
-                    Assert.IsTrue(state[textView.TextModel.UniqueId]!.Contains(root));
+                    Assert.IsNull(state[textView.TextModel.UniqueId]);
 
                     var outlineData = typeof(TextView).GetField("_outlineData", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .GetValue(textView)!;

@@ -44,7 +44,11 @@ namespace LogGrokX.Controls
             IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
+        private const int MinWeakHandlerCleanupThreshold = 1024;
+
         private readonly List<WeakReference<Action>> _weakHandlers = new();
+        private int _weakHandlerCleanupThreshold = MinWeakHandlerCleanupThreshold;
+        private int _raisingDepth;
         private List<SelectionRange> _ranges = new();
         private int _bulkUpdateDepth;
         private bool _changedDuringBulkUpdate;
@@ -55,7 +59,18 @@ namespace LogGrokX.Controls
 
         public long Count => _ranges.Sum(range => (long)range.End - range.Start + 1);
 
-        public void SubscribeWeak(Action handler) => _weakHandlers.Add(new WeakReference<Action>(handler));
+        public void SubscribeWeak(Action handler)
+        {
+            if (_weakHandlers.Count >= _weakHandlerCleanupThreshold && _raisingDepth == 0)
+            {
+                _weakHandlers.RemoveAll(reference => !reference.TryGetTarget(out _));
+                _weakHandlerCleanupThreshold = Math.Max(MinWeakHandlerCleanupThreshold, _weakHandlers.Count * 2);
+            }
+
+            _weakHandlers.Add(new WeakReference<Action>(handler));
+        }
+
+        internal int WeakHandlerCount => _weakHandlers.Count;
 
         public IDisposable BeginBulkUpdate()
         {
@@ -73,12 +88,20 @@ namespace LogGrokX.Controls
 
             Changed?.Invoke();
 
-            for (var i = _weakHandlers.Count - 1; i >= 0; i--)
+            _raisingDepth++;
+            try
             {
-                if (_weakHandlers[i].TryGetTarget(out var handler))
-                    handler();
-                else
-                    _weakHandlers.RemoveAt(i);
+                for (var i = _weakHandlers.Count - 1; i >= 0; i--)
+                {
+                    if (_weakHandlers[i].TryGetTarget(out var handler))
+                        handler();
+                    else
+                        _weakHandlers.RemoveAt(i);
+                }
+            }
+            finally
+            {
+                _raisingDepth--;
             }
         }
 
