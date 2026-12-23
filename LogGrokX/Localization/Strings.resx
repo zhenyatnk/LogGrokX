@@ -972,6 +972,9 @@
   <data name="LogLoadFailed" xml:space="preserve">
     <value>Loading stopped because of an error, so only part of the log is shown. {0}</value>
   </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Loading stopped because of an error, and no lines were loaded. {0}</value>
+  </data>
   <data name="UnexpectedError" xml:space="preserve">
     <value>An unexpected error occurred. LogGrokX will keep running, but the last action may not have completed.&#10;&#10;{0}</value>
   </data>

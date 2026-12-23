@@ -972,6 +972,9 @@
   <data name="LogLoadFailed" xml:space="preserve">
     <value>Загрузка прервана из-за ошибки, поэтому показана только часть лога. {0}</value>
   </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Загрузка прервана из-за ошибки, ни одной строки не загружено. {0}</value>
+  </data>
   <data name="UnexpectedError" xml:space="preserve">
     <value>Произошла непредвиденная ошибка. LogGrokX продолжит работу, но последнее действие могло не завершиться.&#10;&#10;{0}</value>
   </data>

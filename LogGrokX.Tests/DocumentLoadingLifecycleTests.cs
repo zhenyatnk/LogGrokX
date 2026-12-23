@@ -14,6 +14,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Xml.Linq;
 using LogGrokX.Data;
+using LogGrokX.Localization;
 using LogGrokX.MarkedLines;
 using LogGrokX.Platform;
 using LogGrokX.Search;
@@ -221,7 +222,7 @@ public class DocumentLoadingLifecycleTests
 
                 Assert.IsTrue(document.LineCount > 0 && document.LineCount < lineCount);
                 Assert.IsTrue(document.HasLoadError);
-                Assert.IsFalse(string.IsNullOrEmpty(document.LoadErrorMessage));
+                StringAssert.StartsWith(document.LoadErrorMessage, GetFormatPrefix("LogLoadFailed"));
                 CollectionAssert.Contains(notifications, nameof(DocumentViewModel.HasLoadError));
                 CollectionAssert.Contains(notifications, nameof(DocumentViewModel.LoadErrorMessage));
                 Assert.IsFalse(document.HasFileReadError);
@@ -241,6 +242,38 @@ public class DocumentLoadingLifecycleTests
             }
         });
     }
+
+    [TestMethod]
+    public void InterruptedLoadingWithoutLinesDoesNotClaimThatAPartIsShown()
+    {
+        RunOnDispatcher(() =>
+        {
+            var fileName = Path.Combine(Path.GetTempPath(), $"loggrokx-interrupted-{Guid.NewGuid():N}.log");
+            try
+            {
+                File.WriteAllText(fileName, new string('x', 4 * 1024 * 1024));
+                using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
+                using var testApp = new TestServices.TestApp(settings);
+                using var locked = new FileStream(fileName, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                locked.Lock(3 * 1024 * 1024, 1);
+                testApp.Main.AddDocument(fileName);
+                var document = testApp.Main.CurrentDocument!;
+                Assert.IsNotNull(document);
+                Assert.IsTrue(PumpUntil(() => !document.LogViewModel.IsLoading, TimeSpan.FromSeconds(10)));
+
+                Assert.AreEqual(0, document.LineCount);
+                Assert.IsTrue(document.HasLoadError);
+                StringAssert.StartsWith(document.LoadErrorMessage, GetFormatPrefix("LogLoadFailedEmpty"));
+                testApp.Main.Documents.Remove(document);
+            }
+            finally
+            {
+                File.Delete(fileName);
+            }
+        });
+    }
+
+    private static string GetFormatPrefix(string key) => Strings.Get(key).Split("{0}")[0];
 
     [TestMethod]
     public void LoadErrorBannerFollowsTheDocumentState()

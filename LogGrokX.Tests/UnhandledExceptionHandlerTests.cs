@@ -42,21 +42,38 @@ public class UnhandledExceptionHandlerTests
     });
 
     [TestMethod]
-    public void RepeatedErrorIsShownAgainOnlyAfterItStopsForAWhile() => Run(context =>
+    [DataRow("A", "A")]
+    [DataRow("A", "B")]
+    [DataRow("A", "B", "C", "D")]
+    public void NextMessageIsShownOnlyAfterErrorsStopForAWhile(params string[] messages) => Run(context =>
     {
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < 10; i++)
         {
-            context.Throw(new InvalidOperationException("repeated"));
-            context.Time.Advance(UnhandledExceptionHandler.RepeatInterval / 2);
+            context.Throw(new InvalidOperationException(messages[i % messages.Length]));
+            context.Time.Advance(UnhandledExceptionHandler.QuietInterval / 2);
         }
         Assert.AreEqual(1, context.Shown.Count);
 
-        context.Throw(new InvalidOperationException("another"));
+        context.Time.Advance(UnhandledExceptionHandler.QuietInterval);
+        context.Throw(new InvalidOperationException("later"));
         Assert.AreEqual(2, context.Shown.Count);
+        Assert.AreEqual("later", context.Shown[1].Error.Message);
+    });
 
-        context.Time.Advance(UnhandledExceptionHandler.RepeatInterval);
-        context.Throw(new InvalidOperationException("another"));
-        Assert.AreEqual(3, context.Shown.Count);
+    [TestMethod]
+    public void AlternatingErrorsRaisedWhileAMessageIsOpenDoNotOpenTheNextOne() => Run(context =>
+    {
+        context.OnShow = () =>
+        {
+            context.Throw(new InvalidOperationException("B"));
+            context.Time.Advance(UnhandledExceptionHandler.QuietInterval * 2);
+        };
+
+        context.Throw(new InvalidOperationException("A"));
+        context.Throw(new InvalidOperationException("B"));
+        context.Throw(new InvalidOperationException("A"));
+
+        Assert.AreEqual(1, context.Shown.Count);
     });
 
     [TestMethod]
@@ -84,12 +101,10 @@ public class UnhandledExceptionHandlerTests
     [TestMethod]
     public void ErrorIsNotHandledWhenCrashDumpsAreEnabled() => Run(context =>
     {
-        context.KeepCrashDumps = true;
-
         Assert.ThrowsExactly<InvalidOperationException>(() => context.Throw(new InvalidOperationException("dump")));
 
         Assert.AreEqual(0, context.Shown.Count);
-    });
+    }, keepCrashDumps: true);
 
     [TestMethod]
     public void UnobservedTaskExceptionIsObservedWithoutAMessage() => Run(context =>
@@ -129,7 +144,7 @@ public class UnhandledExceptionHandlerTests
         ((IAsyncResult)task).AsyncWaitHandle.WaitOne();
     }
 
-    private static void Run(Action<Context> test)
+    private static void Run(Action<Context> test, bool keepCrashDumps = false)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -137,7 +152,7 @@ public class UnhandledExceptionHandlerTests
             var dispatcher = Dispatcher.CurrentDispatcher;
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
             var context = new Context();
-            using (new UnhandledExceptionHandler(dispatcher, () => context.CanContinue, () => context.KeepCrashDumps,
+            using (new UnhandledExceptionHandler(dispatcher, () => context.CanContinue, keepCrashDumps,
                        context.Show, context.Time))
             {
                 try
@@ -161,7 +176,6 @@ public class UnhandledExceptionHandlerTests
     private sealed class Context
     {
         public bool CanContinue { get; set; } = true;
-        public bool KeepCrashDumps { get; set; }
         public Action? OnShow { get; set; }
         public ManualTime Time { get; } = new();
         public List<(Exception Error, bool IsFatal)> Shown { get; } = [];

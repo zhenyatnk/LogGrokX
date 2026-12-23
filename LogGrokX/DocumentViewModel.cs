@@ -237,7 +237,7 @@ namespace LogGrokX
         public bool HasLoadError => _logModelFacade.LoadError != null;
 
         public string? LoadErrorMessage => _logModelFacade.LoadError is { } error
-            ? Strings.Format("LogLoadFailed", error.Message)
+            ? Strings.Format(LineCount == 0 ? "LogLoadFailedEmpty" : "LogLoadFailed", error.Message)
             : null;
 
         private void OnLoadingCompleted()
@@ -245,7 +245,7 @@ namespace LogGrokX
             if (_logModelFacade.LoadError is not { } error)
                 return;
 
-            Logger.Error("Only a part of '{0}' was loaded: {1}", DocumentId, error);
+            Logger.Error("Loading of '{0}' stopped after {1} lines: {2}", DocumentId, LineCount, error);
             InvokePropertyChanged(nameof(HasLoadError));
             InvokePropertyChanged(nameof(LoadErrorMessage));
         }

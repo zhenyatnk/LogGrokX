@@ -81,10 +81,53 @@ public class LoaderCompletionTests
 
         Assert.AreSame(failure, log.LineIndex.Error);
         Assert.AreEqual(expectedCount, log.LineIndex.Count);
+        Assert.AreEqual(expectedCount, log.TimeIndex.Count);
         CollectionAssert.AreEqual(content.Split('\n').Take(expectedCount).Select(line => line + "\n").ToArray(),
             log.ReadLines());
         Assert.AreEqual(expectedCount,
             log.Indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>>()).Count);
+    }
+
+    [TestMethod]
+    public void TruncatedTimeIndexCoversOnlyTheKeptLines()
+    {
+        var day = new DateTime(2026, 1, 1).Ticks;
+        var index = new TimeIndex();
+        index.Add(-1);
+        index.Add(day + 10);
+        index.Add(day + 20);
+        index.Add(day + TimeSpan.TicksPerDay);
+        index.Add(day);
+        var prefix = index.CapturePrefix(4);
+        Assert.IsFalse(index.IsMonotonic);
+
+        index.Truncate(3);
+        index.Add(day + 2 * TimeSpan.TicksPerDay);
+
+        Assert.AreEqual(3, index.Count);
+        Assert.AreEqual(day + 10, index.MinTicks);
+        Assert.AreEqual(day + 20, index.MaxTicks);
+        Assert.IsTrue(index.HasTime);
+        Assert.IsTrue(index.IsMonotonic);
+        Assert.IsFalse(index.DayBoundaries.Any(line => line >= 3));
+        Assert.AreEqual((1, 3), index.FindLineRange(day, long.MaxValue));
+        Assert.AreEqual(day + TimeSpan.TicksPerDay, prefix.GetTicksAt(3));
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(1)]
+    public void TruncatedTimeIndexWithoutTimestampsHasNoTime(int count)
+    {
+        var index = new TimeIndex();
+        index.Add(-1);
+        index.Add(new DateTime(2026, 1, 1).Ticks);
+
+        index.Truncate(count);
+
+        Assert.AreEqual(count, index.Count);
+        Assert.IsFalse(index.HasTime);
+        Assert.IsNull(index.FindLineRange(0, long.MaxValue));
     }
 
     [TestMethod]
@@ -119,14 +162,15 @@ public class LoaderCompletionTests
             _file = new LogFile(_path, xorMask);
             configure?.Invoke(Indexer);
             var pool = new StringPool();
-            _consumer = new ParsedBufferConsumer(LineIndex, Indexer, meta, pool);
+            _consumer = new ParsedBufferConsumer(LineIndex, Indexer, meta, pool, TimeIndex);
             var processor = new LineProcessor(_file, meta, new RegexBasedLineParser(meta, true), _consumer, pool,
-                new TimeIndex());
+                TimeIndex);
             _loader = new Loader(_file, processor, NullLogger.Instance);
         }
 
         public LineIndex LineIndex { get; } = new();
         public Indexer Indexer { get; } = new();
+        public TimeIndex TimeIndex { get; } = new();
 
         public void WaitUntilFinished() =>
             Assert.IsTrue(SpinWait.SpinUntil(() => LineIndex.IsFinished, TimeSpan.FromSeconds(5)),

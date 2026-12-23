@@ -26,6 +26,7 @@ namespace LogGrokX.Data
 
         private bool _hasTime;
         private bool _isMonotonic = true;
+        private bool _isTruncated;
 
         public bool HasTime { get { lock (_sync) return _hasTime; } }
 
@@ -65,13 +66,53 @@ namespace LogGrokX.Data
                 _maxTicks = long.MinValue;
                 _hasTime = false;
                 _isMonotonic = true;
+                _isTruncated = false;
+            }
+        }
+
+        // Keeps the first lines only and ignores later additions: the parser may still be running when indexing fails.
+        // The pages are left untouched because captured prefixes share them.
+        internal void Truncate(int count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            lock (_sync)
+            {
+                _isTruncated = true;
+                if (count >= _count)
+                    return;
+
+                var firstTime = _minTicks;
+                _count = count;
+                _dayBoundaries.RemoveAll(line => line >= count);
+                _dayBoundariesSnapshot = null;
+                _minTicks = long.MaxValue;
+                _maxTicks = long.MinValue;
+                _hasTime = false;
+                _isMonotonic = true;
+                var previous = long.MinValue;
+                for (var i = 0; i < count; i++)
+                {
+                    var ticks = ReadTicks(_pages, i);
+                    // Lines before the first timestamp hold a zero placeholder.
+                    if (ticks < firstTime)
+                        continue;
+
+                    _hasTime = true;
+                    _isMonotonic &= ticks >= previous;
+                    _minTicks = Math.Min(_minTicks, ticks);
+                    _maxTicks = Math.Max(_maxTicks, ticks);
+                    previous = ticks;
+                }
             }
         }
 
         public void Add(long ticks)
         {
             lock (_sync)
-                AddCore(ticks);
+            {
+                if (!_isTruncated)
+                    AddCore(ticks);
+            }
         }
 
         internal void AddRange(IReadOnlyList<MergedLineRef> lines, CancellationToken token)

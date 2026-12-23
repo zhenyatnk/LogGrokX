@@ -972,6 +972,9 @@
   <data name="LogLoadFailed" xml:space="preserve">
     <value>Le chargement a été interrompu par une erreur ; seule une partie du journal est affichée. {0}</value>
   </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Le chargement a été interrompu par une erreur ; aucune ligne n'a été chargée. {0}</value>
+  </data>
   <data name="UnexpectedError" xml:space="preserve">
     <value>Une erreur inattendue s'est produite. LogGrokX continue de fonctionner, mais la dernière action n'a peut-être pas abouti.&#10;&#10;{0}</value>
   </data>

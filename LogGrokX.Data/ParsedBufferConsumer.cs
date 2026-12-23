@@ -17,6 +17,7 @@ namespace LogGrokX.Data
         private readonly Indexer _indexer;
         private readonly LogMetaInformation _logMetaInformation;
         private readonly StringPool _stringPool;
+        private readonly TimeIndex _timeIndex;
         private readonly Task _consumingTask;
         private long? _totalBytesRead;
         private Exception? _loadError;
@@ -26,12 +27,14 @@ namespace LogGrokX.Data
             LineIndex lineIndex,
             Indexer indexer,
             LogMetaInformation logMetaInformation,
-            StringPool stringPool)
+            StringPool stringPool,
+            TimeIndex timeIndex)
         {
             _lineIndex = lineIndex;
             _indexer = indexer;
             _logMetaInformation = logMetaInformation;
             _stringPool = stringPool;
+            _timeIndex = timeIndex;
             _consumingTask = Task.Factory.StartNew(ConsumeBuffers);
         }
 
@@ -85,6 +88,7 @@ namespace LogGrokX.Data
             }
             catch (Exception exception)
             {
+                _timeIndex.Truncate(_lineIndex.Count);
                 _lineIndex.Abort(exception);
                 _indexer.Finish();
                 throw;

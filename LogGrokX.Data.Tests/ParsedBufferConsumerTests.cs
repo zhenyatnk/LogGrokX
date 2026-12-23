@@ -18,7 +18,7 @@ public class ParsedBufferConsumerTests
     {
         var meta = TestHelpers.CreateMeta("^(?<Message>.*)$", ["Process"]);
         var pool = new StringPool();
-        using var consumer = new ParsedBufferConsumer(new LineIndex(), new Indexer(), meta, pool);
+        using var consumer = new ParsedBufferConsumer(new LineIndex(), new Indexer(), meta, pool, new TimeIndex());
         var producer = Task.Run(() =>
         {
             for (var i = 0; i < 16; i++)
@@ -61,7 +61,7 @@ public class ParsedBufferConsumerTests
             fail.Wait();
             throw new InvalidOperationException("Indexing failed in component subscriber");
         };
-        using var consumer = new ParsedBufferConsumer(new LineIndex(), indexer, meta, pool);
+        using var consumer = new ParsedBufferConsumer(new LineIndex(), indexer, meta, pool, new TimeIndex());
         Task? producer = null;
         try
         {
@@ -104,7 +104,7 @@ public class ParsedBufferConsumerTests
         var pool = new StringPool();
         var indexer = new Indexer();
         indexer.NewComponentAdded += _ => throw new InvalidOperationException("Indexing failed");
-        using var consumer = new ParsedBufferConsumer(new LineIndex(), indexer, meta, pool);
+        using var consumer = new ParsedBufferConsumer(new LineIndex(), indexer, meta, pool, new TimeIndex());
         Loader? loader = null;
         try
         {

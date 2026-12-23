@@ -29,9 +29,10 @@ namespace LogGrokX.Bootstrap
             LocalizationService.Initialize(ApplicationSettings.Instance().ViewSettings.Language);
             TracesLogger.Initialize();
             ExceptionsLogger.Initialize();
+            // Windows Error Reporting is configured only at startup, so later changes of the setting must not apply here.
             _unhandledExceptions = new UnhandledExceptionHandler(Dispatcher,
                 canContinue: () => MainWindow is { IsLoaded: true },
-                keepCrashDumps: () => ApplicationSettings.Instance().DebugSettings.EnableCrashDumps,
+                keepCrashDumps: ApplicationSettings.Instance().DebugSettings.EnableCrashDumps,
                 ShowUnhandledException);
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _container = new Container();
