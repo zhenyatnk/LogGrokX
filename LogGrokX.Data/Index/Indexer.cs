@@ -20,7 +20,7 @@ public class SubIndexer : IndexerBase
         var index = GetOrCreateIndex(keyNumber);
             
         index.Add(lineNumber);
-        CountIndex.Add(lineNumber, Indices);
+        OnLineAdded(lineNumber);
     }
 }
 
@@ -54,7 +54,7 @@ public class Indexer : IndexerBase, IComponentIndexer
         var index = GetOrCreateIndex(keyNumber);
             
         index.Add(lineNumber);
-        CountIndex.Add(lineNumber, Indices);
+        OnLineAdded(lineNumber);
     }
 
     private IndexKeyNum AddNewKey(IndexKey key)

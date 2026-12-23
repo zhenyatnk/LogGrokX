@@ -76,7 +76,6 @@ namespace LogGrokX
             (long From, long To)? timeRange,
             (int From, int To)? lineRange)
         {
-            //if (exclusions.Count == 0) return (_lineProvider, x=> x);
             IIndexedLinesProvider lineNumbersProvider = indexer.GetIndexedLinesProvider(exclusions);
 
             if (timeRange is { } range &&

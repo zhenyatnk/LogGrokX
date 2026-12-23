@@ -30,20 +30,14 @@ namespace LogGrokX.Data.Index
 
         private int FindLowerBound(int line)
         {
-            var low = 0;
-            var high = _source.Count;
-            Span<int> buffer = stackalloc int[1];
-            while (low < high)
-            {
-                var mid = low + (high - low) / 2;
-                _source.Fetch(mid, buffer);
-                if (buffer[0] < line)
-                    low = mid + 1;
-                else
-                    high = mid;
-            }
+            var count = _source.Count;
+            var position = _source.GetIndexByValue(line);
+            if (position < 0 || position < count - 1)
+                return Math.Max(position, 0);
 
-            return low;
+            Span<int> found = stackalloc int[1];
+            _source.Fetch(position, found);
+            return found[0] < line ? position + 1 : position;
         }
     }
 }

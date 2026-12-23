@@ -17,6 +17,7 @@ public abstract class IndexerBase : IDisposable
     protected readonly ConcurrentDictionary<IndexKey, IndexKeyNum> KeysToNumbers;
     protected readonly ConcurrentDictionary<IndexKeyNum, IndexKey> NumbersToKeys;
     private int _keyVersion;
+    private int _lineCount;
     private readonly ConcurrentDictionary<(int componentIndex, string value), (int version, IndexKeyNum[] keys)>
         _componentKeyCache = new();
 
@@ -32,12 +33,16 @@ public abstract class IndexerBase : IDisposable
     public IIndexedLinesProvider GetIndexedLinesProvider(
         IReadOnlyDictionary<int, IEnumerable<string>> excludedComponents)
     {
-        var updatableCounts =
-            UpdatableValue.Create(() => CountIndex.Counts);
-        
-        return new IndexedLinesProvider(this, updatableCounts,
-            CountIndex<IndexTree<int, SimpleLeaf<int>>>.Granularity, excludedComponents, NumbersToKeys);
+        return excludedComponents.All(component => !component.Value.Any())
+            ? new AllLinesProvider(this)
+            : new IndexedLinesProvider(this, excludedComponents, NumbersToKeys);
     }
+
+    internal int LineCount => Volatile.Read(ref _lineCount);
+
+    internal int KeyVersion => Volatile.Read(ref _keyVersion);
+
+    internal IEnumerable<KeyValuePair<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>>> GetIndices() => Indices;
 
     public IndexTree<int, SimpleLeaf<int>> GetIndex(IndexKeyNum key) => Indices[key];
     
@@ -73,6 +78,12 @@ public abstract class IndexerBase : IDisposable
             return Indices[key];
         Interlocked.Increment(ref _keyVersion);
         return created;
+    }
+
+    private protected void OnLineAdded(int lineNumber)
+    {
+        CountIndex.Add(lineNumber, Indices);
+        Volatile.Write(ref _lineCount, lineNumber + 1);
     }
 
     private protected static IndexTree<int, SimpleLeaf<int>> CreateIndexTree()

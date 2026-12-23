@@ -32,10 +32,11 @@ internal static class TestHelpers
         return CreateIndexKey(meta, line, true, out buffer);
     }
 
-    public static IndexKey CreateIndexKey(LogMetaInformation meta, string line, bool onlyIndexed, out string buffer)
+    public static IndexKey CreateIndexKey(LogMetaInformation meta, string line, bool onlyIndexed, out string buffer,
+        RegexBasedLineParser? parser = null)
     {
         var componentCount = onlyIndexed ? meta.IndexedFieldNumbers.Length : meta.ComponentCount;
-        var parser = new RegexBasedLineParser(meta, onlyIndexed);
+        parser ??= new RegexBasedLineParser(meta, onlyIndexed);
         var placeholder = new int[LineMetaInformation.GetSizeInts(componentCount)];
         var lineMetaInformation = new LineMetaInformation(placeholder.AsSpan(), componentCount);
 

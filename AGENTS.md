@@ -50,7 +50,8 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 `MergedLineRef`/`TimeIndex` (k-way, time-ordered merge of several parsed logs).
 
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
-loading (`LoaderBenchmark`) and the merge core (`MergeBenchmark`:
+loading (`LoaderBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`)
+and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
 `TimeIndex.FindLineRange`).
 
@@ -193,6 +194,15 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `DocumentViewModel.HasLoadError` / `LoadErrorMessage` (document banner and
   merged source icon). `Loader` skips the encoding preamble, so line offsets of a
   file with a BOM start after it.
+- **Indexed lines**: an indexer holds every line number from 0 without gaps, so
+  `IndexerBase.GetIndexedLinesProvider` returns `AllLinesProvider` (position equals
+  line number) when nothing is excluded and never touches the per-key indexes.
+  With exclusions `IndexedLinesProvider` positions each included key through
+  `IndexTree.FindIndexByValue`: `GetIndexByValue` sums these positions, `Fetch`
+  bisects the line range to a chunk of at most 16384 lines, sorts it and caches
+  it, so neighbouring pages do not visit all keys. `IndexerBase.LineCount` is
+  published after the line is in its key index; the provider reads it first and
+  ignores later lines, so every counted line can be fetched while loading.
 - **AvalonDock 5**: the XML layout serializer lives in the separate package
   `Dirkster.AvalonDock.Serializer.Xml`; its namespace is
   `AvalonDock.Serializer.Xml` (not `AvalonDock.Layout.Serialization`).

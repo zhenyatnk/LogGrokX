@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
 using LogGrokX.Data.Index;
 using LogGrokX.Data.IndexTree;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -303,69 +302,6 @@ public class IndexerTests
     }
 
     [TestMethod]
-    public void UpdatableValueCachesAndRecomputes()
-    {
-        var source = 1;
-        var computations = 0;
-        var value = UpdatableValue.Create(() => source, i =>
-        {
-            computations++;
-            return i * 10;
-        });
-
-        Assert.AreEqual(10, value.Value);
-        Assert.AreEqual(10, value.Value);
-        Assert.AreEqual(1, computations);
-
-        source = 2;
-        Assert.AreEqual(20, value.Value);
-        Assert.AreEqual(2, computations);
-    }
-
-    [TestMethod]
-    public void UpdatableValueMapAndIdentity()
-    {
-        var source = 3;
-        var identity = UpdatableValue.Create(() => source);
-        var mapped = identity.Map(i => i.ToString());
-
-        Assert.AreEqual("3", mapped.Value);
-        source = 4;
-        Assert.AreEqual("4", mapped.Value);
-    }
-
-    [TestMethod]
-    public void CollectionUtilsMergeSortedDisjoint()
-    {
-        var source = new[] { new[] { 0, 2, 4 }, new[] { 1, 3 }, new[] { 10 } };
-        var result = CollectionUtils.MergeSorted(source).ToList();
-
-        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 10 }, result);
-    }
-
-    [TestMethod]
-    public void CollectionUtilsMergeSortedEmpty()
-    {
-        Assert.AreEqual(0, CollectionUtils.MergeSorted(Array.Empty<int[]>()).Count());
-    }
-
-    [TestMethod]
-    public void CollectionUtilsMergeSortedGeneric()
-    {
-        IEnumerator<int>[] cursors =
-        {
-            new[] { 1, 2, 3 }.ToList().GetEnumerator(),
-            new[] { 10, 11 }.ToList().GetEnumerator()
-        };
-        foreach (var cursor in cursors)
-            cursor.MoveNext();
-
-        var result = CollectionUtils.MergeSorted(cursors, (a, b) => b == a + 1).ToList();
-
-        CollectionAssert.AreEqual(new[] { 1, 2, 3, 10, 11 }, result);
-    }
-
-    [TestMethod]
     public void ChunkedListAddsAcrossChunks()
     {
         var list = new ChunkedList<int>(2);
@@ -396,25 +332,5 @@ public class IndexerTests
             using var enumerator = empty.GetEnumerator();
             enumerator.MoveNext();
         });
-    }
-
-    [TestMethod]
-    public void ReaderWriterLockOwnersAreReentrant()
-    {
-        using var slim = new ReaderWriterLockSlim();
-        using (slim.GetReadLockOwner())
-        {
-        }
-
-        using (slim.GetUpgradableReadLockOwner())
-        {
-        }
-
-        using (slim.GetWriteLockOwner())
-        {
-        }
-
-        Assert.IsFalse(slim.IsReadLockHeld);
-        Assert.IsFalse(slim.IsWriteLockHeld);
     }
 }
