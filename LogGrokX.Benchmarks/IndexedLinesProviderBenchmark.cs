@@ -39,7 +39,6 @@ public class IndexedLinesProviderBenchmark
         var indexer = new Indexer();
         for (var line = 0; line < LineCount; line++)
             indexer.Add(keys[line * 7L % KeyCount], line);
-        indexer.Finish();
 
         _all = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>>());
         _filtered = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>> { [0] = ["info"] });

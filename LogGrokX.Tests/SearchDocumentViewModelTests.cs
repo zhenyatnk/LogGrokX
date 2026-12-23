@@ -274,7 +274,6 @@ public class SearchDocumentViewModelTests
 
         public void Finish()
         {
-            _indexer.Finish();
             _lineIndex.Finish(_lastLength);
         }
 

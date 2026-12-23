@@ -168,6 +168,32 @@ public class IndexerTests
     }
 
     [TestMethod]
+    public void MemoryForNewLinesDoesNotDependOnKeyCount()
+    {
+        var few = MeasureLineAllocations(10);
+        var many = MeasureLineAllocations(20_000);
+
+        Assert.IsLessThan(few + 1_000_000, many, $"10 keys: {few} bytes, 20000 keys: {many} bytes");
+    }
+
+    private static long MeasureLineAllocations(int keyCount)
+    {
+        const int lineCount = 500_000;
+        var meta = Meta();
+        var parser = new RegexBasedLineParser(meta, true);
+        var keys = Enumerable.Range(0, keyCount)
+            .Select(i => TestHelpers.CreateIndexKey(meta, $"a{i} b c", true, out _, parser)).ToArray();
+        using var indexer = new Indexer();
+        for (var line = 0; line < 20_000; line++)
+            indexer.Add(keys[line % keyCount], line);
+
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (var line = 20_000; line < lineCount; line++)
+            indexer.Add(keys[0], line);
+        return GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+    }
+
+    [TestMethod]
     public void SubIndexerSharesKeySpace()
     {
         using var indexer = new Indexer();
@@ -176,7 +202,6 @@ public class IndexerTests
         var subIndexer = indexer.CreateSubIndexer();
         var keyNum = indexer.GetIndexKeyNum(0);
         subIndexer.Add(keyNum, 1);
-        subIndexer.Finish();
 
         Assert.AreEqual(1, subIndexer.GetIndex(keyNum).Count);
         Assert.AreEqual(1, indexer.GetIndex(keyNum).Count);
@@ -191,7 +216,6 @@ public class IndexerTests
         indexer.Add(Key("gamma delta two"), 1);
         indexer.Add(Key("alpha beta three"), 2);
         indexer.Add(Key("gamma delta four"), 3);
-        indexer.Finish();
 
         var provider = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>>());
 
@@ -207,7 +231,6 @@ public class IndexerTests
     {
         using var indexer = new Indexer();
         indexer.Add(Key("alpha beta one"), 0);
-        indexer.Finish();
 
         var provider = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>>());
         var values = new int[3];
@@ -222,7 +245,6 @@ public class IndexerTests
         using var indexer = new Indexer();
         indexer.Add(Key("alpha beta one"), 0);
         indexer.Add(Key("gamma delta two"), 1);
-        indexer.Finish();
 
         var provider = indexer.GetIndexedLinesProvider(
             new Dictionary<int, IEnumerable<string>> { [1] = new[] { "two" } });
@@ -280,25 +302,6 @@ public class IndexerTests
         Assert.IsTrue(a.CompareTo(c) < 0);
         Assert.IsTrue(c.CompareTo(a) > 0);
         Assert.IsTrue(a.CompareTo(b) == 0);
-    }
-
-    [TestMethod]
-    public void CountIndexTracksSnapshots()
-    {
-        var key = new IndexKeyNum { KeyNum = 1 };
-        var indices = new Dictionary<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>>
-        {
-            [key] = new IndexTree<int, SimpleLeaf<int>>(16, static value => new SimpleLeaf<int>(value, 0))
-        };
-        var countIndex = new CountIndex<IndexTree<int, SimpleLeaf<int>>>(indices);
-
-        indices[key].Add(0);
-        countIndex.Add(0, indices);
-        Assert.AreEqual(1, countIndex.Counts.Count);
-
-        countIndex.Finish(indices);
-        Assert.AreEqual(1, countIndex.Counts.Count);
-        Assert.AreEqual(1, countIndex.Counts[0].Single().Item2);
     }
 
     [TestMethod]
