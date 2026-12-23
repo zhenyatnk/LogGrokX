@@ -17,20 +17,24 @@ namespace LogGrokX.Data
         private readonly Indexer _indexer;
         private readonly LogMetaInformation _logMetaInformation;
         private readonly StringPool _stringPool;
+        private readonly TimeIndex _timeIndex;
         private readonly Task _consumingTask;
         private long? _totalBytesRead;
+        private Exception? _loadError;
         private int _disposed;
 
         public ParsedBufferConsumer(
             LineIndex lineIndex,
             Indexer indexer,
             LogMetaInformation logMetaInformation,
-            StringPool stringPool)
+            StringPool stringPool,
+            TimeIndex timeIndex)
         {
             _lineIndex = lineIndex;
             _indexer = indexer;
             _logMetaInformation = logMetaInformation;
             _stringPool = stringPool;
+            _timeIndex = timeIndex;
             _consumingTask = Task.Factory.StartNew(ConsumeBuffers);
         }
 
@@ -47,8 +51,9 @@ namespace LogGrokX.Data
             }
         }
 
-        public void CompleteAdding(long totalBytesRead)
+        public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
+            _loadError = error;
             _totalBytesRead = totalBytesRead;
             _queue.CompleteAdding();
         }
@@ -80,6 +85,13 @@ namespace LogGrokX.Data
             try
             {
                 ConsumeBuffersCore();
+            }
+            catch (Exception exception)
+            {
+                _timeIndex.Truncate(_lineIndex.Count);
+                _lineIndex.Abort(exception);
+                _indexer.Finish();
+                throw;
             }
             finally
             {
@@ -125,7 +137,7 @@ namespace LogGrokX.Data
 
             if (_totalBytesRead is { } fileSize)
             {
-                _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart));
+                _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart), _loadError);
                 _indexer.Finish();
             }
         }

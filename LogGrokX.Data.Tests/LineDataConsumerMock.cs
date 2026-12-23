@@ -19,7 +19,7 @@ namespace LogGrokX.Data.Tests
             }
         }
 
-        public void CompleteAdding(long totalBytesRead)
+        public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
         }
    }

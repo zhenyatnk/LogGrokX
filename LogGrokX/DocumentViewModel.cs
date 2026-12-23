@@ -13,6 +13,7 @@ using LogGrokX.Controls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 using LogGrokX.Diagnostics;
+using LogGrokX.Localization;
 using LogGrokX.Platform;
 using LogGrokX.Data.Index;
 using LogGrokX.Search;
@@ -88,6 +89,7 @@ namespace LogGrokX
             FindPreviousCommand = new DelegateCommand(() => SearchViewModel.FindPrevious(GetSearchAnchor()));
             DocumentId = logFileFilePath;
             _lineProvider.ReadFailed += OnReadFailed;
+            LogViewModel.LoadingCompleted += OnLoadingCompleted;
         }
 
         private int GetSearchAnchor()
@@ -232,6 +234,22 @@ namespace LogGrokX
         public bool IsFileEmpty => _logModelFacade.LogFile.FileSize == 0;
         public bool HasFileReadError => _lineProvider.HasReadError;
 
+        public bool HasLoadError => _logModelFacade.LoadError != null;
+
+        public string? LoadErrorMessage => _logModelFacade.LoadError is { } error
+            ? Strings.Format(LineCount == 0 ? "LogLoadFailedEmpty" : "LogLoadFailed", error.Message)
+            : null;
+
+        private void OnLoadingCompleted()
+        {
+            if (_logModelFacade.LoadError is not { } error)
+                return;
+
+            Logger.Error("Loading of '{0}' stopped after {1} lines: {2}", DocumentId, LineCount, error);
+            InvokePropertyChanged(nameof(HasLoadError));
+            InvokePropertyChanged(nameof(LoadErrorMessage));
+        }
+
         private void OnReadFailed(IOException error)
         {
             Logger.Error("Failed to read indexed lines from '{0}': {1}", DocumentId, error);
@@ -340,6 +358,7 @@ namespace LogGrokX
 
             _isClosed = true;
             _lineProvider.ReadFailed -= OnReadFailed;
+            LogViewModel.LoadingCompleted -= OnLoadingCompleted;
             if (_restorePositionAfterLoading != null)
             {
                 LogViewModel.LoadingCompleted -= _restorePositionAfterLoading;

@@ -972,4 +972,16 @@
   <data name="SearchTimedOut" xml:space="preserve">
     <value>Upłynął limit czasu wyszukiwania wyrażenia regularnego.</value>
   </data>
+  <data name="LogLoadFailed" xml:space="preserve">
+    <value>Wczytywanie przerwano z powodu błędu, dlatego widoczna jest tylko część dziennika. {0}</value>
+  </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Wczytywanie przerwano z powodu błędu i nie wczytano żadnego wiersza. {0}</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>Wystąpił nieoczekiwany błąd. LogGrokX będzie nadal działać, ale ostatnia czynność mogła nie zostać ukończona.&#10;&#10;{0}</value>
+  </data>
+  <data name="FatalError" xml:space="preserve">
+    <value>LogGrokX musi zostać zamknięty z powodu nieoczekiwanego błędu.&#10;&#10;{0}</value>
+  </data>
 </root>

@@ -972,4 +972,16 @@
   <data name="SearchTimedOut" xml:space="preserve">
     <value>Zeitlimit für die Suche mit regulärem Ausdruck überschritten.</value>
   </data>
+  <data name="LogLoadFailed" xml:space="preserve">
+    <value>Das Laden wurde wegen eines Fehlers abgebrochen, daher wird nur ein Teil des Protokolls angezeigt. {0}</value>
+  </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Das Laden wurde wegen eines Fehlers abgebrochen, es wurden keine Zeilen geladen. {0}</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>Ein unerwarteter Fehler ist aufgetreten. LogGrokX läuft weiter, aber die letzte Aktion wurde möglicherweise nicht abgeschlossen.&#10;&#10;{0}</value>
+  </data>
+  <data name="FatalError" xml:space="preserve">
+    <value>LogGrokX muss wegen eines unerwarteten Fehlers beendet werden.&#10;&#10;{0}</value>
+  </data>
 </root>

@@ -354,7 +354,7 @@ public class LoaderPipelineTests
             var indexer = new Indexer();
             var stringPool = new StringPool();
             var timeIndex = new TimeIndex();
-            using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool);
+            using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool, timeIndex);
             var parser = new RegexBasedLineParser(meta, true);
             var lineProcessor = new LineProcessor(logFile, meta, parser, parsedBufferConsumer, stringPool, timeIndex);
 
@@ -387,7 +387,7 @@ public class LoaderPipelineTests
             var indexer = new Indexer();
             var stringPool = new StringPool();
             var timeIndex = new TimeIndex();
-            using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool);
+            using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool, timeIndex);
             var parser = new RegexBasedLineParser(meta, true);
             var lineProcessor = new LineProcessor(logFile, meta, parser, parsedBufferConsumer, stringPool, timeIndex);
 

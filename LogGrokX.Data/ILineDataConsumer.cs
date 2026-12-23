@@ -6,6 +6,6 @@ namespace LogGrokX.Data
     {
         void AddLineData(long offset, Span<byte> lineData);
 
-        void CompleteAdding(long totalBytesRead);
+        void CompleteAdding(long totalBytesRead, Exception? error = null);
     }
 }

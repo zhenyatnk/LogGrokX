@@ -972,4 +972,16 @@
   <data name="SearchTimedOut" xml:space="preserve">
     <value>Regular expression search timed out.</value>
   </data>
+  <data name="LogLoadFailed" xml:space="preserve">
+    <value>Loading stopped because of an error, so only part of the log is shown. {0}</value>
+  </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>Loading stopped because of an error, and no lines were loaded. {0}</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>An unexpected error occurred. LogGrokX will keep running, but the last action may not have completed.&#10;&#10;{0}</value>
+  </data>
+  <data name="FatalError" xml:space="preserve">
+    <value>LogGrokX has to close because of an unexpected error.&#10;&#10;{0}</value>
+  </data>
 </root>

@@ -263,7 +263,7 @@ namespace LogGrokX.Data.Tests
                 Offsets.Add(offset);
             }
 
-            public void CompleteAdding(long totalBytesRead) => TotalBytesRead = totalBytesRead;
+            public void CompleteAdding(long totalBytesRead, Exception? error = null) => TotalBytesRead = totalBytesRead;
         }
     }
 }

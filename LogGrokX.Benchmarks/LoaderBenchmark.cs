@@ -52,7 +52,7 @@ namespace LogGrokX.Benchmarks
 
             public void AddLineData(long offset, Span<byte> lineData) => LineCount++;
 
-            public void CompleteAdding(long totalBytesRead)
+            public void CompleteAdding(long totalBytesRead, Exception? error = null)
             {
             }
         }

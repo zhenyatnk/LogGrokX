@@ -972,4 +972,16 @@
   <data name="SearchTimedOut" xml:space="preserve">
     <value>正規表現の検索がタイムアウトしました。</value>
   </data>
+  <data name="LogLoadFailed" xml:space="preserve">
+    <value>エラーのため読み込みが中断されました。ログの一部のみが表示されています。{0}</value>
+  </data>
+  <data name="LogLoadFailedEmpty" xml:space="preserve">
+    <value>エラーのため読み込みが中断され、1 行も読み込まれませんでした。{0}</value>
+  </data>
+  <data name="UnexpectedError" xml:space="preserve">
+    <value>予期しないエラーが発生しました。LogGrokX は引き続き動作しますが、最後の操作は完了していない可能性があります。&#10;&#10;{0}</value>
+  </data>
+  <data name="FatalError" xml:space="preserve">
+    <value>予期しないエラーのため、LogGrokX を終了します。&#10;&#10;{0}</value>
+  </data>
 </root>

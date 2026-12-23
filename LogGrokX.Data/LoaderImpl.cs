@@ -43,7 +43,7 @@ namespace LogGrokX.Data
             var length = 0;
             var lineStart = 0;
             var scanOffset = 0;
-            long bufferOffset = 0;
+            var bufferOffset = bytesProcessed;
             var buffer = ArrayPool<byte>.Shared.Rent(capacity);
 
             try

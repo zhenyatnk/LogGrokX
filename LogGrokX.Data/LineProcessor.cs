@@ -36,15 +36,20 @@ namespace LogGrokX.Data
             _parser = parser;
         }
 
-        public void CompleteAdding(long totalBytesRead)
+        public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
-            if (_currentString != null)
+            try
             {
-                _parsedBufferConsumer.AddParsedBuffer(_bufferOffset, _currentBufferLineCount, _currentString);
-                _currentString = null;
+                if (_currentString != null)
+                {
+                    _parsedBufferConsumer.AddParsedBuffer(_bufferOffset, _currentBufferLineCount, _currentString);
+                    _currentString = null;
+                }
             }
-            
-            _parsedBufferConsumer.CompleteAdding(totalBytesRead);
+            finally
+            {
+                _parsedBufferConsumer.CompleteAdding(totalBytesRead, error);
+            }
         }
 
         public unsafe void AddLineData(long lineOffset, Span<byte> lineData)

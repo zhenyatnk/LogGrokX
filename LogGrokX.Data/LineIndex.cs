@@ -14,6 +14,7 @@ namespace LogGrokX.Data
         private readonly List<OffsetBlock> _lineStarts = new();
         private int _storedCount;
         private int? _lastLineLength;
+        private Exception? _error;
 
         public (long offset, int length) GetLine(int index)
         {
@@ -132,11 +133,39 @@ namespace LogGrokX.Data
             return lineNum;
         }
 
-        public void Finish(int lastLength)
+        public void Finish(int lastLength, Exception? error = null)
         {
             lock (_lineStarts)
+            {
                 _lastLineLength = lastLength;
+                _error = error;
+            }
             NotifyDataChanged();
+        }
+
+        // The last added line may be missing from the component index, and its length is unknown, so it is dropped.
+        public void Abort(Exception error)
+        {
+            lock (_lineStarts)
+            {
+                _error ??= error;
+                if (_lastLineLength.HasValue)
+                    return;
+
+                _lastLineLength = _storedCount > 1 ? (int)(GetOffset(_storedCount - 1) - GetOffset(_storedCount - 2)) : 0;
+                if (_storedCount > 0)
+                    _storedCount--;
+            }
+            NotifyDataChanged();
+        }
+
+        public Exception? Error
+        {
+            get
+            {
+                lock (_lineStarts)
+                    return _error;
+            }
         }
         
         public bool IsFinished

@@ -22,11 +22,18 @@ namespace LogGrokX.Bootstrap
         internal const string SymbolClientKey = "Symbols";
 
         private readonly Container _container;
+        private readonly UnhandledExceptionHandler _unhandledExceptions;
+
         public App()
         {
             LocalizationService.Initialize(ApplicationSettings.Instance().ViewSettings.Language);
             TracesLogger.Initialize();
             ExceptionsLogger.Initialize();
+            // Windows Error Reporting is configured only at startup, so later changes of the setting must not apply here.
+            _unhandledExceptions = new UnhandledExceptionHandler(Dispatcher,
+                canContinue: () => MainWindow is { IsLoaded: true },
+                keepCrashDumps: ApplicationSettings.Instance().DebugSettings.EnableCrashDumps,
+                ShowUnhandledException);
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _container = new Container();
 
@@ -96,6 +103,17 @@ namespace LogGrokX.Bootstrap
             _container.Resolve<SearchAutocompleteCache>().Save();
             _container.Resolve<SavedSearchPatternStore>().Save();
             _container.Dispose();
+            _unhandledExceptions.Dispose();
+        }
+
+        private void ShowUnhandledException(Exception exception, bool isFatal)
+        {
+            var message = Strings.Format(isFatal ? "FatalError" : "UnexpectedError", exception.Message);
+            var image = isFatal ? MessageBoxImage.Error : MessageBoxImage.Warning;
+            if (MainWindow is { IsLoaded: true } owner)
+                MessageBox.Show(owner, message, "LogGrokX", MessageBoxButton.OK, image);
+            else
+                MessageBox.Show(message, "LogGrokX", MessageBoxButton.OK, image);
         }
 
         internal static void RegisterDependencies(Container container, IUiDispatcher dispatcher, IDesktopService desktop)
