@@ -12,8 +12,6 @@ public abstract class IndexerBase : IDisposable
     protected readonly ConcurrentDictionary<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>> Indices =
         new(1, 16384);
 
-    protected readonly CountIndex<IndexTree<int, SimpleLeaf<int>>> CountIndex;
-
     protected readonly ConcurrentDictionary<IndexKey, IndexKeyNum> KeysToNumbers;
     protected readonly ConcurrentDictionary<IndexKeyNum, IndexKey> NumbersToKeys;
     private int _keyVersion;
@@ -26,8 +24,6 @@ public abstract class IndexerBase : IDisposable
     {
         KeysToNumbers = keysToNumbers;
         NumbersToKeys = numbersToKeys;
-        
-        CountIndex = new CountIndex<IndexTree<int, SimpleLeaf<int>>>(Indices);
     }
 
     public IIndexedLinesProvider GetIndexedLinesProvider(
@@ -80,11 +76,7 @@ public abstract class IndexerBase : IDisposable
         return created;
     }
 
-    private protected void OnLineAdded(int lineNumber)
-    {
-        CountIndex.Add(lineNumber, Indices);
-        Volatile.Write(ref _lineCount, lineNumber + 1);
-    }
+    private protected void OnLineAdded(int lineNumber) => Volatile.Write(ref _lineCount, lineNumber + 1);
 
     private protected static IndexTree<int, SimpleLeaf<int>> CreateIndexTree()
     {
@@ -96,10 +88,5 @@ public abstract class IndexerBase : IDisposable
     {
         Indices.Clear();
         _componentKeyCache.Clear();
-    }
-
-    public void Finish()
-    {
-        CountIndex.Finish(Indices);
     }
 }

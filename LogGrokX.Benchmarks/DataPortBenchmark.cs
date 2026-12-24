@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Attributes;
@@ -14,7 +13,6 @@ namespace LogGrokX.Benchmarks;
 [InProcess]
 public class DataPortBenchmark
 {
-    private CountIndex<IndexTree<int, SimpleLeaf<int>>> _countIndex = null!;
     private BenchmarkIndexer _indexer = null!;
 
     private sealed class BenchmarkIndexer : Indexer
@@ -27,18 +25,6 @@ public class DataPortBenchmark
     [GlobalSetup]
     public void Setup()
     {
-        var indices = new Dictionary<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>>();
-        for (var key = 0; key < 256; key++)
-        {
-            var tree = new IndexTree<int, SimpleLeaf<int>>(16, value => new SimpleLeaf<int>(value, 0));
-            for (var line = 0; line < 64; line++)
-                tree.Add(line);
-            indices.Add(new IndexKeyNum { KeyNum = key }, tree);
-        }
-
-        _countIndex = new CountIndex<IndexTree<int, SimpleLeaf<int>>>(indices);
-        _countIndex.Add(1, indices);
-
         _indexer = new BenchmarkIndexer();
         var meta = new LogMetaInformation(new LogFormat
         {
@@ -60,9 +46,6 @@ public class DataPortBenchmark
             _indexer.Add(new IndexKey(new string(chars), 0, 1), key);
         }
     }
-
-    [Benchmark]
-    public int ReadLiveCounts() => _countIndex.Counts[^1].Count;
 
     [Benchmark]
     public int ReadCachedComponentCount() => _indexer.GetIndexCountForComponent(0, "value128");

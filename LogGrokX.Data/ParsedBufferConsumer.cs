@@ -90,7 +90,6 @@ namespace LogGrokX.Data
             {
                 _timeIndex.Truncate(_lineIndex.Count);
                 _lineIndex.Abort(exception);
-                _indexer.Finish();
                 throw;
             }
             finally
@@ -138,7 +137,6 @@ namespace LogGrokX.Data
             if (_totalBytesRead is { } fileSize)
             {
                 _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart), _loadError);
-                _indexer.Finish();
             }
         }
     }

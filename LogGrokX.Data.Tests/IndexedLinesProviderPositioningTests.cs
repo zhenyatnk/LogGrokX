@@ -51,7 +51,6 @@ public class IndexedLinesProviderPositioningTests
     public void GetIndexByValueIsExactAroundEveryBlockBoundary(bool exclude)
     {
         using var indexer = CreateIndexer(LineCount, 5, line => line % 3 == 0);
-        indexer.Finish();
         var provider = indexer.GetIndexedLinesProvider(exclude ? ExcludeInfo : NoExclusions);
         var expected = Enumerable.Range(0, LineCount).Where(line => !exclude || line % 3 != 0).ToList();
 
@@ -70,7 +69,6 @@ public class IndexedLinesProviderPositioningTests
     {
         bool IsInfo(int line) => line % errorPeriod != 1;
         using var indexer = CreateIndexer(LineCount, threadCount, IsInfo);
-        indexer.Finish();
         var provider = indexer.GetIndexedLinesProvider(ExcludeInfo);
         var expected = Enumerable.Range(0, LineCount).Where(line => !IsInfo(line)).ToArray();
 
@@ -91,7 +89,6 @@ public class IndexedLinesProviderPositioningTests
     public void UnfilteredFetchDoesNotDependOnKeyCount()
     {
         using var indexer = CreateIndexer(LineCount, 3000, line => line % 2 == 0);
-        indexer.Finish();
         var provider = indexer.GetIndexedLinesProvider(NoExclusions);
         Assert.AreEqual(LineCount, provider.Count);
 
@@ -111,7 +108,6 @@ public class IndexedLinesProviderPositioningTests
     public void NextFilteredPagesDoNotVisitEveryKeyAgain()
     {
         using var indexer = CreateIndexer(LineCount, 3000, line => line % 2 == 0);
-        indexer.Finish();
         var provider = indexer.GetIndexedLinesProvider(ExcludeInfo);
 
         var page = new int[128];
@@ -128,7 +124,6 @@ public class IndexedLinesProviderPositioningTests
     public void ExclusionsWithoutValuesKeepEveryLine()
     {
         using var indexer = CreateIndexer(100, 3, line => line % 2 == 0);
-        indexer.Finish();
         var provider = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>> { [0] = [] });
 
         Assert.AreEqual(100, provider.Count);
@@ -189,7 +184,6 @@ public class IndexedLinesProviderPositioningTests
             started.Wait();
             for (var line = 0; line < total; line++)
                 indexer.Add(keys[line % keys.Length], line);
-            indexer.Finish();
         }, TaskCreationOptions.LongRunning);
 
         int ExpectedLine(int position) => exclude ? position * 2 + 1 : position;
@@ -212,7 +206,6 @@ public class IndexedLinesProviderPositioningTests
     public void LineRangeOverFilteredLinesUsesExactBounds()
     {
         using var indexer = CreateIndexer(LineCount, 50, line => line % 2 == 0);
-        indexer.Finish();
         var source = indexer.GetIndexedLinesProvider(ExcludeInfo);
 
         var range = new LineRangeIndexedLinesProvider(source, 16_384, 32_768);

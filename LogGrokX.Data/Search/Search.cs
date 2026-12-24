@@ -80,15 +80,6 @@ public static class Search
                 error = exception;
             }
 
-            try
-            {
-                searchIndexer.Finish();
-            }
-            catch (Exception exception)
-            {
-                error ??= exception;
-            }
-
             progress.Complete(error);
             if (error != null)
                 Trace.TraceError($"Search failed: {error}");
