@@ -36,12 +36,13 @@ namespace LogGrokX.Tests
                 view.TextModel = model;
 
                 Assert.AreEqual((0, outerLength), model.CollapsibleRanges!.Single(range => range.start == 0));
-                StringAssert.EndsWith(model.GetDisplayedText(state[model.UniqueId]), "</r>");
+                var defaults = state.GetDefaultSettings(model.CollapsibleRanges!, model.Count);
+                StringAssert.EndsWith(model.GetDisplayedText(defaults), "</r>");
 
                 view.FoldingManager!.ExpandRecursivelyCommand!.Execute(null);
                 Assert.IsFalse(state[model.UniqueId]!.Contains(0));
                 view.FoldingManager.CollapseRecursivelyCommand!.Execute(null);
-                Assert.IsTrue(state[model.UniqueId]!.Contains(0));
+                Assert.IsNull(state[model.UniqueId]);
             });
         }
 
@@ -121,6 +122,92 @@ namespace LogGrokX.Tests
                 Assert.IsFalse(first.FoldingManager.CollapseRecursivelyCommand.CanExecute(null));
                 Assert.IsTrue(other.FoldingManager!.CollapseRecursivelyCommand!.CanExecute(null));
             });
+        }
+
+        [TestMethod]
+        public void ShowingRowsDoesNotStoreTheDefaultState()
+        {
+            RunOnSta(() =>
+            {
+                var state = new TextViewSharedFoldingState();
+                var view = new TextView();
+                TextView.SetSharedFoldingState(view, state);
+
+                for (var id = 0; id < 100; id++)
+                    view.TextModel = new TextModel(id, Json);
+
+                Assert.AreEqual(0, state.StoredCount);
+                Assert.IsFalse(view.FoldingManager!.CollapseRecursivelyCommand!.CanExecute(null));
+            });
+        }
+
+        [TestMethod]
+        public void ReturningToTheDefaultStateRemovesItAndUpdatesOtherViews()
+        {
+            RunOnSta(() =>
+            {
+                var state = new TextViewSharedFoldingState();
+                var (first, second) = (CreateView(state, 42), CreateView(state, 42));
+
+                first.FoldingManager!.ExpandRecursivelyCommand!.Execute(null);
+                Assert.AreEqual(1, state.StoredCount);
+                Assert.IsTrue(second.FoldingManager!.CollapseRecursivelyCommand!.CanExecute(null));
+
+                first.FoldingManager.ResetToDefaultCommand!.Execute(null);
+                Assert.AreEqual(0, state.StoredCount);
+                Assert.IsFalse(second.FoldingManager.CollapseRecursivelyCommand.CanExecute(null));
+            });
+        }
+
+        [TestMethod]
+        public void ChangedStateSurvivesRecyclingOfTheView()
+        {
+            RunOnSta(() =>
+            {
+                var state = new TextViewSharedFoldingState();
+                var view = CreateView(state, 1);
+                view.FoldingManager!.ExpandRecursivelyCommand!.Execute(null);
+
+                view.TextModel = new TextModel(2, Json);
+                Assert.IsTrue(view.FoldingManager!.ExpandRecursivelyCommand!.CanExecute(null));
+
+                view.TextModel = new TextModel(1, Json);
+                Assert.IsFalse(view.FoldingManager!.ExpandRecursivelyCommand!.CanExecute(null));
+                Assert.IsFalse(CreateView(state, 1).FoldingManager!.ExpandRecursivelyCommand!.CanExecute(null));
+            });
+        }
+
+        [TestMethod]
+        public void CollapsedRowIsStoredWhileEveryRowIsExpandedByDefault()
+        {
+            RunOnSta(() =>
+            {
+                var state = new TextViewSharedFoldingState();
+                var (first, second) = (CreateView(state, 1), CreateView(state, 2));
+
+                first.FoldingManager!.ExpandAllCommand!.Execute(null);
+                Assert.AreEqual(0, state.StoredCount);
+                Assert.IsFalse(second.FoldingManager!.ExpandRecursivelyCommand!.CanExecute(null));
+
+                first.FoldingManager.ResetToDefaultCommand!.Execute(null);
+                Assert.AreEqual(1, state.StoredCount);
+                Assert.IsFalse(CreateView(state, 1).FoldingManager!.CollapseRecursivelyCommand!.CanExecute(null));
+                Assert.IsFalse(second.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+
+                first.FoldingManager.ResetAllToDefaultCommand!.Execute(null);
+                Assert.AreEqual(0, state.StoredCount);
+                Assert.IsTrue(second.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+            });
+        }
+
+        private const string Json = "{\"a\":{\"b\":1,\"c\":2}}";
+
+        private static TextView CreateView(TextViewSharedFoldingState state, int id)
+        {
+            var view = new TextView();
+            TextView.SetSharedFoldingState(view, state);
+            view.TextModel = new TextModel(id, Json);
+            return view;
         }
 
         private static void RunOnSta(Action action)

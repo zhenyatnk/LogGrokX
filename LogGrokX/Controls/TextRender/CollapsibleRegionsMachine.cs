@@ -57,7 +57,6 @@ public sealed class Collapsed : Expandable
 public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index)>
 {
     private readonly int _lineCount;
-    private readonly Func<HashSet<int>?> _collapsedLineIndicesGetter;
     public (Outline, int) this[int index] => _regions[index];
     public int LineCount => _regions.Count;
 
@@ -71,7 +70,6 @@ public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index
         Func<HashSet<int>?> collapsedLineIndicesGetter)
     {
         _lineCount = lineCount;
-        _collapsedLineIndicesGetter = collapsedLineIndicesGetter;
         foreach (var (start, length) in collapsibleRegions)
         {
             if (length > _collapsibleRegions.GetValueOrDefault(start))
@@ -97,6 +95,8 @@ public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index
 
         Update();
     }
+
+    public IReadOnlySet<int> CollapsedLines => _collapsedLines;
 
     public bool IsCollapsed(int sourceLineNumber)
     {
@@ -132,12 +132,6 @@ public class CollapsibleRegionsMachine : IEnumerable<(Outline outline, int index
             {
                 _regions.Add((Outline.None, i));
             }
-        }
-
-        if (_collapsedLineIndicesGetter() is { } shared)
-        {
-            shared.Clear();
-            shared.UnionWith(_collapsedLines);
         }
 
         Changed?.Invoke();

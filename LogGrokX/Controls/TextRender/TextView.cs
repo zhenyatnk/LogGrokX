@@ -126,7 +126,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         set => SetValue(TextModelProperty, value);
     }
 
-    private HashSet<int>? GetSharedFoldingState()
+    private HashSet<int>? GetCollapsedLines()
     {
         if (SharedFoldingState is not { } sharedState || TextModel is not { } textModel) 
             return null;
@@ -141,9 +141,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             })
             return null;
 
-        settings = sharedState.GetDefaultSettings(collapsibleRanges, totalLineCount);
-        sharedState[textModel.UniqueId] = settings;
-        return settings;
+        return sharedState.GetDefaultSettings(collapsibleRanges, totalLineCount);
     }
     
     private static void OnTextModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -175,7 +173,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         _outlineData = new OutlineData(
             count,
             collapsibleRangesArray,
-            GetSharedFoldingState);
+            GetCollapsedLines);
         
         _outlineData.CollapsibleRegionsMachine.Changed += () =>
         {
@@ -183,7 +181,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             InvalidateMeasure();
             InvalidateVisual();
             if (!_suppressFoldingNotification)
-                SharedFoldingState?.NotifyChanged(this);
+                PublishFoldingState();
         };
 
         if (sharedFoldingState is not { } state)
@@ -200,6 +198,17 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             () => state.GetDefaultFoldingSettings(collapsibleRangesArray, count));
     }
 
+    private void PublishFoldingState()
+    {
+        if (SharedFoldingState is not { } state || _outlineData is not { } outlineData ||
+            TextModel is not { CollapsibleRanges: { } collapsibleRanges } textModel)
+            return;
+
+        state.SetCollapsedLines(textModel.UniqueId, outlineData.CollapsibleRegionsMachine.CollapsedLines,
+            state.GetDefaultSettings(collapsibleRanges, textModel.Count));
+        state.NotifyChanged(this);
+    }
+
     private void UpdateFoldingStateRegistration(TextViewSharedFoldingState? state)
     {
         if (ReferenceEquals(_registeredFoldingState, state))
@@ -212,10 +221,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     public void OnSharedFoldingStateChanged()
     {
-        if (_outlineData is not { } outlineData || TextModel is not { } textModel)
-            return;
-
-        if (SharedFoldingState is not { } state || state[textModel.UniqueId] is not { } collapsedLines)
+        if (_outlineData is not { } outlineData || GetCollapsedLines() is not { } collapsedLines)
             return;
 
         _suppressFoldingNotification = true;
