@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using LogGrokX.Controls;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -145,5 +148,60 @@ public sealed class SelectionTests
         selection.Add(10);
 
         CollectionAssert.AreEqual(new[] { 1, 2, 3 }, snapshot.ToArray());
+    }
+
+    [TestMethod]
+    public void DeadWeakSubscriptionsAreRemovedWithoutChangingTheSelection()
+    {
+        var selection = new Selection();
+        var calls = 0;
+        Action alive = () => calls++;
+        selection.SubscribeWeak(alive);
+
+        for (var batch = 0; batch < 20; batch++)
+        {
+            SubscribeTemporaryHandlers(selection, 1000);
+            GC.Collect();
+        }
+
+        Assert.IsLessThan(5000, selection.WeakHandlerCount);
+        selection.Set(1);
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(1, selection.WeakHandlerCount);
+        GC.KeepAlive(alive);
+    }
+
+    [TestMethod]
+    public void SubscribingFromAHandlerDoesNotSkipOtherHandlers()
+    {
+        var selection = new Selection();
+        var calls = 0;
+        var handlers = new List<Action>();
+        for (var i = 0; i < 300; i++)
+        {
+            Action handler = () => calls++;
+            handlers.Add(handler);
+            selection.SubscribeWeak(handler);
+        }
+        SubscribeTemporaryHandlers(selection, 200);
+        GC.Collect();
+        Action subscribing = () => SubscribeTemporaryHandlers(selection, 2000);
+        selection.SubscribeWeak(subscribing);
+
+        selection.Set(1);
+
+        Assert.AreEqual(300, calls);
+        GC.KeepAlive(handlers);
+        GC.KeepAlive(subscribing);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void SubscribeTemporaryHandlers(Selection selection, int count)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var target = new object();
+            selection.SubscribeWeak(() => GC.KeepAlive(target));
+        }
     }
 }

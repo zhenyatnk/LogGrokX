@@ -234,7 +234,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `LogViewModel` / `SearchDocumentViewModel` / `DocumentViewModel`) and the
   templates bind it via `textRender:TextView.SharedFoldingState`. The marked-lines
   view must use `Document.FoldingState` and the same `TextModel.UniqueId` as the
-  grid's JSON component, otherwise expansion falls out of sync.
+  grid's JSON component, otherwise expansion falls out of sync. Only rows whose
+  folding differs from the current default are stored (`SetCollapsedLines`); a
+  missing entry means the default, so callers fall back to `GetDefaultSettings`.
 - **JSON folding performance**: `TextView` keeps one cached `GlyphLine` per
   source line (`_textLines`, plus its collapsed state) and builds line objects only
   for lines visible under the current folding, so toggling a region re-creates
