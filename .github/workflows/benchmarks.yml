@@ -21,7 +21,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     # Skip the scheduled run when HEAD is unchanged since the last successful benchmark run
     - name: Detect changes since last benchmark run
