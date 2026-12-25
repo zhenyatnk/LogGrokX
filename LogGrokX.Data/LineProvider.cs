@@ -25,6 +25,11 @@ namespace LogGrokX.Data
             DisplayLines = new DisplayLineProvider(this);
         }
 
+        // A longer record is cut, so that it can still be decoded into a string.
+        public const int MaxLineLength = 64 * 1024 * 1024;
+
+        internal int MaxReadSize { get; init; } = MaxLineLength;
+
         public int Count => _lineIndex.Count;
         public IItemProvider<(int, string)> DisplayLines { get; }
         public bool HasReadError => Volatile.Read(ref _readError) != null;
@@ -58,7 +63,15 @@ namespace LogGrokX.Data
             var count = values.Length;
             var (lastLineOffset, lastLineLength) = _lineIndex.GetLine(start + count - 1);
 
-            var sizeLong = lastLineOffset + lastLineLength - startOffset;
+            var sizeLong = lastLineOffset + Math.Min(lastLineLength, MaxLineLength) - startOffset;
+            if (sizeLong > MaxReadSize && count > 1)
+            {
+                var half = count / 2;
+                Fetch(start, values[..half]);
+                Fetch(start + half, values[half..]);
+                return;
+            }
+
             if (sizeLong is < 0 or > int.MaxValue)
                 throw new InvalidOperationException(
                     $"Cannot fetch lines [{start}..{start + count - 1}]: byte range {sizeLong} is out of Int32 range.");
@@ -83,7 +96,7 @@ namespace LogGrokX.Data
             for (var i = 0; i < count; i++)
             {
                 var (offset, len) = lineIndices[i];
-                var lineSpan = span.Slice((int)(offset - startOffset), len);
+                var lineSpan = span.Slice((int)(offset - startOffset), Math.Min(len, MaxLineLength));
                 values[i] = (start+i, _encoding.GetString(lineSpan));
             }
         }

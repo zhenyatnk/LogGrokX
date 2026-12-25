@@ -8,13 +8,16 @@ namespace LogGrokX.Data
     public class LoaderImpl
     {
         private const int MaxPooledBufferSize = 8 * 1024 * 1024;
+        private const int DefaultMaxLineSize = MaxPooledBufferSize;
         private readonly int _bufferSize;
+        private readonly int _maxLineSize;
         private readonly ILineDataConsumer _lineDataConsumer;
 
-        public LoaderImpl(int bufferSize, ILineDataConsumer lineDataConsumer)
+        public LoaderImpl(int bufferSize, ILineDataConsumer lineDataConsumer, int maxLineSize = DefaultMaxLineSize)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bufferSize);
             _bufferSize = bufferSize;
+            _maxLineSize = Math.Max(bufferSize, maxLineSize);
             _lineDataConsumer = lineDataConsumer;
         }
 
@@ -79,7 +82,7 @@ namespace LogGrokX.Data
 
                         var unit = data.Slice(scanOffset, unitSize);
                         var isSeparator = unit.SequenceEqual(cr) || unit.SequenceEqual(lf);
-                        if (inSeparator && !isSeparator)
+                        if (inSeparator && !isSeparator && scanOffset > lineStart)
                         {
                             _lineDataConsumer.AddLineData(bufferOffset + lineStart, data[lineStart..scanOffset]);
                             lineStart = scanOffset;
@@ -93,10 +96,17 @@ namespace LogGrokX.Data
                     if (length < capacity)
                         continue;
 
+                    if (lineStart == 0 && capacity >= _maxLineSize && scanOffset > 0)
+                    {
+                        lineStart = FindSplitOffset(data[..scanOffset], lf);
+                        _lineDataConsumer.AddLineData(bufferOffset, data[..lineStart]);
+                        bytesProcessed = bufferOffset + lineStart;
+                    }
+
                     var tail = data[lineStart..];
                     var nextCapacity = capacity;
                     if (lineStart == 0)
-                        nextCapacity = checked(capacity * 2);
+                        nextCapacity = (int)Math.Min(capacity * 2L, Math.Max(_maxLineSize, unitSize));
                     else if (capacity > _bufferSize && tail.Length < _bufferSize)
                         nextCapacity = _bufferSize;
 
@@ -123,6 +133,37 @@ namespace LogGrokX.Data
             {
                 ReturnBuffer(buffer);
             }
+        }
+
+        // Moves the split back so that a UTF-8 sequence or a UTF-16 surrogate pair stays in one piece.
+        private static int FindSplitOffset(ReadOnlySpan<byte> line, ReadOnlySpan<byte> lf)
+        {
+            var offset = line.Length;
+            if (lf.Length == sizeof(char))
+            {
+                var highByte = line[offset - (lf[0] == 0 ? 2 : 1)];
+                if ((highByte & 0xFC) == 0xD8)
+                    offset -= sizeof(char);
+            }
+            else if (lf.Length == 1)
+            {
+                const int maxUtf8SequenceLength = 4;
+                for (var length = 1; length < maxUtf8SequenceLength && length < line.Length; length++)
+                {
+                    var value = line[^length];
+                    if (value < 0x80)
+                        break;
+                    if (value < 0xC0)
+                        continue;
+
+                    var sequenceLength = value >= 0xF0 ? 4 : value >= 0xE0 ? 3 : 2;
+                    if (length < sequenceLength)
+                        offset -= length;
+                    break;
+                }
+            }
+
+            return offset > 0 ? offset : line.Length;
         }
     }
 }

@@ -136,7 +136,7 @@ namespace LogGrokX.Data
 
             if (_totalBytesRead is { } fileSize)
             {
-                _lineIndex.Finish((int) (fileSize - lineOffsetFromBufferStart), _loadError);
+                _lineIndex.Finish(fileSize - lineOffsetFromBufferStart, _loadError);
             }
         }
     }

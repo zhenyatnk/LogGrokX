@@ -164,8 +164,14 @@ public class Pipeline
                     
                 var (firstLineOffset, _) = sourceLineIndex.GetLine(current);
                 var (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
-                
-                var size = checked((int)(lastLineOffset + lastLineLength - firstLineOffset));
+                while (end > current && lastLineOffset + lastLineLength - firstLineOffset > LineProvider.MaxLineLength)
+                {
+                    end = current + (end - current) / 2;
+                    (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
+                }
+
+                var size = checked((int)(lastLineOffset + Math.Min(lastLineLength, LineProvider.MaxLineLength) -
+                    firstLineOffset));
                 var source = new ValueTaskSource<PooledList<int>?>();
                 var memoryOwner = MemoryPool<byte>.Shared.Rent(size);
                 try
@@ -186,7 +192,7 @@ public class Pipeline
                 var totalCountEstimate = loadedCount / logModelFacade.LoadProgress * 100.0;
                
                 progress.Value = current / totalCountEstimate;
-                current += MaxSearchSizeLines;
+                current = end + 1;
             }
         }
 
@@ -246,7 +252,7 @@ public class Pipeline
         var (firstLineOffset, firstLineLength) = offsets[0];
             
         var currentLineOffset = firstLineOffset;
-        var currentLineLength = firstLineLength;
+        var currentLineLength = Math.Min(firstLineLength, LineProvider.MaxLineLength);
         var index = start;
         var memorySpan = memory.Span;
         do {

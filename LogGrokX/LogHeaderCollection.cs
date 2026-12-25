@@ -57,7 +57,7 @@ namespace LogGrokX
                 return Array.Empty<ItemViewModel>();
             }
 
-            var headerLength = (int)offset;
+            var headerLength = (int)Math.Min(offset, LineProvider.MaxLineLength);
             using var stream = _logFile.Open();
             var buffer = new byte[headerLength];
             stream.ReadExactly(buffer.AsSpan());
