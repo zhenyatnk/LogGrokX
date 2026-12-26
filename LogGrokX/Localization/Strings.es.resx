@@ -984,4 +984,25 @@
   <data name="FatalError" xml:space="preserve">
     <value>LogGrokX debe cerrarse debido a un error inesperado.&#10;&#10;{0}</value>
   </data>
+  <data name="SymbolDownloadTitle" xml:space="preserve">
+    <value>Descargando símbolos</value>
+  </data>
+  <data name="SymbolDownloadSearching" xml:space="preserve">
+    <value>Buscando {0}</value>
+  </data>
+  <data name="SymbolDownloadFiles" xml:space="preserve">
+    <value>Archivos PDB: {0}</value>
+  </data>
+  <data name="SymbolDownloadSize" xml:space="preserve">
+    <value>{0:0.0} MB</value>
+  </data>
+  <data name="SymbolDownloadCancelled" xml:space="preserve">
+    <value>Se canceló la descarga de símbolos</value>
+  </data>
+  <data name="CancelSymbolDownload" xml:space="preserve">
+    <value>Cancelar la descarga de símbolos</value>
+  </data>
+  <data name="SourceHostNotTrusted" xml:space="preserve">
+    <value>El servidor del archivo fuente no está en la ruta de símbolos ni de código fuente: {0}</value>
+  </data>
 </root>

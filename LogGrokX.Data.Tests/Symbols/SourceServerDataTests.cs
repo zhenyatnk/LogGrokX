@@ -1,3 +1,4 @@
+using System.Linq;
 using LogGrokX.Data.Symbols;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -74,5 +75,23 @@ public class SourceServerDataTests
             "a.cpp*b\n");
 
         Assert.IsTrue(data.TryGetTarget("a.cpp", "", out _));
+    }
+
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    [DataRow("")]
+    [DataRow("0123456789")]
+    public void VariablesThatExpandExponentiallyAreRejected(string leaf)
+    {
+        const int levels = 30;
+        var data = SourceServerData.Parse(
+            "SRCSRV: variables ------------------------------------------\n" +
+            string.Concat(Enumerable.Range(0, levels).Select(level => $"V{level}=%V{level + 1}%%V{level + 1}%\n")) +
+            $"V{levels}={leaf}\n" +
+            "SRCSRVTRG=%V0%\n" +
+            "SRCSRV: source files ---------------------------------------\n" +
+            "a.cpp*b\n");
+
+        Assert.IsFalse(data.TryGetTarget("a.cpp", "", out _));
     }
 }

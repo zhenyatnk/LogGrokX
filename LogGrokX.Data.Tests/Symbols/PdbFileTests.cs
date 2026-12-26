@@ -78,4 +78,77 @@ public class PdbFileTests
             File.Delete(path);
         }
     }
+
+    private const int DirectoryOffset = 4 * 512;
+    private const int InfoOffset = 5 * 512;
+
+    [TestMethod]
+    [DataRow(44, 0x7FFFFFFFu, DisplayName = "Directory size")]
+    [DataRow(DirectoryOffset, 0x7FFFFFFFu, DisplayName = "Stream count")]
+    [DataRow(DirectoryOffset + 8, 0xFFFFFFFEu, DisplayName = "Stream size close to 4 GB")]
+    [DataRow(DirectoryOffset + 8, 0x7FFFFFFFu, DisplayName = "Stream size of 2 GB")]
+    [DataRow(DirectoryOffset + 8, 0xFFFFFFFFu, DisplayName = "Missing info stream")]
+    [DataRow(DirectoryOffset + 20, 0xFFFFFFF0u, DisplayName = "Block outside of the file")]
+    public void HostileSizesAreRejectedWithoutLargeAllocations(int offset, uint value)
+    {
+        var content = Patch(PdbBuilder.Build(Signature, 1), offset, value);
+
+        WithFile(content, path =>
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            Assert.IsFalse(PdbFile.TryReadIdentity(path, out _, out _, out _));
+            Assert.IsNull(PdbFile.ReadSourceServerStream(path));
+            Assert.IsLessThan(1024 * 1024L, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        });
+    }
+
+    [TestMethod]
+    [DataRow(InfoOffset + 28, 0x7FFFFFFFu, DisplayName = "Name table length")]
+    [DataRow(InfoOffset + 28, 0xFFFFFFFFu, DisplayName = "Negative name table length")]
+    [DataRow(InfoOffset + 54, 0xFFFFFFFFu, DisplayName = "Bit vector length")]
+    public void HostileStreamNamesAreRejectedWithoutLargeAllocations(int offset, uint value)
+    {
+        var content = Patch(PdbBuilder.Build(Signature, 1, sourceServer: "SRCSRV: end"), offset, value);
+
+        WithFile(content, path =>
+        {
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+            Assert.IsTrue(PdbFile.TryReadIdentity(path, out _, out _, out _));
+            Assert.IsNull(PdbFile.ReadSourceServerStream(path));
+            Assert.IsLessThan(1024 * 1024L, GC.GetAllocatedBytesForCurrentThread() - allocated);
+        });
+    }
+
+    [TestMethod]
+    public void HugeNameTableCapacityIsLimitedByTheBitVector()
+    {
+        var content = Patch(PdbBuilder.Build(Signature, 1, sourceServer: "SRCSRV: end"), InfoOffset + 50, 0xFFFFFFFF);
+
+        WithFile(content, path => Assert.AreEqual("SRCSRV: end", PdbFile.ReadSourceServerStream(path)));
+    }
+
+    [TestMethod]
+    public void TruncatedStreamDirectoryIsRejected() =>
+        WithFile(PdbBuilder.Build(Signature, 1)[..(DirectoryOffset + 10)],
+            path => Assert.IsFalse(PdbFile.TryReadIdentity(path, out _, out _, out _)));
+
+    private static byte[] Patch(byte[] content, int offset, uint value)
+    {
+        BitConverter.GetBytes(value).CopyTo(content, offset);
+        return content;
+    }
+
+    private static void WithFile(byte[] content, Action<string> action)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".pdb");
+        File.WriteAllBytes(path, content);
+        try
+        {
+            action(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

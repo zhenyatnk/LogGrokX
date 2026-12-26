@@ -15,6 +15,7 @@ namespace LogGrokX
             DataContext = viewModel;
             InitializeComponent();
             viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            Closed += (_, _) => viewModel.Dispose();
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

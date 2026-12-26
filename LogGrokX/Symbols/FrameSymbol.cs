@@ -17,6 +17,8 @@ public sealed record FrameSymbol(FrameSymbolStatus Status, SymbolInfo? Symbol, s
 {
     public static FrameSymbol Pending { get; } = new(FrameSymbolStatus.Pending, null, null, []);
 
+    public bool IsCancelled { get; init; }
+
     public bool HasSource => Symbol is { File.Length: > 0 };
 
     public string FormatFrame(CallStackFrame frame)

@@ -143,6 +143,7 @@ namespace LogGrokX.Bootstrap
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("LogGrokX");
                 return client;
             }, Reuse.Singleton, serviceKey: SymbolClientKey);
+            container.Register<SymbolDownloadMonitor>(Reuse.Singleton);
             container.Register<CallStackSymbolService>(Reuse.Singleton,
                 made: Parameters.Of.Type<HttpClient>(serviceKey: SymbolClientKey));
             container.RegisterInstance<IDesktopService>(desktop);

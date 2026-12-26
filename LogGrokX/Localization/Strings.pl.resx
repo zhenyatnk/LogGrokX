@@ -984,4 +984,25 @@
   <data name="FatalError" xml:space="preserve">
     <value>LogGrokX musi zostać zamknięty z powodu nieoczekiwanego błędu.&#10;&#10;{0}</value>
   </data>
+  <data name="SymbolDownloadTitle" xml:space="preserve">
+    <value>Pobieranie symboli</value>
+  </data>
+  <data name="SymbolDownloadSearching" xml:space="preserve">
+    <value>Wyszukiwanie {0}</value>
+  </data>
+  <data name="SymbolDownloadFiles" xml:space="preserve">
+    <value>Pliki PDB: {0}</value>
+  </data>
+  <data name="SymbolDownloadSize" xml:space="preserve">
+    <value>{0:0.0} MB</value>
+  </data>
+  <data name="SymbolDownloadCancelled" xml:space="preserve">
+    <value>Pobieranie symboli zostało anulowane</value>
+  </data>
+  <data name="CancelSymbolDownload" xml:space="preserve">
+    <value>Anuluj pobieranie symboli</value>
+  </data>
+  <data name="SourceHostNotTrusted" xml:space="preserve">
+    <value>Serwera pliku źródłowego nie ma w ścieżce symboli ani źródeł: {0}</value>
+  </data>
 </root>

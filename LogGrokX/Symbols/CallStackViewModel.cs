@@ -11,7 +11,7 @@ using LogGrokX.Platform;
 
 namespace LogGrokX.Symbols;
 
-public sealed class CallStackViewModel : ViewModelBase
+public sealed class CallStackViewModel : ViewModelBase, IDisposable
 {
     private readonly CallStackSymbolService _symbols;
     private readonly IDesktopService _desktop;
@@ -22,7 +22,9 @@ public sealed class CallStackViewModel : ViewModelBase
     private string? _sourcePath;
     private string? _sourceMessage;
     private int _sourceRequest;
+    private int _resolveRequest;
     private bool _isResolving;
+    private bool _disposed;
 
     public CallStackViewModel(IReadOnlyList<CallStackFrame> frames, CallStackSymbolService symbols, IDesktopService desktop,
         IUiDispatcher dispatcher)
@@ -47,8 +49,11 @@ public sealed class CallStackViewModel : ViewModelBase
             if (_isResolving)
                 return;
             _symbols.Refresh();
-            Resolve();
+            // With symbols turned off the reset does not start a new search.
+            if (!_symbols.IsEnabled)
+                Resolve();
         });
+        _symbols.Reset += OnSymbolsReset;
         Resolve();
     }
 
@@ -123,17 +128,40 @@ public sealed class CallStackViewModel : ViewModelBase
 
     public string GetText() => string.Join(Environment.NewLine, Frames.Select(frame => frame.Text));
 
+    public void Dispose()
+    {
+        _disposed = true;
+        _symbols.Reset -= OnSymbolsReset;
+    }
+
+    // Another window or the settings have cancelled the searches of this window too, so they start again.
+    private void OnSymbolsReset() => OnUi(() =>
+    {
+        if (_disposed)
+            return;
+        InvokePropertyChanged(nameof(SymbolPath));
+        if (_symbols.IsEnabled)
+            Resolve();
+    });
+
     private void Resolve()
     {
+        var request = ++_resolveRequest;
         IsResolving = true;
         InvokePropertyChanged(nameof(Status));
         foreach (var frame in Frames)
             frame.Update(FrameSymbol.Pending);
 
         var tasks = Frames.Select(frame => _symbols.ResolveAsync(frame.Frame)
-            .ContinueWith(task => OnUi(() => frame.Update(task.Result)), TaskScheduler.Default)).ToArray();
+            .ContinueWith(task => OnUi(() =>
+            {
+                if (request == _resolveRequest)
+                    frame.Update(task.Result);
+            }), TaskScheduler.Default)).ToArray();
         Completion = Task.WhenAll(tasks).ContinueWith(_ => OnUi(() =>
         {
+            if (request != _resolveRequest)
+                return;
             IsResolving = false;
             InvokePropertyChanged(nameof(Status));
             if (SelectedFrame != null)
@@ -219,7 +247,7 @@ public sealed class CallStackFrameViewModel(CallStackFrame frame) : ViewModelBas
         : _symbol.Status switch
         {
             FrameSymbolStatus.Pending => Strings.Get("ResolvingSymbols"),
-            FrameSymbolStatus.NoSymbols => Strings.Get("SymbolsNotFound"),
+            FrameSymbolStatus.NoSymbols => Strings.Get(_symbol.IsCancelled ? "SymbolDownloadCancelled" : "SymbolsNotFound"),
             _ => Strings.Get("SymbolNotResolved")
         };
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -117,6 +118,190 @@ public class SymbolStoreTests
         Assert.IsTrue(result.Attempts[^1].EndsWith("offline", StringComparison.Ordinal), result.Attempts[^1]);
     }
 
+    [TestMethod]
+    public async Task DownloadedPdbWithAnotherIdentityIsNotCached()
+    {
+        var handler = new StubHandler(request => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(request.RequestUri!.Host == "good.example.com"
+                ? PdbBuilder.Build(Signature, 1)
+                : PdbBuilder.Build(Guid.NewGuid(), 1))
+        });
+        var wrongCache = Path.Combine(_root, "wrong");
+        var goodCache = Path.Combine(_root, "good");
+        var store = new SymbolStore(SymbolPath.Parse(
+            $"srv*{wrongCache}*https://wrong.example.com;srv*{goodCache}*https://good.example.com", _root), new HttpClient(handler));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        Assert.AreEqual(Path.Combine(goodCache, "test_.pdb", Pdb.Index, "test_.pdb"), result.Path);
+        Assert.AreEqual(0, Files(wrongCache).Length);
+        Assert.IsTrue(result.Attempts.Any(attempt =>
+            attempt.StartsWith("https://wrong.example.com", StringComparison.Ordinal) && attempt.Contains("does not match")));
+    }
+
+    [TestMethod]
+    public async Task WrongFileInTheCacheIsDownloadedAgain()
+    {
+        var cached = Write(Path.Combine("cache", "test_.pdb", Pdb.Index, "test_.pdb"), "<html>Sign in</html>"u8.ToArray());
+        var content = PdbBuilder.Build(Signature, 1);
+        var store = CreateHttpStore(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) });
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        Assert.AreEqual(cached, result.Path);
+        CollectionAssert.AreEqual(content, File.ReadAllBytes(cached));
+    }
+
+    [TestMethod]
+    [DataRow(@"PATH:\\evil.example.com\share\test_.pdb")]
+    [DataRow("PATH://evil.example.com/share/test_.pdb")]
+    [DataRow(@"PATH:\\?\UNC\evil.example.com\share\test_.pdb")]
+    [DataRow(@"PATH:share\test_.pdb")]
+    public async Task FilePointerToUnknownHostIsNotFollowed(string pointer)
+    {
+        var store = CreateHttpStore(request => request.RequestUri!.AbsolutePath.EndsWith("/file.ptr", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(pointer) }
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        Assert.IsNull(result.Path);
+        Assert.AreEqual($"{pointer[5..]}: the host of file.ptr is not in the symbol path", result.Attempts[^1]);
+    }
+
+    [TestMethod]
+    public async Task FilePointerInSymbolDirectoryIsChecked()
+    {
+        Write(Path.Combine("server", "test_.pdb", Pdb.Index, "file.ptr"), @"PATH:\\evil.example.com\share\test_.pdb"u8.ToArray());
+        var store = new SymbolStore(SymbolPath.Parse($"srv*{Path.Combine(_root, "cache")}*{Path.Combine(_root, "server")}", _root), null);
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        Assert.IsNull(result.Path);
+        StringAssert.Contains(result.Attempts[^1], "is not in the symbol path");
+    }
+
+    [TestMethod]
+    public async Task FilePointerTargetMustMatchIdentity()
+    {
+        var target = Write(Path.Combine("share", "test_.pdb"), PdbBuilder.Build(Guid.NewGuid(), 1));
+        var store = CreateHttpStore(request => request.RequestUri!.AbsolutePath.EndsWith("/file.ptr", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("PATH:" + target) }
+            : new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        Assert.IsNull(result.Path);
+        StringAssert.Contains(result.Attempts[^1], "does not match");
+    }
+
+    [TestMethod]
+    [DataRow("C:test_.pdb")]
+    [DataRow(@"..\test_.pdb")]
+    public async Task FileNameWithPathIsRejected(string fileName)
+    {
+        var store = CreateHttpStore(_ => throw new InvalidOperationException("Unexpected request."));
+
+        var result = await store.FindAsync(fileName, Pdb with { FileName = fileName }, CancellationToken.None);
+
+        Assert.IsNull(result.Path);
+        Assert.AreEqual(1, result.Attempts.Count);
+    }
+
+    [TestMethod]
+    public async Task CancellationStopsTheDownloadAndRemovesThePartialFile()
+    {
+        var progress = new RecordingProgress();
+        var store = CreateHttpStore(_ => Respond(new StalledStream(PdbBuilder.Build(Signature, 1)[..1000])), progress);
+        using var cancellation = new CancellationTokenSource();
+
+        var search = store.FindAsync("test_.pdb", Pdb, cancellation.Token);
+        await progress.WaitForAsync(value => value.State == SymbolDownloadState.Downloading);
+        Assert.IsFalse(search.IsCompleted);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => search.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.AreEqual(0, Files(Path.Combine(_root, "cache")).Length);
+        Assert.AreEqual(SymbolDownloadState.Finished, progress.Values[^1].State);
+    }
+
+    [TestMethod]
+    public async Task DownloadWithoutNewDataIsAborted()
+    {
+        var store = CreateHttpStore(_ => Respond(new StalledStream(PdbBuilder.Build(Signature, 1)[..1000])),
+            stallTimeout: TimeSpan.FromMilliseconds(100));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsNull(result.Path);
+        StringAssert.EndsWith(result.Attempts[^1], "the server has stopped responding");
+        Assert.AreEqual(0, Files(Path.Combine(_root, "cache")).Length);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SilentServerIsAbortedBeforeHeaders(bool silentPointer)
+    {
+        var handler = new SilentHandler(request => !silentPointer ||
+                                                   request.RequestUri!.AbsolutePath.EndsWith("/file.ptr", StringComparison.Ordinal));
+        var store = new SymbolStore(SymbolPath.Parse($"srv*{Path.Combine(_root, "cache")}*https://symbols.example.com", _root),
+            new HttpClient(handler), stallTimeout: TimeSpan.FromMilliseconds(100));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsNull(result.Path);
+        StringAssert.EndsWith(result.Attempts[^1], "the server has stopped responding");
+    }
+
+    [TestMethod]
+    public async Task ProgressIsReportedOncePerSearch()
+    {
+        var content = PdbBuilder.Build(Signature, 1);
+        var progress = new RecordingProgress();
+        var store = new SymbolStore(SymbolPath.Parse(
+                $"srv*{Path.Combine(_root, "a")}*https://empty.example.com;srv*{Path.Combine(_root, "b")}*https://good.example.com", _root),
+            new HttpClient(new StubHandler(request => request.RequestUri!.Host == "good.example.com"
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound))), progress);
+
+        await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+        var values = progress.Values;
+        Assert.AreEqual(1, values.Select(value => value.Id).Distinct().Count());
+        Assert.IsTrue(values.All(value => value.FileName == "test_.pdb"));
+        CollectionAssert.AreEqual(
+            new[] { SymbolDownloadState.Connecting, SymbolDownloadState.Downloading, SymbolDownloadState.Finished },
+            values.Select(value => value.State).Distinct().ToArray());
+        Assert.AreEqual(SymbolDownloadState.Finished, values[^1].State);
+        Assert.AreEqual(1, values.Count(value => value.State == SymbolDownloadState.Finished));
+        Assert.AreEqual((content.Length, content.Length), (values[^2].Received, values[^2].Total));
+    }
+
+    [TestMethod]
+    public async Task LocalSearchDoesNotReportDownloads()
+    {
+        Write(Path.Combine("flat", "test_.pdb"), PdbBuilder.Build(Signature, 1));
+        var progress = new RecordingProgress();
+        var store = new SymbolStore(SymbolPath.Parse(Path.Combine(_root, "flat"), _root), null, progress);
+
+        Assert.IsNotNull((await store.FindAsync("test_.pdb", Pdb, CancellationToken.None)).Path);
+
+        Assert.AreEqual(0, progress.Values.Length);
+    }
+
+    private SymbolStore CreateHttpStore(Func<HttpRequestMessage, HttpResponseMessage> respond,
+        IProgress<SymbolDownloadProgress>? progress = null, TimeSpan? stallTimeout = null) =>
+        new(SymbolPath.Parse($"srv*{Path.Combine(_root, "cache")}*https://symbols.example.com", _root),
+            new HttpClient(new StubHandler(respond)), progress, stallTimeout);
+
+    private static HttpResponseMessage Respond(Stream content) =>
+        new(HttpStatusCode.OK) { Content = new StreamContent(content) };
+
+    private static string[] Files(string directory) =>
+        Directory.Exists(directory) ? Directory.GetFiles(directory, "*", SearchOption.AllDirectories) : [];
+
     private string Write(string relative, byte[] content)
     {
         var path = Path.Combine(_root, relative);
@@ -129,5 +314,54 @@ public class SymbolStoreTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class SilentHandler(Func<HttpRequestMessage, bool> isSilent) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (isSilent(request))
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
+    }
+
+    private sealed class RecordingProgress : IProgress<SymbolDownloadProgress>
+    {
+        private readonly List<SymbolDownloadProgress> _values = new();
+        private readonly SemaphoreSlim _changed = new(0);
+
+        public SymbolDownloadProgress[] Values
+        {
+            get
+            {
+                lock (_values)
+                    return _values.ToArray();
+            }
+        }
+
+        public void Report(SymbolDownloadProgress value)
+        {
+            lock (_values)
+                _values.Add(value);
+            _changed.Release();
+        }
+
+        public async Task WaitForAsync(Func<SymbolDownloadProgress, bool> condition)
+        {
+            while (!Values.Any(condition))
+                Assert.IsTrue(await _changed.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+    }
+
+    // Returns the data and then waits until the reading is cancelled.
+    private sealed class StalledStream(byte[] content) : MemoryStream(content)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == Length)
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
     }
 }

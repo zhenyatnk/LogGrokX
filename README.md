@@ -148,7 +148,10 @@ LogGrokX.exe C:\logs\app.log C:\logs\worker.log
   configured like in WinDbg (Settings → Symbols): a `SYM` toggle replaces the
   frames in place, and "Show call stack" opens a window with source links and
   a source viewer with C/C++ syntax highlighting. Symbols are loaded only on
-  demand, symbol and source paths may contain several elements.
+  demand, symbol and source paths may contain several elements. The title bar
+  shows the download progress with a button to cancel it. Files on network shares
+  that a symbol server or a PDB refers to are opened only if the server is listed
+  in the symbol or source path.
 - **Value mappings** — show a readable meaning next to codes and identifiers:
   a value from a mapping list is displayed as `value(mapping)`, for example
   `0x00001(type 1)` or `0x80070005(E_ACCESSDENIED)`. Lists can be limited to

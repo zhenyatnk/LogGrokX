@@ -29,6 +29,14 @@ public sealed class SymbolPath
 
     public IReadOnlyList<SymbolPathElement> Elements { get; }
 
+    // Every directory and server of the path, including the caches.
+    public IEnumerable<string> Locations => Elements.SelectMany(element => element switch
+    {
+        SymbolDirectory directory => [directory.Path],
+        SymbolServer server => server.Caches.Append(server.Server),
+        _ => Enumerable.Empty<string>()
+    });
+
     public static SymbolPath Empty { get; } = new(Array.Empty<SymbolPathElement>());
 
     public static SymbolPath Parse(string? path, string defaultCache)

@@ -641,6 +641,23 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `ICallStackPresenter` (`WpfCallStackPresenter`); its source viewer colors C/C++
   with `Data/Symbols/CppSyntax` tokens via `Controls/SourceCodeTextBlock` and
   centers `CurrentSourceLine` in item scroll units (`CallStackWindow.CenterLine`).
+  Symbol servers and PDB files are untrusted input. `PdbFile` checks every size
+  against the file before allocating, and `SourceServerData` limits variable
+  expansion. `SymbolStore` accepts a PDB only if its GUID and age match, and
+  verifies a download before it enters the cache. Paths taken from `file.ptr` or
+  a PDB go through `TrustedHosts` before any file access: opening a UNC path sends
+  NTLM credentials, so only hosts from the symbol and source paths are allowed.
+  A server that sends nothing for `DefaultStallTimeout` (headers included) is
+  given up; there is no limit on the total time of a PDB. Source files are limited
+  by `MaxSourceSize`.
+  `CallStackSymbolService` keeps all caches in a `Session` that is replaced, and
+  its searches cancelled, on `Refresh()` / options change. Every frame must end
+  with a result, otherwise it stays pending forever. Open call stack windows and
+  rows with `SYM` resolve their frames again after `Reset`. `SymbolDownloadMonitor`
+  (singleton) feeds `Controls/SymbolDownloadIndicator` in the title bar; its cross
+  cancels all PDB searches. Cancelled frames stay cached, so redrawing a row does
+  not restart the download; `RetryCancelled` drops them when the user turns on
+  `SYM` or opens the call stack window.
 - **Settings auto-fix** (#91): `SettingsViewModel.Save` fills `AutoFixes`
   (descriptions from `GetAutoFixes` in `Settings/SettingsViewModel.AutoFix.cs`)
   when validation fails; `FixAndSave` applies every fix and saves again, and the

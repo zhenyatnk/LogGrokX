@@ -24,12 +24,12 @@ public static class SourcePathResolver
         !string.IsNullOrWhiteSpace(sourcePath) &&
         sourcePath.Split(SymbolPath.Separators).Any(root => IsSourceServer(root.Trim()));
 
-    public static string? Find(string compiledPath, IEnumerable<string> roots)
+    public static string? Find(string compiledPath, IEnumerable<string> roots, TrustedHosts trustedHosts)
     {
         if (string.IsNullOrWhiteSpace(compiledPath))
             return null;
 
-        if (File.Exists(compiledPath))
+        if (trustedHosts.Allows(compiledPath) && File.Exists(compiledPath))
             return compiledPath;
 
         var segments = compiledPath.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries);
