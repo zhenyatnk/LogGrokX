@@ -86,8 +86,13 @@ public class DocumentReplacementLayoutTests
             view.ContentTemplate = null;
             var window = new Window
             {
-                Content = view, Width = 400, Height = 100, Left = -10000, Top = -10000,
-                ShowInTaskbar = false, ShowActivated = false
+                Content = view,
+                Width = 400,
+                Height = 100,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                ShowActivated = false
             };
             try
             {

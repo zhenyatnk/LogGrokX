@@ -720,8 +720,13 @@ public class MergedRebuildTests
                 new Binding(nameof(merged.ColorSettings)) { Source = merged });
             var window = new Window
             {
-                Content = root, Width = 400, Height = 100, Left = -10000, Top = -10000,
-                ShowInTaskbar = false, ShowActivated = false
+                Content = root,
+                Width = 400,
+                Height = 100,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                ShowActivated = false
             };
             try
             {

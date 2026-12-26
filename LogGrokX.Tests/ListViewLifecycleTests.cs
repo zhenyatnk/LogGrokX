@@ -143,8 +143,13 @@ public sealed class ListViewLifecycleTests
 
     private static Window CreateWindow(UIElement content) => new()
     {
-        Content = content, Width = 400, Height = 200, Left = -10000, Top = -10000,
-        ShowActivated = false, ShowInTaskbar = false
+        Content = content,
+        Width = 400,
+        Height = 200,
+        Left = -10000,
+        Top = -10000,
+        ShowActivated = false,
+        ShowInTaskbar = false
     };
 
     private static void PumpLayout() => Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);

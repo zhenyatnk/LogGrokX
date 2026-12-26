@@ -10,7 +10,7 @@ namespace LogGrokX.Data.IndexTree
         T this[int index] { get; }
 
         int Count { get; }
-        
+
         TLeaf? Next { get; }
     }
 }

@@ -10,12 +10,12 @@ namespace LogGrokX.Data.Search;
 public static class Search
 {
     private const double Throttle = 0.01;
-       
+
     public class Progress
     {
         private readonly TaskCompletionSource<Exception?> _progressCompletionSource =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-     
+
         public double Value
         {
             get => _value;
@@ -87,7 +87,7 @@ public static class Search
                 Trace.TraceInformation(cancellationToken.IsCancellationRequested ? "Search cancelled" : "Search finished");
         });
         logModelFacade.TrackSearch(search);
-            
+
         return (progress, searchIndexer, lineIndex);
     }
 }

@@ -44,13 +44,13 @@ namespace LogGrokX
             }
         }
 
-        private ItemViewModel[]? _source; 
-            
+        private ItemViewModel[]? _source;
+
         private ItemViewModel[]? TryGetHeader()
         {
             if (_lineIndex.Count == 0)
                 return null;
-            
+
             var (offset, _) = _lineIndex.GetLine(0);
             if (offset == 0)
             {
@@ -62,7 +62,7 @@ namespace LogGrokX
             var buffer = new byte[headerLength];
             stream.ReadExactly(buffer.AsSpan());
             var headerString = _logFile.Encoding.GetString(buffer).TrimEnd();
-            return new ItemViewModel[] {new LogHeaderViewModel(headerString, _displaySettings)};
+            return new ItemViewModel[] { new LogHeaderViewModel(headerString, _displaySettings) };
         }
     }
 }

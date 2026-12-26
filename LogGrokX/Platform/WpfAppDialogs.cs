@@ -15,7 +15,9 @@ public sealed class WpfAppDialogs(Func<SettingsViewModel> settingsFactory,
     {
         var dialog = new OpenFileDialog
         {
-            DefaultExt = "log", Filter = Strings.Get("OpenFileFilter"), Multiselect = true
+            DefaultExt = "log",
+            Filter = Strings.Get("OpenFileFilter"),
+            Multiselect = true
         };
         return dialog.ShowDialog(Application.Current?.MainWindow) == true ? dialog.FileNames : Array.Empty<string>();
     }

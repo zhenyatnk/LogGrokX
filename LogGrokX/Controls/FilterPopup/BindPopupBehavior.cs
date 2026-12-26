@@ -9,16 +9,16 @@ namespace LogGrokX.Controls.FilterPopup
     public static class BindPopupBehavior
     {
         public static DependencyProperty ToToggleButtonProperty = DependencyProperty.RegisterAttached(
-            "ToToggleButton", typeof(ToggleButton), 
+            "ToToggleButton", typeof(ToggleButton),
             typeof(BindPopupBehavior),
             new PropertyMetadata(null, OnToggleButtonChanged));
 
-        public static ToggleButton? GetToToggleButton(Popup popup) => 
+        public static ToggleButton? GetToToggleButton(Popup popup) =>
             popup.GetValue(ToToggleButtonProperty) as ToggleButton;
-        
-        public static void SetToToggleButton(Popup popup, ToggleButton value) => 
+
+        public static void SetToToggleButton(Popup popup, ToggleButton value) =>
             popup.SetValue(ToToggleButtonProperty, value);
-        
+
         public static DependencyProperty BindedPopupProperty = DependencyProperty.RegisterAttached(
             "BindedPopup", typeof(Popup),
             typeof(BindPopupBehavior), null
@@ -29,32 +29,34 @@ namespace LogGrokX.Controls.FilterPopup
 
         public static void SetBindedPopup(ToggleButton toggleButton, Popup? value) =>
             toggleButton.SetValue(BindedPopupProperty, value);
-        
-        private static void OnToggleButtonChanged(DependencyObject d, DependencyPropertyChangedEventArgs args) 
+
+        private static void OnToggleButtonChanged(DependencyObject d, DependencyPropertyChangedEventArgs args)
         {
-            
+
             var popup = (Popup)d;
-            
+
             if (args.OldValue is ToggleButton oldToggleButton)
             {
                 SetBindedPopup(oldToggleButton, null);
                 oldToggleButton.PreviewMouseDown -= OnToggleButtonPreviewMouseDown;
                 BindingOperations.ClearBinding(popup, Popup.IsOpenProperty);
             }
-            
-            if  (args.NewValue is ToggleButton newToggleButton)
+
+            if (args.NewValue is ToggleButton newToggleButton)
             {
                 var binding = new Binding
                 {
-                    Source = newToggleButton, Path = new PropertyPath("IsChecked"), Mode = BindingMode.TwoWay
+                    Source = newToggleButton,
+                    Path = new PropertyPath("IsChecked"),
+                    Mode = BindingMode.TwoWay
                 };
 
                 SetBindedPopup(newToggleButton, popup);
-                newToggleButton.PreviewMouseDown += OnToggleButtonPreviewMouseDown;                
+                newToggleButton.PreviewMouseDown += OnToggleButtonPreviewMouseDown;
                 _ = popup.SetBinding(Popup.IsOpenProperty, binding);
             }
-        }        
-        
+        }
+
         private static void OnToggleButtonPreviewMouseDown(object s, MouseButtonEventArgs _)
         {
             if (!(s is ToggleButton toggleButton)) return;
@@ -63,7 +65,7 @@ namespace LogGrokX.Controls.FilterPopup
             toggleButton.IsEnabled = false;
             popup.Closed += OnPopupClosed;
         }
-        
+
         private static void OnPopupClosed(object? s, EventArgs eventArgs)
         {
             if (s == null) return;

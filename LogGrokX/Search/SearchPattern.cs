@@ -19,10 +19,10 @@ namespace LogGrokX.Search
         public string Pattern { get; }
         public bool IsCaseSensitive { get; }
         public bool UseRegex { get; }
-        public bool IsValid { get; } 
+        public bool IsValid { get; }
         public string RegexParseError { get; }
         public bool IsEmpty => string.IsNullOrEmpty(Pattern);
-        
+
         public SearchPattern Clone()
         {
             return new(Pattern, IsCaseSensitive, UseRegex);
@@ -30,7 +30,7 @@ namespace LogGrokX.Search
 
         public Regex GetRegex(RegexOptions regexAdditionalOptions)
         {
-            var regexOptions = IsCaseSensitive ?  RegexOptions.None : RegexOptions.None | RegexOptions.IgnoreCase;
+            var regexOptions = IsCaseSensitive ? RegexOptions.None : RegexOptions.None | RegexOptions.IgnoreCase;
             var pattern = UseRegex ? Pattern : Regex.Escape(Pattern);
             return new Regex(pattern, regexOptions | regexAdditionalOptions, UserRegex.MatchTimeout);
         }
@@ -50,9 +50,9 @@ namespace LogGrokX.Search
             return HashCode.Combine(Pattern, IsCaseSensitive, UseRegex);
         }
 
-        public override string ToString() => 
+        public override string ToString() =>
             IsEmpty ? "{Empty}" : $"{Pattern}, useRegex: {UseRegex}, caseSensitive: {IsCaseSensitive}";
-        
+
         private static (bool isValid, string) GetRegexParseError(bool useRegex, string textToSearch)
         {
             if (!useRegex) return (true, string.Empty);

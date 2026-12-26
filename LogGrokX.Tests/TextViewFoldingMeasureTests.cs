@@ -144,8 +144,13 @@ namespace LogGrokX.Tests
                 ClippingRectProviderBehavior.SetClippingRectProvider(textView, container);
                 var window = new Window
                 {
-                    Content = container, Width = 200, Height = 200, Left = -10000, Top = -10000,
-                    ShowActivated = false, ShowInTaskbar = false
+                    Content = container,
+                    Width = 200,
+                    Height = 200,
+                    Left = -10000,
+                    Top = -10000,
+                    ShowActivated = false,
+                    ShowInTaskbar = false
                 };
                 try
                 {

@@ -9,11 +9,11 @@ namespace LogGrokX.Controls
     {
         public static IEnumerable<DependencyObject> GetDirectDescendants(this DependencyObject obj)
         {
-            for (var i = 0; i< VisualTreeHelper.GetChildrenCount(obj); i++)
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(obj); i++)
                 yield return VisualTreeHelper.GetChild(obj, i);
         }
 
-        public static IEnumerable<T> GetVisualChildren<T> (this DependencyObject obj) 
+        public static IEnumerable<T> GetVisualChildren<T>(this DependencyObject obj)
             where T : DependencyObject
         {
             foreach (DependencyObject descendant in GetDirectDescendants(obj))
@@ -29,25 +29,25 @@ namespace LogGrokX.Controls
         {
             HitTestFilterBehavior VisibilityHitTestFilter(DependencyObject target)
             {
-                if (!(target is UIElement uiElement)) 
+                if (!(target is UIElement uiElement))
                     return HitTestFilterBehavior.Continue;
-                if(!uiElement.IsHitTestVisible || !uiElement.IsVisible)
+                if (!uiElement.IsHitTestVisible || !uiElement.IsVisible)
                     return HitTestFilterBehavior.ContinueSkipSelfAndChildren;
                 return HitTestFilterBehavior.Continue;
             }
-            
-            T? hitTestResult = null; 
-            VisualTreeHelper.HitTest(obj, 
+
+            T? hitTestResult = null;
+            VisualTreeHelper.HitTest(obj,
                 VisibilityHitTestFilter,
                 t =>
                 {
-                    var foundItem =  t.VisualHit.FindVisualAncestor<T>();
+                    var foundItem = t.VisualHit.FindVisualAncestor<T>();
                     if (foundItem == null)
                         return HitTestResultBehavior.Continue;
                     hitTestResult = foundItem;
                     return HitTestResultBehavior.Stop;
 
-                }, 
+                },
                 new PointHitTestParameters(p));
 
             return hitTestResult;

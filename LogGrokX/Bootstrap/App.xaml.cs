@@ -41,7 +41,7 @@ namespace LogGrokX.Bootstrap
 
             RegisterDependencies(_container, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
             Trace.TraceInformation("Initialization complete.");
-            
+
             InitializeComponent();
         }
 
@@ -60,7 +60,7 @@ namespace LogGrokX.Bootstrap
                 MainWindow.Activate();
                 MainWindow.Topmost = true;
                 MainWindow.Topmost = false;
-                MainWindow.Focus(); 
+                MainWindow.Focus();
             }));
         }
 
@@ -77,7 +77,7 @@ namespace LogGrokX.Bootstrap
             mainWindow.Show();
             ShowWhatsNewIfAny(mainWindow);
             _container.Resolve<UpdateCheckService>().CheckOnStartup();
-            
+
             ProcessCommandLine(e.Args.Where(item => item != null));
         }
 
@@ -125,7 +125,7 @@ namespace LogGrokX.Bootstrap
             container.RegisterInstance(ApplicationSettings.Instance(), setup: Setup.With(preventDisposal: true));
             container.Register<MainWindowViewModel>(Reuse.Singleton);
             container.Register<BulkOperationService>(Reuse.Singleton);
-            container.Register<SearchAutocompleteCache>(Reuse.Singleton); 
+            container.Register<SearchAutocompleteCache>(Reuse.Singleton);
             container.Register<SavedSearchPatternStore>(Reuse.Singleton);
             container.RegisterInstance<IUiDispatcher>(dispatcher);
             container.RegisterDelegate(c => c.Resolve<ApplicationSettings>().Monitor, Reuse.Singleton);

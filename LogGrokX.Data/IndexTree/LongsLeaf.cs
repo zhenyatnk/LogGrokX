@@ -8,17 +8,17 @@ namespace LogGrokX.Data.IndexTree
         : LeafOrNode<long, LongsLeaf>,
             ILeaf<long, LongsLeaf>
     {
-        private const int Capacity = 64*1024;
+        private const int Capacity = 64 * 1024;
         private const int InitialCapacity = 16;
         private readonly long _firstValue;
         private readonly int _firstIndex;
         private readonly List<int> _storage;
         private int _count;
         private LongsLeaf? _next;
-        
+
         public LongsLeaf(long firstValue, int valueIndex)
         {
-            _storage = new List<int>(InitialCapacity) {0};
+            _storage = new List<int>(InitialCapacity) { 0 };
             _firstIndex = valueIndex;
             _firstValue = firstValue;
             Volatile.Write(ref _count, 1);
@@ -38,14 +38,14 @@ namespace LogGrokX.Data.IndexTree
             return next;
         }
 
-        public long this[int index] => _firstValue +_storage[index];
+        public long this[int index] => _firstValue + _storage[index];
 
         public int Count => Volatile.Read(ref _count);
         public LongsLeaf? Next => Volatile.Read(ref _next);
-        
+
         public override long FirstValue => _firstValue;
         public override int MinIndex => _firstIndex;
-        
+
         public override IEnumerable<long> GetEnumerableFromIndex(int index)
         {
             return this.GetEnumerableFromIndex<long, LongsLeaf>(index);
@@ -58,7 +58,7 @@ namespace LogGrokX.Data.IndexTree
 
         public override (int index, LongsLeaf leaf) FindByValue(long value)
         {
-            var index = _storage.BinarySearch(0, Volatile.Read(ref _count), (int) (value - _firstValue), null);
+            var index = _storage.BinarySearch(0, Volatile.Read(ref _count), (int)(value - _firstValue), null);
             return (_firstIndex + (index >= 0 ? index : ~index), this);
         }
 

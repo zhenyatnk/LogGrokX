@@ -10,7 +10,7 @@ namespace LogGrokX.Data
         private readonly StringPool _stringPool;
 
         private string? _currentString;
-        
+
         private int _currentOffset;
         private int _currentBufferLineCount;
         private long _bufferOffset;
@@ -55,10 +55,10 @@ namespace LogGrokX.Data
         public unsafe void AddLineData(long lineOffset, Span<byte> lineData)
         {
             var metaSizeChars =
-                LineMetaInformation.GetSizeChars(_componentCount); 
+                LineMetaInformation.GetSizeChars(_componentCount);
 
             var necessarySpaceChars = metaSizeChars + _encoding.GetMaxCharCount(lineData.Length);
-            
+
             if (_currentString == null)
             {
                 _currentString = SwitchToNewBuffer(necessarySpaceChars, lineOffset);
@@ -76,10 +76,10 @@ namespace LogGrokX.Data
                     new Span<char>(stringPointer + metaSizeChars, _currentString.Length - _currentOffset);
                 var stringLength = _encoding.GetChars(lineData, decodedStringSpan);
                 var stringFrom = _currentOffset + metaSizeChars;
-                
+
                 var lineMetaInformation =
                     LineMetaInformation.Get(stringPointer, _componentCount);
-                
+
                 if (_parser.TryParse(_currentString, stringFrom, stringLength,
                     lineMetaInformation.ParsedLineComponents, out var timeTicks))
                 {

@@ -11,7 +11,7 @@ namespace LogGrokX.Diagnostics
     {
         protected override void Append(StringBuilder builder, LogEventInfo _)
         {
-            builder.Append((_isElevated.Value)  ? "-Elevated" : string.Empty);
+            builder.Append((_isElevated.Value) ? "-Elevated" : string.Empty);
         }
 
         private static bool IsElevated()

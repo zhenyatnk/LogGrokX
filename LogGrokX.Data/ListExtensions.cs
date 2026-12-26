@@ -8,17 +8,17 @@ namespace LogGrokX.Data
         public static int IndexOf<T>(this IReadOnlyList<T> self, T elementToFind)
         {
             var i = 0;
-            foreach(var element in self)
+            foreach (var element in self)
             {
-                if( Equals( element, elementToFind))
+                if (Equals(element, elementToFind))
                     return i;
                 i++;
             }
             return -1;
         }
-        
-        public static int BinarySearch<TElement, TValue>(this IReadOnlyList<TElement> lst, int startIndex, int length, TValue value, 
-            Func<TElement, TValue, int> comparer)  
+
+        public static int BinarySearch<TElement, TValue>(this IReadOnlyList<TElement> lst, int startIndex, int length, TValue value,
+            Func<TElement, TValue, int> comparer)
         {
             var i = startIndex;
             var num = startIndex + length - 1;
@@ -48,7 +48,7 @@ namespace LogGrokX.Data
             return result;
         }
 
-        public static int BinarySearch<TElement, TValue>(this IReadOnlyList<TElement> lst, TValue value, 
+        public static int BinarySearch<TElement, TValue>(this IReadOnlyList<TElement> lst, TValue value,
             Func<TElement, TValue, int> comparer)
         {
             return lst.BinarySearch(0, lst.Count, value, comparer);

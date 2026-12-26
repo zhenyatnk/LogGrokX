@@ -14,11 +14,11 @@ public class ObservableCollectionFactoryLink<TTarget> where TTarget : class
     public ObservableCollection<TTarget> TargetCollection { get; }
 
     public Func<object, TTarget> Factory { get; }
-        
+
     private readonly Dictionary<object, TTarget> _sourceToTargetMapping = new();
-        
-    public ObservableCollectionFactoryLink(IList source, ObservableCollection<TTarget> target, 
-        Func<object,TTarget> factory, Action<TTarget, object>? updateTarget = null)
+
+    public ObservableCollectionFactoryLink(IList source, ObservableCollection<TTarget> target,
+        Func<object, TTarget> factory, Action<TTarget, object>? updateTarget = null)
     {
         SourceCollection = source;
         TargetCollection = target;
@@ -55,19 +55,19 @@ public class ObservableCollectionFactoryLink<TTarget> where TTarget : class
                 target.Remove(i);
 
                 if (SourceFromTarget(i) is object s)
-                { 
+                {
                     _sourceToTargetMapping.Remove(s);
                 }
             }
         }
-        
+
 
         void SyncTargetChanges(IList source, ObservableCollection<TTarget> target)
         {
             var itemsToSave = _sourceToTargetMapping.Where(k => target.Contains(k.Value)).Select(k => k.Key).ToList();
             var itemsToRemove = source.Cast<object>().Except(itemsToSave).ToList();
 
-            foreach(var i in itemsToRemove)
+            foreach (var i in itemsToRemove)
             {
                 source.Remove(i);
                 _sourceToTargetMapping.Remove(i);

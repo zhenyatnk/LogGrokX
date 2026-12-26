@@ -474,7 +474,8 @@ public class DocumentLoadingLifecycleTests
             {
                 Dispatcher.CurrentDispatcher.InvokeShutdown();
             }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(30)), "Document loading or closing did not finish.");

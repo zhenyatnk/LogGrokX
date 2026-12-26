@@ -87,7 +87,7 @@ namespace LogGrokX.Data
                 if (cancellationToken.IsCancellationRequested)
                     yield break;
 
-                
+
                 var rangeSize = currentCount - currentIndex;
                 yield return (currentIndex, rangeSize);
                 currentIndex += rangeSize;
@@ -169,7 +169,7 @@ namespace LogGrokX.Data
                     return _error;
             }
         }
-        
+
         public bool IsFinished
         {
             get

@@ -11,7 +11,7 @@ public class ChunkedList<T> : IList<T>
     private readonly List<T[]> _chunks = new();
     private readonly int _chunkSize;
     private int _count;
-    
+
     public ChunkedList(int chunkSize)
     {
         _chunkSize = chunkSize;
@@ -30,15 +30,15 @@ public class ChunkedList<T> : IList<T>
         {
             var currentChunk = _chunks[chunkNum];
             var to = Math.Min(count - chunkNum * _chunkSize, _chunkSize);
-            
+
             for (var idx = from; idx < to; idx++)
                 yield return currentChunk[idx];
-            
+
             index += to - from;
             chunkNum++;
             from = 0;
         }
-        
+
     }
 
     public IEnumerator<T> GetEnumerator() => GetEnumerableFrom(0).GetEnumerator();
@@ -47,7 +47,7 @@ public class ChunkedList<T> : IList<T>
 
     public void Add(T item)
     {
-        var idx = _count % _chunkSize; 
+        var idx = _count % _chunkSize;
         if (_count % _chunkSize == 0)
             _chunks.Add(new T[_chunkSize]);
 
@@ -87,7 +87,7 @@ public class ChunkedList<T> : IList<T>
 
             return _chunks[index / _chunkSize][index % _chunkSize];
         }
-        
+
         set => throw new NotSupportedException();
     }
 }

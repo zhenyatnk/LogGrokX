@@ -212,10 +212,10 @@ namespace LogGrokX
                 File.Exists(settingsFileName)
                     ? new StreamReader(settingsFileName)
                     : new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(Constants.DefaultAvalonDockLayout)));
-            
-            var contentProvider = (IContentProvider) DataContext;
+
+            var contentProvider = (IContentProvider)DataContext;
             var layoutSerializer = new XmlLayoutSerializer(DockingManager);
-            
+
             layoutSerializer.LayoutSerializationCallback += (_, args) =>
             {
                 if (args.Model.ContentId == Constants.MarkedLinesContentId)
@@ -254,7 +254,7 @@ namespace LogGrokX
             var fileName = GetLayoutFileName();
             var serializer = new XmlLayoutSerializer(DockingManager);
             using var writer = new StreamWriter(fileName);
-            
+
             serializer.Serialize(writer);
         }
 

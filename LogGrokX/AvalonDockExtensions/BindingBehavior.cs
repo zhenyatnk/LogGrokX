@@ -29,8 +29,8 @@ public static class BindingBehavior
     static BindingBehavior()
     {
         DocumentsSourceProperty = DependencyProperty.RegisterAttached("DocumentsSource",
-            typeof(IList), 
-            typeof(BindingBehavior), 
+            typeof(IList),
+            typeof(BindingBehavior),
             new PropertyMetadata(null, OnChanged),
             null);
         CurrentDocumentProperty = DependencyProperty.RegisterAttached("CurrentDocument", typeof(object), typeof(BindingBehavior), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, OnCurrentDocumentChanged), null);
@@ -110,7 +110,7 @@ public static class BindingBehavior
         }
     }
 
-    private static void OnChanged(DependencyObject d , DependencyPropertyChangedEventArgs _)
+    private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs _)
     {
         DockingManager dockingManager = (DockingManager)d;
 
@@ -178,7 +178,7 @@ public static class BindingBehavior
         {
             UIElement DocumentViewFactory(object doc)
             {
-                return new ContentControl() { Content = doc, ContentTemplate = datatemplate};
+                return new ContentControl() { Content = doc, ContentTemplate = datatemplate };
             }
 
             SetDocumentsSourceWithViewFactory(documents, DocumentViewFactory, (view, source) => view.Content = source);
@@ -188,8 +188,11 @@ public static class BindingBehavior
         {
             UIElement DocumentViewFactory(object doc)
             {
-                return new ContentControl { Content = doc,
-                    ContentTemplate = templateSelector.SelectTemplate(doc, null) };
+                return new ContentControl
+                {
+                    Content = doc,
+                    ContentTemplate = templateSelector.SelectTemplate(doc, null)
+                };
             }
 
             SetDocumentsSourceWithViewFactory(documents, DocumentViewFactory, (view, source) =>
@@ -216,7 +219,7 @@ public static class BindingBehavior
                 break;
             case (_, object dd, object t) when dd != null && t != null:
                 throw new InvalidOperationException("Unable set DocumentViewTemplate & DocumentViewTemplateSelector simultaniously");
-            case (_, _, _) : break;
+            case (_, _, _): break;
         }
     }
 }

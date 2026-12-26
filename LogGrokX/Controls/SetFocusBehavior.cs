@@ -4,7 +4,7 @@ using System.Windows.Controls;
 namespace LogGrokX.Controls
 {
     public class SetFocusBehavior
-    { 
+    {
         public static readonly DependencyProperty SetFocusRequestProperty =
             DependencyProperty.RegisterAttached(
                 "SetFocusRequest", typeof(SetFocusRequest), typeof(SetFocusBehavior),

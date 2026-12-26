@@ -19,7 +19,7 @@ namespace LogGrokX
             IEnumerable<LogFormat> logFormats)
         {
             var metas = logFormats
-                .Select(m => new LogMetaInformation(m));   
+                .Select(m => new LogMetaInformation(m));
 
             Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache = new();
             var bestFitter = metas
@@ -29,10 +29,10 @@ namespace LogGrokX
                 .Select(m => m.meta)
                 .FirstOrDefault();
 
-            return bestFitter ?? LogMetaInformation.CreateTextFileMetaInformation();                
+            return bestFitter ?? LogMetaInformation.CreateTextFileMetaInformation();
         }
 
-        private static double GetRatio(LogMetaInformation logMetaInformation, string fileName, 
+        private static double GetRatio(LogMetaInformation logMetaInformation, string fileName,
             Dictionary<(string fileName, byte mask), IReadOnlyList<string>> cache)
         {
             var regex = new Regex(logMetaInformation.LineRegex, RegexOptions.None, UserRegex.MatchTimeout);

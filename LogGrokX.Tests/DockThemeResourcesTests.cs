@@ -41,8 +41,14 @@ public sealed class DockThemeResourcesTests
             timeline.SetResourceReference(LogMinimapControl.DimBrushProperty, "TimelineDimBrush");
             var window = new Window
             {
-                Content = timeline, Resources = resources, Width = 320, Height = 80,
-                Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false,
+                Content = timeline,
+                Resources = resources,
+                Width = 320,
+                Height = 80,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false,
                 WindowStartupLocation = WindowStartupLocation.Manual
             };
             try

@@ -7,7 +7,7 @@ namespace LogGrokX.Controls.GridView
     {
         static PinControl()
         {
-            DefaultStyleKeyProperty.OverrideMetadata(typeof(PinControl), 
+            DefaultStyleKeyProperty.OverrideMetadata(typeof(PinControl),
                 new FrameworkPropertyMetadata(typeof(PinControl)));
         }
     }

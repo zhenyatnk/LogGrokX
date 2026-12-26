@@ -13,7 +13,7 @@ namespace LogGrokX
         {
             _canExecute = _ => canExecute();
         }
-        
+
         public DelegateCommand(Action execute)
         {
             _execute = _ => execute();
@@ -24,7 +24,7 @@ namespace LogGrokX
         {
             _canExecute = canExecute;
         }
-        
+
         public DelegateCommand(Action<object> execute)
         {
             _execute = o =>

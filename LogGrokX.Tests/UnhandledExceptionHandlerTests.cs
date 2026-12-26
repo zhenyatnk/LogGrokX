@@ -165,7 +165,8 @@ public class UnhandledExceptionHandlerTests
                 }
             }
             dispatcher.InvokeShutdown();
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(30)), "The dispatcher did not stop.");

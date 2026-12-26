@@ -17,17 +17,17 @@ namespace LogGrokX.Search
     {
         private readonly Func<SearchPattern, ISearchDocument> _searchDocumentViewModelFactory;
         private string _textToSearch = string.Empty;
-        private  bool _isCaseSensitive = SearchPattern.Empty.IsCaseSensitive;
+        private bool _isCaseSensitive = SearchPattern.Empty.IsCaseSensitive;
         private bool _useRegex = SearchPattern.Empty.UseRegex;
 
         private IUiTimer? _searchPatternThrottleTimer;
         private IUiTimer? _autocompletionThrottleTimer;
-        
+
         private readonly TimeSpan _searchPatternCommitThrottleInterval = TimeSpan.FromMilliseconds(500);
         private readonly TimeSpan _autoCompletionThrottleInterval = TimeSpan.FromSeconds(2);
 
         private SearchPattern _searchPattern = SearchPattern.Empty;
-            
+
         private ISearchDocument? _currentDocument;
         private Regex? _highlightRegex;
         private readonly SearchAutocompleteCache _searchAutocompleteCache;
@@ -54,7 +54,7 @@ namespace LogGrokX.Search
                     newDocument.NavigateToIndexRequested += i => CurrentLineChanged?.Invoke(i);
                     return newDocument;
                 };
-                
+
             ClearSearchCommand = new DelegateCommand(ClearSearch);
             CloseDocumentCommand = DelegateCommand.Create<ISearchDocument>(CloseDocument);
             AddNewSearchCommand = new DelegateCommand(() => AddNewSearch(_searchPattern.Clone()));
@@ -99,7 +99,7 @@ namespace LogGrokX.Search
                 if (_currentDocument != null)
                     _currentDocument.PropertyChanged -= OnCurrentDocumentPropertyChanged;
 
-                SetAndRaiseIfChanged(ref _currentDocument,  value);
+                SetAndRaiseIfChanged(ref _currentDocument, value);
 
                 if (_currentDocument != null)
                     _currentDocument.PropertyChanged += OnCurrentDocumentPropertyChanged;
@@ -163,7 +163,7 @@ namespace LogGrokX.Search
 
         public void FindPrevious(int anchorOriginalLine) => CurrentDocument?.FindPrevious(anchorOriginalLine);
 
-        public SetFocusRequest SetFocusRequest { get; } = new(); 
+        public SetFocusRequest SetFocusRequest { get; } = new();
 
         public string TextToSearch
         {
@@ -192,7 +192,7 @@ namespace LogGrokX.Search
         public bool IsFilterEnabled => Documents.Count > 0;
 
         public bool IsFilterDisabled => !IsFilterEnabled;
-        
+
         public ObservableCollection<ISearchDocument> Documents { get; }
 
         public string Error => string.Empty;
@@ -256,7 +256,7 @@ namespace LogGrokX.Search
             };
 
         public ICommand Activate { get; }
-        
+
         public ICommand SearchTextCommand { get; set; }
 
         public ICommand AppendToSearchCommand { get; }
@@ -389,7 +389,7 @@ namespace LogGrokX.Search
         {
             if (Equals(field, newValue)) return;
             SetAndRaiseIfChanged(ref field, newValue, propertyName);
-            Throttle(ref _searchPatternThrottleTimer, 
+            Throttle(ref _searchPatternThrottleTimer,
                 () =>
                 {
                     CommitSearchPatternImmediately(TextToSearch, IsCaseSensitive, UseRegex);
@@ -452,7 +452,7 @@ namespace LogGrokX.Search
             var newSearchPattern = new SearchPattern(searchText, isCaseSensitive, useRegex);
             if (!newSearchPattern.IsValid)
                 return;
-            
+
             _searchPattern = newSearchPattern;
             var regex = _searchPattern.GetRegex(RegexOptions.None);
             HighlightRegex = _searchPattern.IsEmpty ? null : regex;
@@ -460,7 +460,7 @@ namespace LogGrokX.Search
 
             InvokePropertyChanged(nameof(CanSaveCurrentSearch));
             InvokePropertyChanged(nameof(CurrentSearchPattern));
-            
+
             if (_searchPattern.IsEmpty)
             {
                 if (CurrentDocument != null)
@@ -469,7 +469,7 @@ namespace LogGrokX.Search
                     Documents.Remove(CurrentDocument);
                     CurrentDocument = null;
                 }
-                
+
                 return;
             }
 
@@ -507,7 +507,7 @@ namespace LogGrokX.Search
             Documents.Add(newDocument);
             CurrentDocument = newDocument;
         }
-        
+
         private void AppendToSearch(object obj)
         {
             if (obj is not string text || string.IsNullOrEmpty(text)) return;

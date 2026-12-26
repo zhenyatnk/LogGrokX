@@ -5,7 +5,7 @@ namespace LogGrokX.Data
         public static int Get(int value, int alignment)
         {
             var modulo = value % alignment;
-            return modulo == 0 ? value : value + alignment- modulo;
+            return modulo == 0 ? value : value + alignment - modulo;
         }
     }
 }

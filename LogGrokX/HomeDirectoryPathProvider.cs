@@ -20,14 +20,14 @@ namespace LogGrokX
 
         private static string EnsureHomeDirectoryExists()
         {
-            var dirName  = Path.Combine(
+            var dirName = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 Path.GetFileNameWithoutExtension(DirName),
                 "Data");
             Directory.CreateDirectory(dirName);
             return dirName;
         }
-        
-        private const string DirName ="LogGrokX";
+
+        private const string DirName = "LogGrokX";
     }
 }

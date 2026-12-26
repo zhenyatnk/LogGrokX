@@ -91,24 +91,24 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             var allocStart = PerfProbe.AllocMark();
             UpdateViewPort(availableSize);
             UpdateExtent();
-            
+
             BuildVisibleItems(availableSize, VerticalOffset);
 
-            var maxWidth = 
+            var maxWidth =
                 _visibleItems.Any() ? _visibleItems.Max(item => item.Element.DesiredSize.Width) : 0.0;
             VisibleItemsMaxWidth = maxWidth;
 
             var visibleItemsHeight = _visibleItems.Sum(v => v.Height);
             IsViewportIsCompletelyFilled = visibleItemsHeight >= availableSize.Height;
 
-            var result = double.IsPositiveInfinity(availableSize.Height) ? 
-                new Size(maxWidth, visibleItemsHeight) : 
+            var result = double.IsPositiveInfinity(availableSize.Height) ?
+                new Size(maxWidth, visibleItemsHeight) :
                 new Size(Math.Max(maxWidth, availableSize.Width), availableSize.Height);
             PerfProbe.RecordAlloc("panelMeasure", allocStart, PerfProbe.AllocMark());
             PerfProbe.RecordMeasure(perfStart);
             return result;
         }
-        
+
         public double VisibleItemsMaxWidth { get; private set; }
         public bool IsViewportIsCompletelyFilled { get; private set; }
 
@@ -141,7 +141,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             if (d is VirtualizingStackPanel panel)
                 panel.InvalidateMeasure();
         }
-      
+
         protected override Size ArrangeOverride(Size finalSize)
         {
             var perfStart = Stopwatch.GetTimestamp();
@@ -166,7 +166,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             UpdateViewPort(onScreenCount);
             UpdateExtent();
-            
+
             foreach (var (item, _, upperBound, lowerBound) in _visibleItems)
             {
                 var childRect = new Rect(-_offset.X, upperBound, item.DesiredSize.Width, lowerBound - upperBound);
@@ -180,7 +180,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         private void BuildVisibleItems(Size availableSize, double verticalOffset)
         {
-            var firstVisibleItemIndex = (int) Math.Floor(verticalOffset);
+            var firstVisibleItemIndex = (int)Math.Floor(verticalOffset);
             var startOffset = firstVisibleItemIndex - verticalOffset;
 
             var resolvedFirstVisibleIndex = Items.Count == 0
@@ -191,7 +191,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             if (InternalChildren.Count == 0)
                 _visibleItems.Clear();
-            
+
             var (newVisibleItems, itemsToRecycle) =
                 GenerateItemsDownWithRelativeOffset(
                     startOffset, firstVisibleItemIndex, availableSize.Height, _visibleItems);
@@ -247,7 +247,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         private void RecycleItems(IEnumerable<VisibleItem> itemsToRecycle)
         {
-            foreach (var (uiElement, _, _, _)  in itemsToRecycle)
+            foreach (var (uiElement, _, _, _) in itemsToRecycle)
             {
                 uiElement.Visibility = Visibility.Collapsed;
                 _recycled.Push(uiElement);
@@ -274,8 +274,8 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                                                && (contentControl.Content?.Equals(Items[index]) ?? false));
 
                 ListViewItem? itemToAdd;
-                
-                if (currentItem is {} foundItem)
+
+                if (currentItem is { } foundItem)
                 {
                     oldItems.Remove(foundItem);
                     itemToAdd = foundItem.Element;
@@ -324,7 +324,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             ListView.PrepareItemContainer(item, Items[itemIndex]!);
             UpdateItem(item);
-            
+
         }
 
         private Size GetExtent()
@@ -341,7 +341,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             return new Size(Math.Max(extentWidth, _viewPort.Width), listView.Items.Count);
         }
-        
+
         private void UpdateExtent()
         {
             var extent = GetExtent();
@@ -541,7 +541,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             var currentIndex = lastItemValue.Index;
 
             var builtDistance = distance;
-            
+
             while (currentOffset - _viewPortHeightInPixels < distance)
             {
                 currentIndex++;

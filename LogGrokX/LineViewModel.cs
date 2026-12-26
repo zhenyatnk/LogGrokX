@@ -8,8 +8,8 @@ using LogGrokX.Data;
 
 namespace LogGrokX
 {
-public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
-{
+    public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
+    {
         private readonly string _sourceString;
         private readonly ILineParser _parser;
 
@@ -36,7 +36,7 @@ public class LineViewModel : BaseLogLineViewModel, IThreadGroupedItem
             _sourceString = sourceString;
             _valueMappers = valueMappers;
             _valueMappersResolver = valueMappersResolver;
-            _transformResult = transformationPerformer.Transform(sourceString); 
+            _transformResult = transformationPerformer.Transform(sourceString);
             _parseResult = parser.Parse(
                 _transformResult);
             _parts = new LinePartViewModel?[_parseResult.ComponentCount];

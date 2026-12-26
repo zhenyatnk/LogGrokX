@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 namespace LogGrokX.Data;
 
-public class PooledList<T> : IList<T>, IList, IDisposable 
+public class PooledList<T> : IList<T>, IList, IDisposable
 {
     private T[] _data;
     private int _count;
@@ -15,7 +15,7 @@ public class PooledList<T> : IList<T>, IList, IDisposable
     public PooledList() : this(DefaultCapacity)
     {
     }
-        
+
     public PooledList(int capacity)
     {
         _data = ArrayPool<T>.Shared.Rent(capacity);
@@ -64,19 +64,19 @@ public class PooledList<T> : IList<T>, IList, IDisposable
 
     public void Clear() => _count = 0;
     public bool Contains(object? value) => (value is T t) ? Contains(t) : throw new NotSupportedException();
-            
-    public int IndexOf(object? value) => (value is T t) ? IndexOf(t) : throw new NotSupportedException(); 
 
-    public void Insert(int index, object? value) =>  throw new NotSupportedException();
-    public void Remove(object? value)  => throw new NotSupportedException();  
-            
+    public int IndexOf(object? value) => (value is T t) ? IndexOf(t) : throw new NotSupportedException();
+
+    public void Insert(int index, object? value) => throw new NotSupportedException();
+    public void Remove(object? value) => throw new NotSupportedException();
+
     public bool Contains(T item) => IndexOf(item) >= 0;
     public void CopyTo(T[] array, int arrayIndex) => Array.Copy(_data, 0, array, arrayIndex, _count);
     public bool Remove(T item) => throw new NotSupportedException();
     public void CopyTo(Array array, int index) => throw new NotSupportedException();
     public int Count => _count;
     public bool IsSynchronized => false;
-            
+
     public object SyncRoot { get; } = new object();
     public bool IsReadOnly => false;
 
@@ -102,19 +102,19 @@ public class PooledList<T> : IList<T>, IList, IDisposable
                 return i;
         }
 
-        return - 1;
+        return -1;
     }
     public void Insert(int index, T item) => throw new NotSupportedException();
     public void RemoveAt(int index) => throw new NotSupportedException();
-            
+
     public bool IsFixedSize => false;
 
-    public T this[int index] 
+    public T this[int index]
     {
         get => _data[index];
         set => _data[index] = value;
-                
-    } 
+
+    }
     public void Dispose()
     {
         ArrayPool<T>.Shared.Return(_data, RuntimeHelpers.IsReferenceOrContainsReferences<T>());

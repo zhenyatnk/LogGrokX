@@ -21,7 +21,7 @@ namespace LogGrokX.MarkedLines
         private bool _isClearing;
         private int _updateDepth;
         private int _updateVersion;
-        
+
         public BulkOperationService BulkOperations { get; }
 
         public ObservableCollection<MarkedLineViewModel> MarkedLines => _markedLines;
@@ -31,7 +31,7 @@ namespace LogGrokX.MarkedLines
         public DelegateCommand ClearDocumentMarksCommand { get; }
 
         public bool HaveMarkedLines => _markedLines.Count != 0;
-        
+
         public IEnumerable? SelectedItems
         {
             get;
@@ -53,10 +53,10 @@ namespace LogGrokX.MarkedLines
                     NavigationRequested?.Invoke(item.Document, item.Index);
                 });
             ClearDocumentMarksCommand = DelegateCommand.Create<DocumentViewModel>(ClearDocumentMarkedLines);
-            
+
             UpdateLinesCollection();
         }
-        
+
         public event Action<DocumentViewModel, int>? NavigationRequested;
 
         private void OnDocumentsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)

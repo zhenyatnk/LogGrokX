@@ -17,10 +17,10 @@ namespace LogGrokX.Data
             FilePath = filePath;
             using (var stream = OpenFileForSequentialRead(FilePath))
                 FileSize = stream.Length;
-            _encoding= new Lazy<Encoding>(DetectEncoding);
+            _encoding = new Lazy<Encoding>(DetectEncoding);
         }
 
-        public string FilePath { get;  }
+        public string FilePath { get; }
 
         public long FileSize { get; }
 
@@ -50,7 +50,7 @@ namespace LogGrokX.Data
                 if (span.StartsWith(unicodeEncoding.Preamble))
                     return unicodeEncoding;
             }
-            
+
             // try to detect BOM-less utf-16 by crlfs 
             var crlf = "\r\n";
             var crlfUnicode = Encoding.Unicode.GetBytes(crlf);
@@ -64,18 +64,18 @@ namespace LogGrokX.Data
                 haveUnicodeCrlf |= candidate.SequenceEqual(crlfUnicode);
                 haveBigEndianUnicodeCrlf |= candidate.SequenceEqual(crlfBigEndianUnicode);
             }
-            if (haveUnicodeCrlf && !haveBigEndianUnicodeCrlf) 
+            if (haveUnicodeCrlf && !haveBigEndianUnicodeCrlf)
                 return Encoding.Unicode;
-            if (!haveUnicodeCrlf && haveBigEndianUnicodeCrlf) 
+            if (!haveUnicodeCrlf && haveBigEndianUnicodeCrlf)
                 return Encoding.BigEndianUnicode;
-            
+
             // try to detect BOM-less utf-16 by nulls distribution
             var evenNullCount = 0;
             var oddNullCount = 0;
             for (var i = 0; i < length / 2; i++)
             {
-                if (buffer[i*2] == 0) evenNullCount++;
-                if (buffer[i*2 + 1] == 0) oddNullCount++;
+                if (buffer[i * 2] == 0) evenNullCount++;
+                if (buffer[i * 2 + 1] == 0) oddNullCount++;
             }
 
             var possibleUnicodeCharPercent = length == 0 ? 0 : oddNullCount * 2 * 100 / length;
@@ -84,7 +84,7 @@ namespace LogGrokX.Data
             {
                 return Encoding.Unicode;
             }
-            
+
             if (possibleBigEndianCharPercent > 70 && possibleUnicodeCharPercent < 10)
             {
                 return Encoding.BigEndianUnicode;
@@ -92,10 +92,10 @@ namespace LogGrokX.Data
 
             var detectResult = CharsetDetector.DetectFromBytes(buffer, 0, length);
             var detectedEncoding = detectResult?.Detected?.Encoding ?? Encoding.UTF8;
-            
+
             return detectedEncoding != Encoding.ASCII ? detectedEncoding : Encoding.UTF8;
         }
-        
+
         private Stream OpenFileForSequentialRead(string fileName)
         {
             const int bufferSize = 64 * 1024;
@@ -117,7 +117,7 @@ namespace LogGrokX.Data
                 FileShare.ReadWrite,
                 bufferSize: 1,
                 FileOptions.RandomAccess);
-            
+
             return _xorMask == 0 ? fileStream : new MaskedStream(fileStream, _xorMask);
         }
     }

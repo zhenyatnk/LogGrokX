@@ -9,7 +9,7 @@ namespace LogGrokX.Controls.GridView
             FieldHeader = fieldHeader;
             FilterViewModel = filterViewModel;
         }
-        
+
         public string? FieldHeader { get; }
         public FilterViewModel? FilterViewModel { get; }
 

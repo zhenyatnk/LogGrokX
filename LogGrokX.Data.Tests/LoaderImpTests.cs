@@ -62,13 +62,13 @@ namespace LogGrokX.Data.Tests
         {
             CheckLines(BufferSize, true);
         }
-        
+
         [TestMethod]
         public void CheckNoCrlfsInBuffer25()
         {
             CheckLines((int)(BufferSize * 2.5));
         }
-        
+
         [TestMethod]
         public void CheckNoCrlfsAndNoLinesInBuffer25()
         {
@@ -80,7 +80,7 @@ namespace LogGrokX.Data.Tests
         {
             CheckLines(BufferSize, BufferSize - CrlfLength);
         }
-        
+
         [TestMethod]
         public void CheckCrllfsAtTheEndWithHeader()
         {
@@ -108,7 +108,7 @@ namespace LogGrokX.Data.Tests
         {
             CheckLines(BufferSize * 10);
         }
-        
+
         [TestMethod]
         public void CheckLongHeader()
         {
@@ -120,7 +120,7 @@ namespace LogGrokX.Data.Tests
         {
             CheckLines(BufferSize * 2, BufferSize - CrlfLength / 2);
         }
-        
+
         [TestMethod]
         public void CheckCrLfOnBorderWithHeader()
         {
@@ -134,7 +134,7 @@ namespace LogGrokX.Data.Tests
 
             CheckLines(bufferSize, crlfPositions);
         }
-        
+
         [TestMethod]
         public void CheckShortLinesAfterLongWithHeader()
         {
@@ -199,7 +199,7 @@ namespace LogGrokX.Data.Tests
             {
                 buffer[0] = 1;
             }
-            
+
             var lineIndex = DoLoad(buffer);
             var lineStarts = lineIndex.LineStarts;
 

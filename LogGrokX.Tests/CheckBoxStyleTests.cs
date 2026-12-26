@@ -58,8 +58,14 @@ public sealed class CheckBoxStyleTests
             System.Windows.Controls.VirtualizingStackPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
             var window = new Window
             {
-                Content = list, Width = 270, Height = 220, Left = -10000, Top = -10000,
-                ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual
+                Content = list,
+                Width = 270,
+                Height = 220,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual
             };
             PresentationTraceSources.Refresh();
             using var output = new StringWriter();

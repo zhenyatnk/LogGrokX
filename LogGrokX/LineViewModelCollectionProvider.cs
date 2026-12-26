@@ -21,9 +21,9 @@ namespace LogGrokX
 
         public LineViewModelCollectionProvider(
             LineProvider lineProvider,
-            ILineParser lineParser,             
+            ILineParser lineParser,
             LogHeaderCollection headerCollection,
-            Selection markedLines, 
+            Selection markedLines,
             TransformationPerformer transformationPerformer,
             TimeIndex timeIndex,
             LogMetaInformation metaInformation, DisplaySettingsMonitor displaySettings)
@@ -39,8 +39,8 @@ namespace LogGrokX
             _timeIndex = timeIndex;
         }
 
-        public (IReadOnlyList<ItemViewModel> headerCollection, IReadOnlyList<ItemViewModel> linesCollectoin, 
-            Func<int, int> getIndexByValue) 
+        public (IReadOnlyList<ItemViewModel> headerCollection, IReadOnlyList<ItemViewModel> linesCollectoin,
+            Func<int, int> getIndexByValue)
             GetLogLinesCollection(
                 Indexer indexer, // index: Components -> log line numbers
                 IReadOnlyDictionary<int, IEnumerable<string>> exclusions,
@@ -49,13 +49,13 @@ namespace LogGrokX
         {
             var (itemProvider, getIndexByValue) = GetLineProvider(indexer, exclusions, timeRange, lineRange);
             var lineCollection = CreateLinesCollection(itemProvider);
-            return (_headerCollection,  lineCollection, getIndexByValue);
+            return (_headerCollection, lineCollection, getIndexByValue);
         }
 
-        public (IReadOnlyList<ItemViewModel> headerCollection, IReadOnlyList<ItemViewModel> linesCollection, Func<int, int> getIndexByValue) 
+        public (IReadOnlyList<ItemViewModel> headerCollection, IReadOnlyList<ItemViewModel> linesCollection, Func<int, int> getIndexByValue)
             GetLogLinesCollection(IItemProvider<(int, string)> itemProvider)
         {
-            return (_headerCollection, 
+            return (_headerCollection,
                     CreateLinesCollection(itemProvider),
                     x => x);
         }
@@ -63,7 +63,7 @@ namespace LogGrokX
         private VirtualList<(int index, string str), ItemViewModel> CreateLinesCollection(IItemProvider<(int, string)> itemProvider)
         {
             return new VirtualList<(int index, string str), ItemViewModel>(itemProvider,
-                indexAndString => 
+                indexAndString =>
                     new LineViewModel(indexAndString.index, indexAndString.str, _lineParser,
                         _markedLines, _transformationPerformer, _displaySettings,
                         valueMappersResolver: mapper => mapper.ForFields(_fieldNames),

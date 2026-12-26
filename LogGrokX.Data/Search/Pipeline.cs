@@ -19,7 +19,7 @@ public class Pipeline
     private readonly StringPool _stringPool = new();
 
     private uint? _id;
-    
+
     public Pipeline(Regex regex,
         LogModelFacade logModelFacade,
         (int StartLine, int EndLine)? lineRange = null)
@@ -33,7 +33,7 @@ public class Pipeline
     {
         unchecked
         {
-            _id ??= (uint)GetHashCode(); 
+            _id ??= (uint)GetHashCode();
         }
 
         System.Diagnostics.Trace.TraceInformation($"Search({_regex}, {_id}): {message}");
@@ -48,7 +48,7 @@ public class Pipeline
         var timestamp = DateTime.Now;
 
         Trace($"Search started.");
-        
+
         var encoding = _logModelFacade.LogFile.Encoding;
         var sourceLineIndex = _logModelFacade.LineIndex;
         var sourceIndexer = _logModelFacade.Indexer;
@@ -161,7 +161,7 @@ public class Pipeline
             while (current < segmentEnd && !cancellationToken.IsCancellationRequested)
             {
                 var end = Math.Min(current + MaxSearchSizeLines, segmentEnd) - 1;
-                    
+
                 var (firstLineOffset, _) = sourceLineIndex.GetLine(current);
                 var (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
                 while (end > current && lastLineOffset + lastLineLength - firstLineOffset > LineProvider.MaxLineLength)
@@ -190,10 +190,10 @@ public class Pipeline
                     source.SetResult(null);
                     throw;
                 }
-                
+
                 var loadedCount = sourceLineIndex.Count;
                 var totalCountEstimate = loadedCount / logModelFacade.LoadProgress * 100.0;
-               
+
                 progress.Value = current / totalCountEstimate;
                 current = end + 1;
             }
@@ -253,12 +253,13 @@ public class Pipeline
         lineIndex.Fetch(start, offsets.AllocateSpan(lineCount));
 
         var (firstLineOffset, firstLineLength) = offsets[0];
-            
+
         var currentLineOffset = firstLineOffset;
         var currentLineLength = Math.Min(firstLineLength, LineProvider.MaxLineLength);
         var index = start;
         var memorySpan = memory.Span;
-        do {
+        do
+        {
             var lineStart = (int)(currentLineOffset - firstLineOffset);
             var overlapSize = currentLineLength >= LoaderImpl.MinSplitLineSize
                 ? Math.Min(SplitLineSearch.OverlapSize, memorySpan.Length - lineStart - currentLineLength)
@@ -302,12 +303,12 @@ public class Pipeline
 
             if (index > end)
                 break;
-                    
+
             (currentLineOffset, currentLineLength) = offsets[index - start];
-                    
+
         } while (!cancellationToken.IsCancellationRequested);
     }
-    
+
     private async Task ProcessSearchResultsWorker(SearchLineIndex lineIndex,
         Indexer sourceIndexer,
         SubIndexer searchIndexer,
@@ -321,7 +322,7 @@ public class Pipeline
             using var result = await searchResult;
             if (result == null || cancellationToken.IsCancellationRequested)
                 continue;
-            
+
             foreach (var index in result)
             {
                 var indexKeyNum = sourceIndexer.GetIndexKeyNum(index);
@@ -329,7 +330,7 @@ public class Pipeline
                 searchIndexer.Add(indexKeyNum, currentSearchResultLineNumber);
             }
         }
-        
+
         Trace("ProcessSearchResultsWorker finished");
     }
 }

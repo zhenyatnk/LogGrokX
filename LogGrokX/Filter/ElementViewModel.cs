@@ -15,7 +15,7 @@ namespace LogGrokX.Filter
                 if (_filterSettings[(_componentIndex, Name)] == value) return;
                 _filterSettings[(_componentIndex, Name)] = value;
                 InvokePropertyChanged();
-            } 
+            }
         }
 
         public int Percent
@@ -42,14 +42,14 @@ namespace LogGrokX.Filter
         private readonly Func<int> _percentGetter;
         private readonly IFilterSettings _filterSettings;
         private readonly int _componentIndex;
-        
+
         private int _cachedPercent;
         private DateTime _percentCacheTime = DateTime.MinValue;
-        
+
         public ElementViewModel(
             string name,
-            int componentIndex, 
-            IFilterSettings filterSettings, 
+            int componentIndex,
+            IFilterSettings filterSettings,
             Func<int> percentGetter)
         {
             Name = name;

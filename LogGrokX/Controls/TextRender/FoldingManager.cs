@@ -8,14 +8,14 @@ public class FoldingManager
     private readonly CollapsibleRegionsMachine _thisTextViewMachine;
     private readonly TextViewSharedFoldingState _textViewSharedFoldingState;
 
-    public FoldingManager(CollapsibleRegionsMachine thisTextViewMachine, 
+    public FoldingManager(CollapsibleRegionsMachine thisTextViewMachine,
         TextViewSharedFoldingState textViewSharedFoldingState,
         Func<HashSet<int>> defaultSettingsGetter)
     {
         _thisTextViewMachine = thisTextViewMachine;
         _textViewSharedFoldingState = textViewSharedFoldingState;
 
-        ExpandRecursivelyCommand = new DelegateCommand(thisTextViewMachine.ExpandRecursively, 
+        ExpandRecursivelyCommand = new DelegateCommand(thisTextViewMachine.ExpandRecursively,
             thisTextViewMachine.HasCollapsedRegions);
 
         CollapseRecursivelyCommand = new DelegateCommand(thisTextViewMachine.CollapseRecursively,
@@ -34,9 +34,9 @@ public class FoldingManager
     public DelegateCommand? CollapseRecursivelyCommand { get; }
 
     public DelegateCommand? ResetToDefaultCommand { get; }
-    
+
     public DelegateCommand? ExpandAllCommand { get; }
-    
+
     public DelegateCommand? CollapseAllCommand { get; }
 
     public DelegateCommand? ResetAllToDefaultCommand { get; }

@@ -11,16 +11,16 @@ namespace LogGrokX.Controls
 
         public ICommand? SearchTextCommand
         {
-            get => (ICommand?) GetValue(SearchTextCommandProperty);
+            get => (ICommand?)GetValue(SearchTextCommandProperty);
             set => SetValue(SearchTextCommandProperty, value);
         }
-        
+
         public static readonly DependencyProperty AppendToSearchCommandProperty = DependencyProperty.Register(
             "AppendToSearchCommand", typeof(ICommand), typeof(RootDocumentControl), new PropertyMetadata(default(ICommand)));
 
         public ICommand? AppendToSearchCommand
         {
-            get => (ICommand?) GetValue(AppendToSearchCommandProperty);
+            get => (ICommand?)GetValue(AppendToSearchCommandProperty);
             set => SetValue(AppendToSearchCommandProperty, value);
         }
 
@@ -51,7 +51,7 @@ namespace LogGrokX.Controls
                 },
                 (_, args) =>
                 {
-                    args.CanExecute = 
+                    args.CanExecute =
                         args.Parameter is string text && !string.IsNullOrEmpty(text) &&
                         (SearchTextCommand?.CanExecute(text) ?? false);
                     args.Handled = true;

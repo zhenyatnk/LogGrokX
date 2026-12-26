@@ -50,7 +50,7 @@ namespace LogGrokX.Controls.ListControls
         private readonly HashSet<GridViewColumn> _hiddenColumns = new();
         private ColumnSettings? _subscribedColumnSettings;
         private bool _updatingColumnVisibility;
-        
+
         public static readonly DependencyProperty ReadonlySelectedItemsProperty =
             DependencyProperty.Register(nameof(ReadonlySelectedItems), typeof(IEnumerable), typeof(ListView));
 
@@ -81,7 +81,7 @@ namespace LogGrokX.Controls.ListControls
             get => (bool)GetValue(IsLoadingProperty);
             set => SetValue(IsLoadingProperty, value);
         }
-        
+
         public ListViewItem GetContainerForItem() => new LogListViewItem(this);
 
         public ListView()
@@ -326,7 +326,7 @@ namespace LogGrokX.Controls.ListControls
         {
             if (GetPanel()?.ProcessKeyDown(e.Key) == true)
                 e.Handled = true;
-            else 
+            else
                 base.OnKeyDown(e);
         }
 
@@ -336,7 +336,7 @@ namespace LogGrokX.Controls.ListControls
             {
                 e.Handled = true;
             }
-            
+
             base.OnMouseDown(e);
         }
         protected override void OnItemsChanged(NotifyCollectionChangedEventArgs e)
@@ -349,7 +349,7 @@ namespace LogGrokX.Controls.ListControls
             if (_previousItemCount == 0 && Items.Count > 0 && panel != null)
             {
                 ScheduleResetColumnsWidth();
-                _previousItemCount = Items.Count;            
+                _previousItemCount = Items.Count;
             }
         }
 
@@ -372,10 +372,10 @@ namespace LogGrokX.Controls.ListControls
                 growingCollection.CollectionGrown += ScheduleRemeasure;
                 ScheduleMandatoryRemeasure();
             }
-            
+
             ScheduleRemeasure(0);
         }
-        
+
         protected override bool HasSelectedItems => GetPanel()?.HasSelection == true;
 
         protected override IEnumerable<int> GetSelectedIndices() => GetPanel()?.SelectedIndices ?? Enumerable.Empty<int>();
@@ -391,21 +391,21 @@ namespace LogGrokX.Controls.ListControls
         // TODO redo columns tuning
         private async void ScheduleMandatoryRemeasure()
         {
-            for (var i = 0; i< 10 && !_headerAdjusted; i++)
+            for (var i = 0; i < 10 && !_headerAdjusted; i++)
             {
                 await Task.Delay(TimeSpan.FromMilliseconds(200));
                 if (Items.Count < 2) continue;
-                
+
                 ScheduleRemeasure(0);
                 return;
-            }            
+            }
         }
 
         private void ScheduleRemeasure(int _)
         {
             var itemsCount = Items.Count;
             var panel = GetPanel();
-            
+
             if (!_headerAdjusted && itemsCount > _previousItemCount && panel != null)
             {
                 ScheduleResetColumnsWidth();
@@ -609,7 +609,7 @@ namespace LogGrokX.Controls.ListControls
             typeface = glyphTypeface;
             return true;
         }
-       
+
         private void ScheduleResetColumnsWidth()
         {
             if (_resetColumnsWidthOperation?.Status == DispatcherOperationStatus.Pending)

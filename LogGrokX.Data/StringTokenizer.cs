@@ -28,8 +28,11 @@ namespace LogGrokX.Data
                     if (len > 0)
                     {
                         yield return new StringRange
-                            { SourceString = source.SourceString, 
-                                Start = source.Start + currentIndex, Length = source.Length - currentIndex };
+                        {
+                            SourceString = source.SourceString,
+                            Start = source.Start + currentIndex,
+                            Length = source.Length - currentIndex
+                        };
                         yield break;
                     }
                 }
@@ -41,7 +44,7 @@ namespace LogGrokX.Data
                 }
 
                 yield return new StringRange()
-                    { SourceString = source.SourceString, Start = source.Start + currentIndex, Length = crlfIndex};
+                { SourceString = source.SourceString, Start = source.Start + currentIndex, Length = crlfIndex };
                 currentIndex += crlfIndex + 1;
             }
         }

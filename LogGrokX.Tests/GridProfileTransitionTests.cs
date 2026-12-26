@@ -65,7 +65,9 @@ public class GridProfileTransitionTests
                 {
                     var header = new GridViewColumnHeader
                     {
-                        Content = string.Empty, ContentTemplate = column.HeaderTemplate, Style = headerStyle
+                        Content = string.Empty,
+                        ContentTemplate = column.HeaderTemplate,
+                        Style = headerStyle
                     };
                     header.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                     Assert.IsGreaterThan(20.0, header.DesiredSize.Width);
@@ -209,7 +211,8 @@ public class GridProfileTransitionTests
             new ControlTemplate(typeof(ListViewItem)) { VisualTree = presenter }));
         return new LogListView
         {
-            FontFamily = new FontFamily("Consolas"), FontSize = 12,
+            FontFamily = new FontFamily("Consolas"),
+            FontSize = 12,
             ItemContainerStyle = style,
             ItemsPanel = new ItemsPanelTemplate(new FrameworkElementFactory(typeof(LogPanel)))
         };
@@ -219,8 +222,13 @@ public class GridProfileTransitionTests
     {
         var window = new Window
         {
-            Content = list, Width = 1000, Height = 240, Left = -10000, Top = -10000,
-            ShowActivated = false, ShowInTaskbar = false
+            Content = list,
+            Width = 1000,
+            Height = 240,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false,
+            ShowInTaskbar = false
         };
         try { window.Show(); Flush(window); action(window); }
         finally { window.Close(); }

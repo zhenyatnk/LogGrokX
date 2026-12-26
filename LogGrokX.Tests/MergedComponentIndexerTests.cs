@@ -98,7 +98,8 @@ public class MergedComponentIndexerTests
             var path = TestHelpers.WriteTempFile(content);
             var profile = new ProfileSettings
             {
-                Name = "test", InheritLegacySettings = false,
+                Name = "test",
+                InheritLegacySettings = false,
                 LogFormats = [new LogFormat { Regex = regex, IndexedFields = indexedFields }]
             };
             _container = _app.Open(path, profile);

@@ -138,7 +138,7 @@ namespace LogGrokX.Data
             for (var i = 0; i < count; i++)
             {
                 var digit = text[start + i] - '0';
-                if ((uint) digit > 9)
+                if ((uint)digit > 9)
                     return false;
                 value = value * 10 + digit;
             }

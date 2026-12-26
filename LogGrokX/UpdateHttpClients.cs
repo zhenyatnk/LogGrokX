@@ -16,7 +16,8 @@ public sealed class UpdateHttpClients : IDisposable
         UseProxy = true,
         DefaultProxyCredentials = CredentialCache.DefaultCredentials,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-    }) { }
+    })
+    { }
 
     internal UpdateHttpClients(HttpMessageHandler handler)
     {

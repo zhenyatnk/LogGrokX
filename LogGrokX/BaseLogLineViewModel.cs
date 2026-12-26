@@ -26,7 +26,7 @@ namespace LogGrokX
             _onMarkedLinesChanged = () => InvokePropertyChanged(nameof(IsMarked));
             _markedLines.SubscribeWeak(_onMarkedLinesChanged);
         }
-        
+
         protected DisplaySettingsMonitor DisplaySettings { get; }
 
         internal Selection MarkedLines => _markedLines;
@@ -150,7 +150,7 @@ namespace LogGrokX
                 or nameof(LinePartViewModel.IsSymbolsResolved))
                 InvokePropertyChanged(e.PropertyName);
         }
-        
+
         public bool IsMarked
         {
             get => _markedLines.Contains(Index);
@@ -158,7 +158,7 @@ namespace LogGrokX
             {
                 if (value)
                     _markedLines.Add(Index);
-                else 
+                else
                     _markedLines.Remove(Index);
             }
         }

@@ -21,13 +21,13 @@ public sealed class ViewModelArchitectureTests
     {
         var types = typeof(ViewModelBase).Assembly.GetTypes().Where(type => typeof(ViewModelBase).IsAssignableFrom(type));
         foreach (var type in types.SelectMany(WithNestedTypes))
-        foreach (var method in type.GetMethods(Members).Cast<MethodBase>().Concat(type.GetConstructors(Members)))
-        foreach (var reference in GetReferences(method))
-        {
-            var owner = reference is Type referencedType ? referencedType : reference.DeclaringType;
-            Assert.IsFalse(owner != null && IsPlatformImplementation(owner),
-                $"{type.FullName}.{method.Name} references {reference.DeclaringType?.FullName ?? owner?.FullName}.{reference.Name}.");
-        }
+            foreach (var method in type.GetMethods(Members).Cast<MethodBase>().Concat(type.GetConstructors(Members)))
+                foreach (var reference in GetReferences(method))
+                {
+                    var owner = reference is Type referencedType ? referencedType : reference.DeclaringType;
+                    Assert.IsFalse(owner != null && IsPlatformImplementation(owner),
+                        $"{type.FullName}.{method.Name} references {reference.DeclaringType?.FullName ?? owner?.FullName}.{reference.Name}.");
+                }
     }
 
     [TestMethod]
@@ -42,9 +42,9 @@ public sealed class ViewModelArchitectureTests
     {
         var contracts = new[] { typeof(IUiDispatcher), typeof(IDesktopService), typeof(IColorValidator), typeof(IAppDialogs), typeof(IThemeService), typeof(IUpdateService) };
         foreach (var type in typeof(ViewModelBase).Assembly.GetTypes().Where(type => typeof(ViewModelBase).IsAssignableFrom(type)))
-        foreach (var parameter in type.GetConstructors(Members).SelectMany(constructor => constructor.GetParameters()))
-            if (contracts.Contains(parameter.ParameterType))
-                Assert.IsFalse(parameter.HasDefaultValue, $"{type.Name}.{parameter.Name} must be supplied explicitly.");
+            foreach (var parameter in type.GetConstructors(Members).SelectMany(constructor => constructor.GetParameters()))
+                if (contracts.Contains(parameter.ParameterType))
+                    Assert.IsFalse(parameter.HasDefaultValue, $"{type.Name}.{parameter.Name} must be supplied explicitly.");
     }
 
     private static bool IsPlatformImplementation(Type type)

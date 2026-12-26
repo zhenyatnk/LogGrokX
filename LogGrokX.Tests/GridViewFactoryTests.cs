@@ -50,8 +50,13 @@ namespace LogGrokX.Tests
                 var list = new ListView { ItemsSource = new[] { "row" }, View = CreateView("^(?<Level>)(?<Message>)") };
                 var window = new Window
                 {
-                    Content = list, Width = 600, Height = 200, Left = -10000, Top = -10000,
-                    ShowActivated = false, ShowInTaskbar = false
+                    Content = list,
+                    Width = 600,
+                    Height = 200,
+                    Left = -10000,
+                    Top = -10000,
+                    ShowActivated = false,
+                    ShowInTaskbar = false
                 };
                 try
                 {
@@ -105,7 +110,7 @@ namespace LogGrokX.Tests
                 var meta = new LogMetaInformation(new LogFormat { Regex = RegexPattern });
                 var model = new LogGridModel(meta, new ColumnSettings());
 
-                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model,null);
+                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model, null);
 
                 Assert.AreEqual(meta.FieldNames.Length + 2, view.Columns.Count);
 
@@ -259,7 +264,7 @@ namespace LogGrokX.Tests
             {
                 var meta = new LogMetaInformation(new LogFormat { Regex = $"^(?<Time>)(?<Level>)(?<{textField}>.*)$" });
                 using var model = new LogGridModel(meta, new ColumnSettings());
-                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model,null);
+                var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(model, null);
                 var fitted = view.Columns.Cast<LogGridViewColumn>().Where(column => column.FitToContent).ToArray();
                 Assert.AreEqual(1, fitted.Length);
                 fitted[0].HeaderTemplate.Seal();

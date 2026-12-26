@@ -753,8 +753,13 @@ public sealed class PresentationBoundaryTests
 
     private static Window CreateWindow(object content) => new()
     {
-        Content = content, Width = 640, Height = 320, Left = -10000, Top = -10000,
-        ShowActivated = false, ShowInTaskbar = false
+        Content = content,
+        Width = 640,
+        Height = 320,
+        Left = -10000,
+        Top = -10000,
+        ShowActivated = false,
+        ShowInTaskbar = false
     };
 
     private static void WaitFor(Func<bool> ready)
