@@ -16,6 +16,7 @@ using LogGrokX.Diagnostics;
 using LogGrokX.Localization;
 using LogGrokX.Platform;
 using LogGrokX.Data.Index;
+using LogGrokX.Data.Search;
 using LogGrokX.Search;
 
 namespace LogGrokX
@@ -301,25 +302,42 @@ namespace LogGrokX
         public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken)
         {
             const int chunkSize = 4096;
+            const long maxChunkBytes = 32 * 1024 * 1024;
             var total = _lineProvider.Count;
             var matches = new List<int>();
             var buffer = new (int, string)[chunkSize];
+            var splitLine = string.Empty;
+            var count = 0;
 
-            for (var start = 0; start < total; start += chunkSize)
+            for (var start = 0; start < total; start += count)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var count = Math.Min(chunkSize, total - start);
+                count = Math.Min(chunkSize, total - start);
+                while (count > 1 && _lineProvider.GetSize(start, count) > maxChunkBytes)
+                    count /= 2;
                 if (!TryFetchLines(start, buffer.AsSpan(0, count), forDisplay: false))
                     return Array.Empty<int>();
 
                 for (var i = 0; i < count; i++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var line = buffer[i].Item2.AsSpan().TrimEnd("\r\n");
-                    if (regex.IsMatch(line))
+                    var line = buffer[i].Item2;
+                    if (splitLine.Length > 0)
+                    {
+                        var overlap = SplitLineSearch.GetOverlap(line);
+                        if (SplitLineSearch.IsMatch(regex, string.Concat(splitLine, overlap), splitLine.Length))
+                            matches.Add(start + i - 1);
+                        splitLine = string.Empty;
+                    }
+
+                    if (start + i < total - 1 && line.Length > 0 && !SplitLineSearch.IsTerminated(line) &&
+                        _lineProvider.GetSize(start + i, 1) <= LineProvider.MaxLineLength)
+                        splitLine = line;
+                    else if (regex.IsMatch(line.AsSpan().TrimEnd("\r\n")))
                         matches.Add(start + i);
                 }
+                buffer.AsSpan(0, count).Clear();
             }
 
             return matches;

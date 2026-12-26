@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using LogGrokX.Data.Index;
+using LogGrokX.Data.Virtualization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Data.Tests;
@@ -174,6 +176,105 @@ public class HugeInputTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(1200)]
+    [DataRow(65001)]
+    public async Task TextOnTheBoundaryOfSplitLineIsFound(int codePage)
+    {
+        const int partSize = 8 * 1024 * 1024;
+        var encoding = Encoding.GetEncoding(codePage);
+        var unitSize = encoding.GetByteCount("x");
+        var partLength = partSize / unitSize;
+        var part = "dle" + new string('x', partLength - 6) + "nee";
+        var path = TestHelpers.WriteTempFile(string.Empty);
+        try
+        {
+            using (var stream = new FileStream(path, FileMode.Create))
+            {
+                if (unitSize > 1)
+                    stream.Write(encoding.Preamble);
+                var data = encoding.GetBytes(part);
+                for (var i = 0; i < 9; i++)
+                    stream.Write(data);
+                stream.Write(encoding.GetBytes("dle tail\nneedle\n"));
+            }
+
+            var model = LoadPlainText(path);
+
+            Assert.AreEqual(11, model.LineCount);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10 }, await SearchAsync(model, "needle"));
+            CollectionAssert.AreEqual(new[] { 9 }, await SearchAsync(model, "tail"));
+            CollectionAssert.AreEqual(new[] { 8 }, await SearchAsync(model, "needle tail$"));
+            Assert.IsEmpty(await SearchAsync(model, "tail.*needle"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void LargePageIsLoadedItemByItem()
+    {
+        var provider = new SizedProvider(1000, 8 * 1024 * 1024);
+        var list = new VirtualList<int, string>(provider, item => $"item {item}");
+
+        var first = list[0];
+        Assert.AreSame(first, list[0]);
+        Assert.AreEqual("item 200", list[200]);
+        CollectionAssert.AreEqual(new[] { (0, 1), (200, 1) }, provider.Fetches);
+    }
+
+    [TestMethod]
+    public void LargeItemsAreReleasedUnlessTheyAreUsed()
+    {
+        var provider = new SizedProvider(5000, 8 * 1024 * 1024);
+        var list = new VirtualList<int, string>(provider, item => $"item {item}");
+        var used = list[0];
+        var references = LoadItems(list, 1, 3000);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsLessThanOrEqualTo(8, references.Count(reference => reference.TryGetTarget(out _)));
+        Assert.AreSame(used, list[0]);
+        Assert.AreEqual("item 1", list[1]);
+    }
+
+    [TestMethod]
+    public void SmallPagesAreStillLoadedAsAWhole()
+    {
+        var provider = new SizedProvider(1000, 1000);
+        var list = new VirtualList<int, string>(provider, item => $"item {item}");
+
+        Assert.AreEqual("item 0", list[0]);
+        Assert.AreEqual("item 127", list[127]);
+        CollectionAssert.AreEqual(new[] { (0, 128) }, provider.Fetches);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<string>[] LoadItems(VirtualList<int, string> list, int start, int count) =>
+        Enumerable.Range(start, count).Select(i => new WeakReference<string>(list[i])).ToArray();
+
+    private static LogModelFacade LoadPlainText(string path) =>
+        TestHelpers.LoadFile(path, LogMetaInformation.CreateTextFileMetaInformation(), bufferSize: 1024 * 1024);
+
+    private sealed class SizedProvider(int count, long itemSize) : IItemProvider<int>
+    {
+        public int Count => count;
+        public List<(int start, int count)> Fetches { get; } = new();
+
+        public long GetSize(int start, int itemCount) => itemCount * itemSize;
+
+        public void Fetch(int start, Span<int> values)
+        {
+            Fetches.Add((start, values.Length));
+            for (var i = 0; i < values.Length; i++)
+                values[i] = start + i;
         }
     }
 

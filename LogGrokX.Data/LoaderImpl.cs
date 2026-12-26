@@ -9,6 +9,7 @@ namespace LogGrokX.Data
     {
         private const int MaxPooledBufferSize = 8 * 1024 * 1024;
         private const int DefaultMaxLineSize = MaxPooledBufferSize;
+        internal const int MinSplitLineSize = DefaultMaxLineSize - sizeof(int);
         private readonly int _bufferSize;
         private readonly int _maxLineSize;
         private readonly ILineDataConsumer _lineDataConsumer;

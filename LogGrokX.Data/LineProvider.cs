@@ -57,6 +57,16 @@ namespace LogGrokX.Data
             }
         }
 
+        public long GetSize(int start, int count)
+        {
+            if (count <= 0)
+                return 0;
+
+            var (startOffset, _) = _lineIndex.GetLine(start);
+            var (lastLineOffset, lastLineLength) = _lineIndex.GetLine(start + count - 1);
+            return lastLineOffset + lastLineLength - startOffset;
+        }
+
         public void Fetch(int start, Span<(int, string)> values)
         {
             var (startOffset, _) = _lineIndex.GetLine(start);
@@ -104,6 +114,8 @@ namespace LogGrokX.Data
         private sealed class DisplayLineProvider(LineProvider source) : IItemProvider<(int, string)>
         {
             public int Count => source.Count;
+
+            public long GetSize(int start, int count) => source.GetSize(start, count);
 
             public void Fetch(int start, Span<(int, string)> values)
             {

@@ -18,6 +18,25 @@ namespace LogGrokX
         }
 
         public int Count => _itemNumbersProvider.Count;
+
+        public long GetSize(int start, int count)
+        {
+            using var owner = MemoryPool<int>.Shared.Rent(count);
+            var itemNumbers = owner.Memory.Span[..count];
+            _itemNumbersProvider.Fetch(start, itemNumbers);
+
+            var size = 0L;
+            for (var rangeStart = 0; rangeStart < count;)
+            {
+                var rangeEnd = rangeStart + 1;
+                while (rangeEnd < count && itemNumbers[rangeEnd] == itemNumbers[rangeEnd - 1] + 1)
+                    rangeEnd++;
+                size += _itemProvider.GetSize(itemNumbers[rangeStart], rangeEnd - rangeStart);
+                rangeStart = rangeEnd;
+            }
+            return size;
+        }
+
         public void Fetch(int start, Span<T> values)
         {
             using var owner = MemoryPool<int>.Shared.Rent(values.Length);
