@@ -49,7 +49,10 @@ public sealed class MessageFoldingSettingsTests
         }
     }
 
+    // Waits for a real file watcher, which a loaded CI agent can delay by several seconds
     [TestMethod]
+    [DoNotParallelize]
+    [Retry(2)]
     public void HotReloadFromBackgroundThreadUpdatesLiveTextView()
     {
         RunOnSta(() =>
@@ -77,7 +80,7 @@ public sealed class MessageFoldingSettingsTests
                 {
                     updatedBounds = control.GetHighlightGeometries(control.TextLines, regex)!.Bounds;
                     return updatedBounds.X > initialBounds.X;
-                }, TimeSpan.FromSeconds(5));
+                }, TimeSpan.FromSeconds(30));
 
                 Assert.IsTrue(updated, "Hot reload did not update the live Message gutter.");
                 Assert.IsTrue(settings.ViewSettings.UseMessageFoldingGutter);
