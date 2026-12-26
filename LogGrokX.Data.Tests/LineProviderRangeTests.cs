@@ -13,19 +13,25 @@ public class LineProviderRangeTests
         public int Count => 2;
         public (long offset, int length) GetLine(int index) =>
             index == 0 ? (0, 0) : (3_000_000_000L, 10);
-        public void Fetch(int start, Span<(long offset, int length)> values) =>
-            throw new InvalidOperationException("Unexpected read");
+        public void Fetch(int start, Span<(long offset, int length)> values)
+        {
+            for (var i = 0; i < values.Length; i++)
+                values[i] = GetLine(start + i);
+        }
     }
 
     [TestMethod]
-    public void FetchRejectsRangeLargerThanInt32()
+    public void FetchSplitsRangeLargerThanInt32()
     {
         var path = Path.GetTempFileName();
         try
         {
             File.WriteAllText(path, "sample");
             using var provider = new LineProvider(new HugeRangeLineIndex(), new LogFile(path, 0));
-            Assert.ThrowsExactly<InvalidOperationException>(() => provider.Fetch(0, new (int, string)[2]));
+            var lines = new (int, string)[2];
+
+            Assert.ThrowsExactly<EndOfStreamException>(() => provider.Fetch(0, lines));
+            Assert.AreEqual((0, string.Empty), lines[0]);
         }
         finally
         {

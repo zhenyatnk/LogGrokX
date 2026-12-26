@@ -322,6 +322,24 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void MatchOnTheBoundaryOfSplitLineIsFound()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            var path = Path.Combine(Path.GetDirectoryName(fixture.Main.Documents[0].DocumentId)!, "long.log");
+            var part = "tch" + new string('x', 8 * 1024 * 1024 - 5) + "ma";
+            File.WriteAllText(path, string.Concat(Enumerable.Repeat(part, 5)) + "tch\nmatch\n");
+            fixture.Main.AddDocument(path);
+            var document = fixture.Main.Documents[^1];
+            WaitFor(() => !document.LogViewModel.IsLoading);
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 6 },
+                document.FindMatchingLines(new Regex("match"), CancellationToken.None).ToArray());
+        });
+    }
+
+    [TestMethod]
     public void DocumentAndGridUseOneProviderAndReleasedSourcesAreReadableAsEmpty()
     {
         RunOnSta(() =>

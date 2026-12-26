@@ -94,14 +94,21 @@ using System.Linq;
                 }
 
                 var count = Math.Min(PageSize, Count - pageStart) - page.Count;
+                if (IsLarge(pageStart + page.Count, count))
+                    return GetLargeItem(index);
+
                 FetchAndConvert(pageStart + page.Count, count, page);
                 _pageCache[pageIndex] = (page, ++_pageCounter);
                 return page[index - pageStart];
             }
 
+            var pageCount = Math.Min(PageSize, Count - pageStart);
+            if (IsLarge(pageStart, pageCount))
+                return GetLargeItem(index);
+
             var tempPage = new PooledList<T>(PageSize);
 
-            FetchAndConvert(pageStart, Math.Min(PageSize, Count - pageStart), tempPage);
+            FetchAndConvert(pageStart, pageCount, tempPage);
             _pageCache[pageIndex] = (tempPage, ++ _pageCounter);
             CleanupCache();
             return tempPage[index - pageStart];
@@ -124,6 +131,40 @@ using System.Linq;
                     arrayPool.Return(newLines, true);
                 }
             }
+        }
+
+        private bool IsLarge(int start, int count) => _itemProvider.GetSize(start, count) > MaxPageBytes;
+
+        // Items of a large page are loaded one by one. The recent ones are kept within a size limit,
+        // the others can be reused while the view still holds them.
+        private T GetLargeItem(int index)
+        {
+            if (_largeItems.TryGetValue(index, out var reference) && reference.TryGetTarget(out var item))
+                return item;
+
+            var source = new TSource[1];
+            _itemProvider.Fetch(index, source);
+            item = _converter(source[0]);
+
+            if (_largeItems.Count >= _largeItemsCleanupThreshold)
+            {
+                foreach (var (key, oldReference) in _largeItems)
+                {
+                    if (!oldReference.TryGetTarget(out _))
+                        _largeItems.Remove(key);
+                }
+                _largeItemsCleanupThreshold = Math.Max(MinLargeItemsCleanupThreshold, _largeItems.Count * 2);
+            }
+            _largeItems[index] = new WeakReference<T>(item);
+
+            var size = _itemProvider.GetSize(index, 1);
+            _recentLargeItems.Enqueue((item, size));
+            _recentLargeItemsSize += size;
+            while (_recentLargeItems.Count > 1 &&
+                   (_recentLargeItemsSize > MaxRecentLargeItemsBytes || _recentLargeItems.Count > PageSize))
+                _recentLargeItemsSize -= _recentLargeItems.Dequeue().size;
+
+            return item;
         }
 
         private void CleanupCache() 
@@ -149,8 +190,15 @@ using System.Linq;
 
         private const int PageSize = 128;
         private const int MaxCacheSize = 24;
+        private const long MaxPageBytes = 8 * 1024 * 1024;
+        private const long MaxRecentLargeItemsBytes = 32 * 1024 * 1024;
+        private const int MinLargeItemsCleanupThreshold = 1024;
         private readonly Func<TSource, T> _converter;
         private readonly Dictionary<int, (PooledList<T>, long generation)> _pageCache = new();
         private long _pageCounter;
+        private readonly Dictionary<int, WeakReference<T>> _largeItems = new();
+        private readonly Queue<(T item, long size)> _recentLargeItems = new();
+        private long _recentLargeItemsSize;
+        private int _largeItemsCleanupThreshold = MinLargeItemsCleanupThreshold;
     }
 }

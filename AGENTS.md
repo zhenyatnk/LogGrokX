@@ -194,6 +194,22 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `DocumentViewModel.HasLoadError` / `LoadErrorMessage` (document banner and
   merged source icon). `Loader` skips the encoding preamble, so line offsets of a
   file with a BOM start after it.
+- **Huge inputs**: `LoaderImpl` splits a line longer than 8 MB (`maxLineSize`)
+  at a character boundary and passes the pieces on as separate lines, so a file
+  without line breaks does not grow the read buffer. A record of a structured
+  format still includes all its pieces, but in a plain-text log every piece is a
+  separate row. `SplitLineSearch` therefore searches such a row together with the
+  first 64K characters of the next one (`Pipeline`, `DocumentViewModel.FindMatchingLines`):
+  a match across the boundary belongs to the row where it starts, but is not
+  highlighted, and one that needs text further than that is not found.
+  `VirtualList` loads the rows of a page larger than 8 MB
+  (`IItemProvider.GetSize`) one by one and keeps only 32 MB of the recent ones;
+  the rest live as long as the view holds them. `LineProcessor` starts a new
+  string buffer when an offset no longer fits into `int` relative to the buffer
+  start. `LineIndex` keeps full offsets and caps a record length at
+  `int.MaxValue`. `LineProvider.Fetch` and the search read at most
+  `LineProvider.MaxLineLength` (64 MB) of a record, so the rest of a longer record
+  is not shown or searched, and split larger line ranges into parts.
 - **Indexed lines**: an indexer holds every line number from 0 without gaps, so
   `IndexerBase.GetIndexedLinesProvider` returns `AllLinesProvider` (position equals
   line number) when nothing is excluded and never touches the per-key indexes.

@@ -63,7 +63,8 @@ namespace LogGrokX.Data
             {
                 _currentString = SwitchToNewBuffer(necessarySpaceChars, lineOffset);
             }
-            else if (_currentString.Length - _currentOffset < necessarySpaceChars)
+            else if (_currentString.Length - _currentOffset < necessarySpaceChars ||
+                     lineOffset - _bufferOffset > int.MaxValue)
             {
                 _parsedBufferConsumer.AddParsedBuffer(_bufferOffset, _currentBufferLineCount, _currentString);
                 _currentString = SwitchToNewBuffer(necessarySpaceChars, lineOffset);
@@ -82,7 +83,7 @@ namespace LogGrokX.Data
                 if (_parser.TryParse(_currentString, stringFrom, stringLength,
                     lineMetaInformation.ParsedLineComponents, out var timeTicks))
                 {
-                    lineMetaInformation.LineOffsetFromBufferStart = (int)(lineOffset - _bufferOffset);
+                    lineMetaInformation.LineOffsetFromBufferStart = checked((int)(lineOffset - _bufferOffset));
                     _currentOffset += lineMetaInformation.TotalSizeWithPayloadCharsAligned;
                     _currentBufferLineCount++;
                     _timeIndex.Add(timeTicks);

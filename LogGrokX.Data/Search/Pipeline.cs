@@ -64,7 +64,7 @@ public class Pipeline
                 SingleReader = true
             });
 
-        var searchTasksChannel = Channel.CreateBounded<(IMemoryOwner<byte> memory, int startLine, int endLine,
+        var searchTasksChannel = Channel.CreateBounded<(IMemoryOwner<byte> memory, int size, int startLine, int endLine,
             ValueTaskSource<PooledList<int>?> result)>(
             new BoundedChannelOptions(Environment.ProcessorCount)
             {
@@ -138,7 +138,7 @@ public class Pipeline
 
     private async Task LoadBuffersWorker(LogModelFacade logModelFacade, Search.Progress progress,
         ChannelWriter<ValueTask<PooledList<int>?>> resultChannelWriter,
-        ChannelWriter<(IMemoryOwner<byte> memory, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)> searchTasksChannelWriter,
+        ChannelWriter<(IMemoryOwner<byte> memory, int size, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)> searchTasksChannelWriter,
         CancellationToken cancellationToken)
     {
         Trace("LoadBuffersWorker started");
@@ -164,16 +164,25 @@ public class Pipeline
                     
                 var (firstLineOffset, _) = sourceLineIndex.GetLine(current);
                 var (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
-                
-                var size = checked((int)(lastLineOffset + lastLineLength - firstLineOffset));
+                while (end > current && lastLineOffset + lastLineLength - firstLineOffset > LineProvider.MaxLineLength)
+                {
+                    end = current + (end - current) / 2;
+                    (lastLineOffset, lastLineLength) = sourceLineIndex.GetLine(end);
+                }
+
+                var size = checked((int)(lastLineOffset + Math.Min(lastLineLength, LineProvider.MaxLineLength) -
+                    firstLineOffset));
                 var source = new ValueTaskSource<PooledList<int>?>();
-                var memoryOwner = MemoryPool<byte>.Shared.Rent(size);
+                var overlapSize = lastLineLength >= LoaderImpl.MinSplitLineSize ? SplitLineSearch.OverlapSize : 0;
+                var memoryOwner = MemoryPool<byte>.Shared.Rent(size + overlapSize);
                 try
                 {
                     stream.Seek(firstLineOffset, SeekOrigin.Begin);
                     stream.ReadExactly(memoryOwner.Memory.Span[..size]);
+                    if (overlapSize > 0)
+                        size += stream.ReadAtLeast(memoryOwner.Memory.Span.Slice(size, overlapSize), overlapSize, false);
                     await resultChannelWriter.WriteAsync(new ValueTask<PooledList<int>?>(source, 0), cancellationToken);
-                    await searchTasksChannelWriter.WriteAsync((memoryOwner, current, end, source), cancellationToken);
+                    await searchTasksChannelWriter.WriteAsync((memoryOwner, size, current, end, source), cancellationToken);
                 }
                 catch
                 {
@@ -186,7 +195,7 @@ public class Pipeline
                 var totalCountEstimate = loadedCount / logModelFacade.LoadProgress * 100.0;
                
                 progress.Value = current / totalCountEstimate;
-                current += MaxSearchSizeLines;
+                current = end + 1;
             }
         }
 
@@ -194,7 +203,7 @@ public class Pipeline
     }
 
     private async Task SearchInBufferWorker(Regex regex, LineIndex lineIndex, Encoding encoding,
-        ChannelReader<(IMemoryOwner<byte> memory, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)>
+        ChannelReader<(IMemoryOwner<byte> memory, int size, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)>
             searchTasksChannelReader,
         CancellationToken cancellationToken)
     {
@@ -204,7 +213,7 @@ public class Pipeline
 
         try
         {
-            await foreach (var (memory, startLine, endLine, resultTaskSource) in searchTasksChannelReader.ReadAllAsync(
+            await foreach (var (memory, size, startLine, endLine, resultTaskSource) in searchTasksChannelReader.ReadAllAsync(
                                cancellationToken))
             {
                 var result = new PooledList<int>();
@@ -213,7 +222,7 @@ public class Pipeline
                     using (memory)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        SearchInBufferRegex(regex, memory.Memory, startLine, endLine, lineIndex, encoding,
+                        SearchInBufferRegex(regex, memory.Memory[..size], startLine, endLine, lineIndex, encoding,
                             ref stringBuffer, result, cancellationToken);
                     }
                 }
@@ -246,11 +255,15 @@ public class Pipeline
         var (firstLineOffset, firstLineLength) = offsets[0];
             
         var currentLineOffset = firstLineOffset;
-        var currentLineLength = firstLineLength;
+        var currentLineLength = Math.Min(firstLineLength, LineProvider.MaxLineLength);
         var index = start;
         var memorySpan = memory.Span;
         do {
-            var charCount = encoding.GetMaxCharCount(currentLineLength);
+            var lineStart = (int)(currentLineOffset - firstLineOffset);
+            var overlapSize = currentLineLength >= LoaderImpl.MinSplitLineSize
+                ? Math.Min(SplitLineSearch.OverlapSize, memorySpan.Length - lineStart - currentLineLength)
+                : 0;
+            var charCount = encoding.GetMaxCharCount(currentLineLength) + encoding.GetMaxCharCount(overlapSize);
 
             if (stringBuffer.Length < charCount)
             {
@@ -258,9 +271,8 @@ public class Pipeline
                 stringBuffer = _stringPool.Rent(charCount);
             }
 
-            var bytes =
-                memorySpan.Slice((int) (currentLineOffset - firstLineOffset), currentLineLength);
-                   
+            var bytes = memorySpan.Slice(lineStart, currentLineLength);
+            var overlapLength = 0;
             int stringLength;
             unsafe
             {
@@ -268,11 +280,20 @@ public class Pipeline
                 {
                     var chars = new Span<char>(stringPointer, charCount);
                     stringLength = encoding.GetChars(bytes, chars);
+                    if (overlapSize > 0 && !SplitLineSearch.IsTerminated(chars[..stringLength]))
+                    {
+                        var overlap = chars[stringLength..];
+                        overlapLength = encoding.GetChars(
+                            memorySpan.Slice(lineStart + currentLineLength, overlapSize), overlap);
+                        overlapLength = SplitLineSearch.GetOverlap(overlap[..overlapLength]).Length;
+                    }
                 }
             }
 
-            var line = stringBuffer.AsSpan(0, stringLength).TrimEnd("\r\n");
-            if (regex.IsMatch(line))
+            var isMatch = overlapLength > 0
+                ? SplitLineSearch.IsMatch(regex, stringBuffer.AsSpan(0, stringLength + overlapLength), stringLength)
+                : regex.IsMatch(stringBuffer.AsSpan(0, stringLength).TrimEnd("\r\n"));
+            if (isMatch)
             {
                 result.Add(index);
             }

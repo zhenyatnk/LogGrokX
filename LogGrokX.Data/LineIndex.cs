@@ -25,7 +25,7 @@ namespace LogGrokX.Data
 
                 var lineStart = GetOffset(index);
                 return index < _storedCount - 1
-                    ? (lineStart, (int)(GetOffset(index + 1) - lineStart))
+                    ? (lineStart, LimitLength(GetOffset(index + 1) - lineStart))
                     : (lineStart, _lastLineLength!.Value);
             }
         }
@@ -43,7 +43,7 @@ namespace LogGrokX.Data
                 for (var i = 0; i < consecutive; i++)
                 {
                     var next = GetOffset(start + i + 1);
-                    values[i] = (offset, (int)(next - offset));
+                    values[i] = (offset, LimitLength(next - offset));
                     offset = next;
                 }
 
@@ -51,6 +51,8 @@ namespace LogGrokX.Data
                     values[consecutive] = (offset, _lastLineLength!.Value);
             }
         }
+
+        private static int LimitLength(long length) => (int)Math.Min(length, int.MaxValue);
 
         private long GetOffset(int index) => _lineStarts[index / OffsetBlockSize][index % OffsetBlockSize];
 
@@ -133,11 +135,11 @@ namespace LogGrokX.Data
             return lineNum;
         }
 
-        public void Finish(int lastLength, Exception? error = null)
+        public void Finish(long lastLength, Exception? error = null)
         {
             lock (_lineStarts)
             {
-                _lastLineLength = lastLength;
+                _lastLineLength = LimitLength(lastLength);
                 _error = error;
             }
             NotifyDataChanged();
@@ -152,7 +154,7 @@ namespace LogGrokX.Data
                 if (_lastLineLength.HasValue)
                     return;
 
-                _lastLineLength = _storedCount > 1 ? (int)(GetOffset(_storedCount - 1) - GetOffset(_storedCount - 2)) : 0;
+                _lastLineLength = _storedCount > 1 ? LimitLength(GetOffset(_storedCount - 1) - GetOffset(_storedCount - 2)) : 0;
                 if (_storedCount > 0)
                     _storedCount--;
             }
