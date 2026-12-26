@@ -2,7 +2,7 @@ using System.Windows.Input;
 
 namespace LogGrokX.Controls
 {
-    public class RoutedCommandToCommandBinding 
+    public class RoutedCommandToCommandBinding
     {
         public RoutedCommandToCommandBinding(RoutedCommand routedCommand, ICommand command)
         {
@@ -10,7 +10,7 @@ namespace LogGrokX.Controls
             Command = command;
         }
 
-        public RoutedCommand RoutedCommand { get;  }
+        public RoutedCommand RoutedCommand { get; }
 
         public ICommand Command { get; }
     }

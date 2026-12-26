@@ -14,7 +14,7 @@ using LogGrokX.Platform;
 
 namespace LogGrokX.Controls.ListControls
 {
-   public class MarkedLinesListView : BaseListView
+    public class MarkedLinesListView : BaseListView
     {
         private int _collectionChangeVersion;
 
@@ -24,7 +24,7 @@ namespace LogGrokX.Controls.ListControls
 
         public IEnumerable ReadonlySelectedItems
         {
-            get => (IEnumerable) GetValue(ReadonlySelectedItemsProperty);
+            get => (IEnumerable)GetValue(ReadonlySelectedItemsProperty);
             set => SetValue(ReadonlySelectedItemsProperty, value);
         }
 

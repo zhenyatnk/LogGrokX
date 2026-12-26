@@ -46,7 +46,7 @@ namespace LogGrokX.Data
         private Func<int, StringPoolBucket> _bucketFactory = size => new StringPoolBucket(size);
         public string Rent(int size)
         {
-            var pooledStringSize = size < 32 ?  32 : Pow2Roundup(size);
+            var pooledStringSize = size < 32 ? 32 : Pow2Roundup(size);
             var bucket = _buckets.GetOrAdd(pooledStringSize, _bucketFactory);
             return bucket.Rent();
         }
@@ -55,9 +55,9 @@ namespace LogGrokX.Data
         {
             if (returned.Length > MaxPooledStringSize)
                 return;
-            if (!_buckets.TryGetValue(returned.Length, out var bucket)) 
+            if (!_buckets.TryGetValue(returned.Length, out var bucket))
                 throw new InvalidOperationException();
-            
+
             bucket.Return(returned);
         }
 
@@ -66,8 +66,8 @@ namespace LogGrokX.Data
             var pooledStringSize = size < 32 ? 32 : Pow2Roundup(size);
             return _buckets.TryGetValue(pooledStringSize, out var bucket) ? bucket.PooledCount : 0;
         }
-        
-        private static int Pow2Roundup (int x)
+
+        private static int Pow2Roundup(int x)
         {
             --x;
             x |= x >> 1;
@@ -75,7 +75,7 @@ namespace LogGrokX.Data
             x |= x >> 4;
             x |= x >> 8;
             x |= x >> 16;
-            return x+1;
+            return x + 1;
         }
     }
 }

@@ -20,7 +20,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v2
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
@@ -34,13 +34,14 @@ jobs:
     - name: Setup MSBuild.exe
       uses: microsoft/setup-msbuild@v1.0.2
 
+    # Vulnerable packages are reported by the code_quality job, not by every build
     - name: Restore the application
-      run: dotnet restore
+      run: dotnet restore -p:NuGetAudit=false
       env:
         Configuration: ${{ matrix.configuration }}
         
     - name: Build
-      run: dotnet build --configuration ${{matrix.configuration}} --no-restore
+      run: dotnet build --configuration ${{matrix.configuration}} --no-restore -warnaserror
 
     - name: Test and publish reports
       uses: ./.github/actions/test-with-reports
@@ -49,13 +50,34 @@ jobs:
         artifact-name: test-results-${{ matrix.configuration }}
         no-build: 'true'
 
+  code_quality:
+
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    # NuGet audit covers direct and transitive packages and reports NU1901-NU1904
+    - name: Check packages for known vulnerabilities
+      run: dotnet restore -warnaserror -p:NuGetAuditMode=all
+
+    - name: Check formatting
+      if: ${{ !cancelled() }}
+      run: dotnet format LogGrokX.sln --verify-no-changes
+
   benchmark_smoke:
 
     runs-on: windows-latest
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Install .NET Core
       uses: actions/setup-dotnet@v4
@@ -72,7 +94,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
 
     - name: Install Inno Setup
       shell: pwsh

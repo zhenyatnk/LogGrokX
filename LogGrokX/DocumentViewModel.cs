@@ -41,7 +41,7 @@ namespace LogGrokX
         public DocumentViewModel(
             LineProvider lineProvider,
             LogModelFacade logModelFacade,
-            LogViewModel logViewModel, 
+            LogViewModel logViewModel,
             SearchViewModel searchViewModel,
             Selection markedLines,
             ColorRuleSet colorSettings,
@@ -53,16 +53,16 @@ namespace LogGrokX
             _desktop = desktop ?? throw new ArgumentNullException(nameof(desktop));
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             var logFileFilePath = logModelFacade.LogFile.FilePath;
-            
-            Title = 
-                Path.GetFileName(logFileFilePath) 
+
+            Title =
+                Path.GetFileName(logFileFilePath)
                     ?? throw new InvalidOperationException($"Invalid path: {logFileFilePath}");
 
             LogViewModel = logViewModel;
             SearchViewModel = searchViewModel;
             ColorSettings = colorSettings;
             FoldingState = foldingState;
-            
+
             SearchViewModel.CurrentLineChanged += lineNumber => NavigateTo(lineNumber);
             SearchViewModel.CurrentSearchChanged += regex => LogViewModel.HighlightRegex = regex;
             SearchViewModel.PropertyChanged += OnSearchViewModelPropertyChanged;
@@ -105,7 +105,7 @@ namespace LogGrokX
         internal DisplaySettingsMonitor DisplaySettings { get; }
 
         public string DocumentId { get; }
-    
+
         public event Action? MarkedLinesChanged;
 
         private void OnLinesGrown(int _)
@@ -116,7 +116,7 @@ namespace LogGrokX
             if (haveNewMarkedLines)
                 MarkedLinesChanged?.Invoke();
         }
-        
+
         public ICommand CopyPathToClipboardCommand { get; }
 
         public ICommand CopyFilenameToClipboardCommand { get; }
@@ -182,7 +182,7 @@ namespace LogGrokX
             if (e.PropertyName == nameof(SearchViewModel.CurrentSelectedMatchLines))
                 LogViewModel.SetSearchSelectedLines(SearchViewModel.CurrentSelectedMatchLines);
         }
-        
+
         public IEnumerable<(int number, string text)> MarkedLineViewModels
         {
             get
@@ -200,8 +200,8 @@ namespace LogGrokX
         internal Selection.SelectionSnapshot LoadedMarkedLineNumbers =>
             _isClosed ? default : _markedLines.CaptureSnapshot(0, _lineProvider.Count - 1);
 
-        public Selection MarkedLines => _markedLines;        
-        
+        public Selection MarkedLines => _markedLines;
+
         public string Title { get; }
 
         public LogViewModel LogViewModel { get; }
@@ -366,7 +366,7 @@ namespace LogGrokX
             get => _isCurrentDocument;
             set => SetAndRaiseIfChanged(ref _isCurrentDocument, value);
         }
-        
+
         public void Dispose() => CloseFile();
 
         public void CloseFile()

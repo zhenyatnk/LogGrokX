@@ -32,7 +32,7 @@ namespace LogGrokX.Filter
             if (!_dispatcher.CheckAccess()) throw new InvalidOperationException("UI thread access is required.");
             _filterSettings = filterSettings;
             _filterSettings.ExclusionsChanged += OnExclusionsChanged;
-            
+
             _indexer = indexer;
             _indexedFieldIndex = metaInformation.GetIndexedFieldIndexByName(fieldName);
             _indexer.ComponentAdded += OnNewComponentAdded;
@@ -121,8 +121,8 @@ namespace LogGrokX.Filter
 
         public ObservableCollection<ElementViewModel> Elements { get; }
 
-        public bool IsFilterApplied => 
-            _filterSettings.Exclusions.TryGetValue(_indexedFieldIndex, out var exclusionList) 
+        public bool IsFilterApplied =>
+            _filterSettings.Exclusions.TryGetValue(_indexedFieldIndex, out var exclusionList)
                 && exclusionList.Any();
 
         public DelegateCommand DeselectAllCommand =>

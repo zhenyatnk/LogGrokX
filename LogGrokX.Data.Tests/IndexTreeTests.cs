@@ -12,7 +12,7 @@ namespace LogGrokX.Data.Tests
         public void Smoke()
         {
             const int maxCount = 4000;
-            var indexTree = new IndexTree<int, TestIndexTreeLeaf>(16, 
+            var indexTree = new IndexTree<int, TestIndexTreeLeaf>(16,
                 i => new TestIndexTreeLeaf(i, 0));
             foreach (var value in Enumerable.Range(0, maxCount))
             {

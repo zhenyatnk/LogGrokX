@@ -6,7 +6,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 {
     internal readonly struct VisibleItem : IEquatable<VisibleItem>
     {
-        public VisibleItem(ListViewItem  element, int index, double upperBound, double lowerBound)
+        public VisibleItem(ListViewItem element, int index, double upperBound, double lowerBound)
         {
             Element = element;
             Index = index;
@@ -16,11 +16,11 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
         }
 
         public readonly ListViewItem Element;
-        
+
         public readonly int Index;
-        
+
         public readonly double UpperBound;
-        
+
         public readonly double LowerBound;
         public double Height => LowerBound - UpperBound;
 
@@ -53,7 +53,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         public bool Equals(VisibleItem other)
         {
-            return Element == other.Element && Index == other.Index 
+            return Element == other.Element && Index == other.Index
                 && UpperBound == other.UpperBound && LowerBound == other.LowerBound;
         }
     }

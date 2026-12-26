@@ -15,7 +15,7 @@ public class StringTokenizerTests
         Assert.AreEqual("a", tokens[0].ToString());
         Assert.AreEqual("b", tokens[1].ToString());
     }
-    
+
     [TestMethod]
     public void TailingCrLf()
     {

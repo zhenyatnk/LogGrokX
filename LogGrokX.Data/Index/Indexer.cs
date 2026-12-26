@@ -10,7 +10,7 @@ namespace LogGrokX.Data.Index;
 public class SubIndexer : IndexerBase
 {
     public SubIndexer(
-        ConcurrentDictionary<IndexKey, IndexKeyNum> keysToNumbers, ConcurrentDictionary<IndexKeyNum, IndexKey> numbersToKeys) 
+        ConcurrentDictionary<IndexKey, IndexKeyNum> keysToNumbers, ConcurrentDictionary<IndexKeyNum, IndexKey> numbersToKeys)
         : base(keysToNumbers, numbersToKeys)
     {
     }
@@ -18,7 +18,7 @@ public class SubIndexer : IndexerBase
     public void Add(IndexKeyNum keyNumber, int lineNumber)
     {
         var index = GetOrCreateIndex(keyNumber);
-            
+
         index.Add(lineNumber);
         OnLineAdded(lineNumber);
     }
@@ -33,8 +33,8 @@ public class Indexer : IndexerBase, IComponentIndexer
     private readonly LineKeyIndex _lineAndKeyIndex = new();
 
     private int _currentCount = 0;
-    public Indexer() 
-        : base(new ConcurrentDictionary<IndexKey, IndexKeyNum>(), 
+    public Indexer()
+        : base(new ConcurrentDictionary<IndexKey, IndexKeyNum>(),
             new ConcurrentDictionary<IndexKeyNum, IndexKey>())
     {
     }
@@ -50,9 +50,9 @@ public class Indexer : IndexerBase, IComponentIndexer
             keyNumber = AddNewKey(key);
 
         _lineAndKeyIndex.Add(keyNumber);
-            
+
         var index = GetOrCreateIndex(keyNumber);
-            
+
         index.Add(lineNumber);
         OnLineAdded(lineNumber);
     }
@@ -86,7 +86,7 @@ public class Indexer : IndexerBase, IComponentIndexer
 
         public int GetHashCode(IndexKey obj) => string.GetHashCode(obj.GetComponent(_index));
     }
-    
+
     private void UpdateComponents(IndexKey key)
     {
         for (var componentIndex = 0; componentIndex < key.ComponentCount; componentIndex++)

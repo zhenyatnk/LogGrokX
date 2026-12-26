@@ -17,7 +17,7 @@ namespace LogGrokX
 
         public static void Register(Container container)
         {
-            
+
             container.RegisterInstance(LoggerProvider);
             container.Register(Made.Of(
                 r => ServiceInfo.Of<NLogLoggerProvider>(),

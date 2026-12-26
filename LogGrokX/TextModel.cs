@@ -13,7 +13,7 @@ namespace LogGrokX;
 public class TextModel : IReadOnlyList<StringRange>
 {
     private const int CollapseToLines = 20;
-    
+
     private readonly List<StringRange>? _textLines;
     private readonly StringRange? _sourceText;
     // Reference to the original (not truncated by BigLineSize) text used for copying.
@@ -211,13 +211,13 @@ public class TextModel : IReadOnlyList<StringRange>
                 return result;
 
             foreach (var range in _originalHighlightRanges!)
-            foreach (var (collapsedStart, formattedStart, segmentLength) in segments!)
-            {
-                var start = Math.Max(range.start, formattedStart);
-                var end = Math.Min(range.start + range.length, formattedStart + segmentLength);
-                if (end > start)
-                    result.Add((collapsedStart + start - formattedStart, end - start, range.isWildcard));
-            }
+                foreach (var (collapsedStart, formattedStart, segmentLength) in segments!)
+                {
+                    var start = Math.Max(range.start, formattedStart);
+                    var end = Math.Min(range.start + range.length, formattedStart + segmentLength);
+                    if (end > start)
+                        result.Add((collapsedStart + start - formattedStart, end - start, range.isWildcard));
+                }
         }
         else
         {
@@ -478,8 +478,8 @@ public class TextModel : IReadOnlyList<StringRange>
         }
 
         foreach (var (offset, length) in embeddedXmlRanges)
-        foreach (var (open, close) in TextOperations.GetXmlElementRanges(source.AsSpan(offset, length)))
-            AddInterval(open + offset, close - open);
+            foreach (var (open, close) in TextOperations.GetXmlElementRanges(source.AsSpan(offset, length)))
+                AddInterval(open + offset, close - open);
 
         foreach (var (offset, length, kind) in structuredRanges)
         {
@@ -620,6 +620,6 @@ public class TextModel : IReadOnlyList<StringRange>
 
     public override string ToString()
     {
-        return _sourceText?.ToString() ?? "<null>" ;
+        return _sourceText?.ToString() ?? "<null>";
     }
 }

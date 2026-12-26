@@ -13,7 +13,7 @@ namespace LogGrokX.Data
         private readonly Task _loadingTask;
         private readonly CancellationTokenSource _cancellationTokenSource;
         private int _disposed;
-        private const int BufferSize = 1024*1024;
+        private const int BufferSize = 1024 * 1024;
 
         public Loader(
             LogFile logFile,
@@ -24,7 +24,7 @@ namespace LogGrokX.Data
             var loaderImpl = new LoaderImpl(BufferSize, lineProcessor);
             _cancellationTokenSource = new CancellationTokenSource();
             var cancellationToken = _cancellationTokenSource.Token;
-            
+
             Trace.TraceInformation($"Start loading {logFile.FilePath}.");
             var timeStamp = DateTime.Now;
             _loadingTask = Task.Run(() =>

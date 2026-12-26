@@ -43,8 +43,13 @@ public sealed class ConfirmationWindowTests
     {
         var owner = new Window
         {
-            Left = -10000, Top = -10000, Width = 300, Height = 200,
-            ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual
+            Left = -10000,
+            Top = -10000,
+            Width = 300,
+            Height = 200,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.Manual
         };
         var closed = false;
         var ask = true;
@@ -79,7 +84,9 @@ public sealed class ConfirmationWindowTests
     {
         var dialog = new ConfirmationWindow("Title", "Discard changes?", "Discard")
         {
-            Left = -10000, Top = -10000, ShowActivated = false,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false,
             WindowStartupLocation = WindowStartupLocation.Manual
         };
         dialog.Resources.MergedDictionaries.Add(new ThemesDictionary { Theme = theme });
@@ -118,7 +125,8 @@ public sealed class ConfirmationWindowTests
             try { action(); }
             catch (Exception exception) { error = exception; }
             finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(30)), "The dialog did not close.");

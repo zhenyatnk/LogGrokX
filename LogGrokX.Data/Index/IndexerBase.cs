@@ -41,8 +41,8 @@ public abstract class IndexerBase : IDisposable
     internal IEnumerable<KeyValuePair<IndexKeyNum, IndexTree<int, SimpleLeaf<int>>>> GetIndices() => Indices;
 
     public IndexTree<int, SimpleLeaf<int>> GetIndex(IndexKeyNum key) => Indices[key];
-    
-    
+
+
     public int GetIndexCountForComponent(int componentIndex, string componentValue)
     {
         var version = Volatile.Read(ref _keyVersion);

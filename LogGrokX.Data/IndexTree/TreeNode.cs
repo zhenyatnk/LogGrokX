@@ -6,7 +6,7 @@ using LogGrokX.Data.Index;
 
 namespace LogGrokX.Data.IndexTree
 {
-    public class TreeNode<T, TLeaf> : LeafOrNode<T, TLeaf> 
+    public class TreeNode<T, TLeaf> : LeafOrNode<T, TLeaf>
         where TLeaf : class, ILeaf<T, TLeaf>, ITreeNode<T>, IEnumerable<T>
         where T : IComparable<T>
     {
@@ -16,19 +16,19 @@ namespace LogGrokX.Data.IndexTree
         public TreeNode(int nodeCapacity, LeafOrNode<T, TLeaf> first, LeafOrNode<T, TLeaf> second)
         {
             Debug.Assert(nodeCapacity > 1);
-            _subNodes = new List<LeafOrNode<T, TLeaf>>(nodeCapacity) {first, second};
+            _subNodes = new List<LeafOrNode<T, TLeaf>>(nodeCapacity) { first, second };
             Volatile.Write(ref _count, 2);
         }
 
         private TreeNode(int nodeCapacity, LeafOrNode<T, TLeaf> first)
         {
             Debug.Assert(nodeCapacity > 1);
-            _subNodes = new List<LeafOrNode<T, TLeaf>>(nodeCapacity) {first};
+            _subNodes = new List<LeafOrNode<T, TLeaf>>(nodeCapacity) { first };
             Volatile.Write(ref _count, 1);
         }
 
         internal LeafOrNode<T, TLeaf> LastSubNode => _subNodes[^1];
-        
+
         public TreeNode<T, TLeaf>? TryAdd(LeafOrNode<T, TLeaf> node)
         {
             if (_subNodes.Count < _subNodes.Capacity)
@@ -38,7 +38,7 @@ namespace LogGrokX.Data.IndexTree
             }
             else
                 return new TreeNode<T, TLeaf>(_subNodes.Capacity, node);
-            
+
             return null;
         }
 
@@ -61,13 +61,13 @@ namespace LogGrokX.Data.IndexTree
         {
             var found = _subNodes.BinarySearch(0, Volatile.Read(ref _count), index,
                 static (leafOrNode, t) => leafOrNode.MinIndex.CompareTo(t));
-            
+
             // When i is < 0, ~i is index of the first element, which MinIndex is greater than index.
             // Since we need last element with MinIndex < index, the result is (~i - 1)
             var subNodeIndex = found >= 0 ? found : ~found - 1;
             return _subNodes[subNodeIndex];
         }
-        
+
         public override T FirstValue => _subNodes[0].FirstValue;
         public override int MinIndex => _subNodes[0].MinIndex;
     }

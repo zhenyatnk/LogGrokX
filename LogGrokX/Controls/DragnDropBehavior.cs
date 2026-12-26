@@ -15,7 +15,7 @@ namespace LogGrokX.Controls
             if (dataObject.ContainsFileDropList())
                 return GetFilesFromDropList(dataObject);
 
-           
+
             return Enumerable.Empty<string>();
         }
 
@@ -52,10 +52,10 @@ namespace LogGrokX.Controls
     public static class DragnDropBehavior
     {
         public static RoutedEvent FileDroppedEvent = EventManager.RegisterRoutedEvent(
-            "FileDropped", 
+            "FileDropped",
             RoutingStrategy.Bubble,
-            typeof(FileDroppedEventArgs), 
-            typeof(DragnDropBehavior)) ;
+            typeof(FileDroppedEventArgs),
+            typeof(DragnDropBehavior));
 
         public static DependencyProperty AllowDrop = DependencyProperty.RegisterAttached(
             nameof(AllowDrop),
@@ -63,7 +63,7 @@ namespace LogGrokX.Controls
             typeof(DragnDropBehavior),
             new PropertyMetadata(false, OnAllowDropChanged));
 
-        public static bool GetAllowDrop(UIElement element) => (bool) element.GetValue(AllowDrop);
+        public static bool GetAllowDrop(UIElement element) => (bool)element.GetValue(AllowDrop);
 
         public static void SetAllowDrop(UIElement element, bool value) => element.SetValue(AllowDrop, value);
 
@@ -72,36 +72,36 @@ namespace LogGrokX.Controls
             typeof(ICommand),
             typeof(DragnDropBehavior),
             new PropertyMetadata(null, OnDropCommandChanged));
-        
-        public static ICommand GetDropCommand(UIElement element) => (ICommand) element.GetValue(DropCommand);
+
+        public static ICommand GetDropCommand(UIElement element) => (ICommand)element.GetValue(DropCommand);
 
         public static void SetDropCommand(UIElement element, ICommand value) => element.SetValue(DropCommand, value);
 
-        private static void OnAllowDropChanged(DependencyObject d, DependencyPropertyChangedEventArgs  args)
+        private static void OnAllowDropChanged(DependencyObject d, DependencyPropertyChangedEventArgs args)
         {
-            var value = (bool) args.NewValue;
+            var value = (bool)args.NewValue;
             var element = (UIElement)d;
             element.AllowDrop = value;
-            
+
             if (value)
                 element.Drop += OnDropped;
             else
                 element.Drop -= OnDropped;
         }
-        
+
         private static void OnDropCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs args)
         {
             var element = (UIElement)d;
-            
+
             var handler = new RoutedEventHandler((_, args) => OnDropEventArrived(element, args));
-            
+
             if (args.NewValue == null)
                 element.RemoveHandler(FileDroppedEvent, handler);
-            else 
+            else
                 element.AddHandler(FileDroppedEvent, handler);
         }
-        
-        private static void OnDropEventArrived(UIElement element, RoutedEventArgs  args)
+
+        private static void OnDropEventArrived(UIElement element, RoutedEventArgs args)
         {
             var arguments = (FileDroppedEventArgs)args;
             var command = GetDropCommand(element);
@@ -109,9 +109,9 @@ namespace LogGrokX.Controls
             command.Execute(arguments.Files);
         }
 
-        private static void OnDropped(object source,  DragEventArgs args)
+        private static void OnDropped(object source, DragEventArgs args)
         {
-            var element = (UIElement) source;
+            var element = (UIElement)source;
             if (!(args.Data is DataObject dataObject)) return;
             var files = dataObject.GetFiles().ToList();
             if (files.Any())

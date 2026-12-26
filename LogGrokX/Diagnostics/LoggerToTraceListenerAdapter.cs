@@ -13,19 +13,19 @@ namespace LogGrokX.Diagnostics
         public LoggerToTraceListenerAdapter() : base("Logger")
         {
         }
-        
+
         public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? msg)
         {
-            
-            
+
+
             var message = msg ?? "<null message>";
 
             var tracingType = new StackFrame(3, false).GetMethod()?.DeclaringType;
-                var callerName = tracingType?.Name.StartsWith("<>") is true ? 
-                tracingType.FullName?.Split('.').Last() : tracingType?.Name;
-            
+            var callerName = tracingType?.Name.StartsWith("<>") is true ?
+            tracingType.FullName?.Split('.').Last() : tracingType?.Name;
+
             var logger = Logger.Get(callerName);
-            
+
             if (Filter != null && !Filter.ShouldTrace(eventCache, source, eventType, id, message, null, null, null))
                 return;
 

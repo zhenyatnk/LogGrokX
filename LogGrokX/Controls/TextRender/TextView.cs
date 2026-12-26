@@ -43,7 +43,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
                 CollapsibleLines[i] = depth > 0;
             }
         }
-        
+
         public readonly CollapsibleRegionsMachine CollapsibleRegionsMachine;
         public readonly bool[] CollapsibleLines;
         public bool IsCollapsible(int index) => (uint)index < (uint)CollapsibleLines.Length && CollapsibleLines[index];
@@ -64,7 +64,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     private readonly TextControl _textControl;
     private GuideLinesControl? _guideLinesControl;
-    
+
     private double _cachedWidth;
     private double _cachedFontSize;
     private TextModel? _cachedTextModel;
@@ -115,7 +115,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     #region TextModel property
 
     public static readonly DependencyProperty TextModelProperty = DependencyProperty.Register(
-        "TextModel", typeof(TextModel), typeof(TextView), 
+        "TextModel", typeof(TextModel), typeof(TextView),
         new FrameworkPropertyMetadata(null,
             FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure,
             OnTextModelChanged));
@@ -128,27 +128,27 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     private HashSet<int>? GetCollapsedLines()
     {
-        if (SharedFoldingState is not { } sharedState || TextModel is not { } textModel) 
+        if (SharedFoldingState is not { } sharedState || TextModel is not { } textModel)
             return null;
-        
-        if (sharedState[textModel.UniqueId] is { } settings) 
+
+        if (sharedState[textModel.UniqueId] is { } settings)
             return settings;
-        
+
         if (textModel is not
             {
-                CollapsibleRanges: {} collapsibleRanges,
+                CollapsibleRanges: { } collapsibleRanges,
                 Count: var totalLineCount
             })
             return null;
 
         return sharedState.GetDefaultSettings(collapsibleRanges, totalLineCount);
     }
-    
+
     private static void OnTextModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not TextView textView)
             return;
-        
+
         textView.ResetText();
 
         textView.SetCollapsibleRanges(textView.TextModel?.CollapsibleRanges);
@@ -174,7 +174,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             count,
             collapsibleRangesArray,
             GetCollapsedLines);
-        
+
         _outlineData.CollapsibleRegionsMachine.Changed += () =>
         {
             _isCollapsibleStateDirty = true;
@@ -325,10 +325,10 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     #endregion
 
     #region TransientSettings property
-    
+
     public static readonly DependencyProperty SharedFoldingStateProperty = DependencyProperty.RegisterAttached(
-        "SharedFoldingState", typeof(TextViewSharedFoldingState), typeof(TextView), 
-            new FrameworkPropertyMetadata(default(TextViewSharedFoldingState), 
+        "SharedFoldingState", typeof(TextViewSharedFoldingState), typeof(TextView),
+            new FrameworkPropertyMetadata(default(TextViewSharedFoldingState),
                 FrameworkPropertyMetadataOptions.Inherits,
                 static (d, _) => (d as TextView)?.OnSharedFoldingStatePropertyChanged()));
 
@@ -343,11 +343,11 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     }
 
     private TextViewSharedFoldingState? SharedFoldingState => GetSharedFoldingState(this);
-    
+
     #endregion
 
     public static readonly DependencyProperty FoldingManagerProperty = DependencyProperty.Register(
-        "FoldingManager", typeof(FoldingManager), typeof(TextView), 
+        "FoldingManager", typeof(FoldingManager), typeof(TextView),
         new FrameworkPropertyMetadata(default(FoldingManager)));
 
     public FoldingManager? FoldingManager
@@ -355,7 +355,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         get => (FoldingManager?)GetValue(FoldingManagerProperty);
         set => SetValue(FoldingManagerProperty, value);
     }
-    
+
     public TextView()
     {
         _textControl = new TextControl(this);
@@ -383,7 +383,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         ForegroundProperty.OverrideMetadata(typeof(TextView), new FrameworkPropertyMetadata(null,
             FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.Inherits,
             static (d, _) => (d as TextView)?._textControl.InvalidateVisual()));
-        
+
         void CopySelectedTextHandler(object sender, ExecutedRoutedEventArgs args)
         {
             var view = (TextView)sender;
@@ -422,9 +422,9 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     internal Rect? GetClippingRect()
     {
         _clippingRectProvider ??= ClippingRectProviderBehavior.GetClippingRectProvider(this);
-        if (_clippingRectProvider is not {} clippingRectProvider)
+        if (_clippingRectProvider is not { } clippingRectProvider)
             return null;
-        
+
         return ClippingRectProviderBehavior.GetClippingRect(clippingRectProvider, this);
     }
 
@@ -443,7 +443,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
                           (double.IsPositiveInfinity(_cachedWidth) || _cachedWidth - constraint.Width > 1024);
         if (_textLines == null || _cachedTextModel != text || _cachedWidth < constraint.Width ||
             trimToWidth || _isCollapsibleStateDirty || Math.Abs(_cachedFontSize - FontSize) > 0.001)
-        { 
+        {
             var canReuseTextLines = _textLines != null && _cachedTextModel == text &&
                                     _cachedWidth.Equals(constraint.Width) &&
                                     Math.Abs(_cachedFontSize - FontSize) <= 0.001 &&
@@ -482,7 +482,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         PerfProbe.RecordTextMeasure(perfStart);
         return measuredSize;
     }
-    
+
     protected override Size ArrangeOverride(Size arrangeBounds)
     {
         if (_textLines == null) return arrangeBounds;
@@ -550,7 +550,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     {
         if (_textLines == null || TextModel is not { } textModel)
             throw new InvalidOperationException();
-        
+
         double verticalPosition = 0;
         var pixelsPerDip = (float)VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var offsets = _textControl.LineOffsets;
@@ -560,7 +560,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         outlineData.ChildrenRectangles.Clear();
         outlineData.GuideRectangles.Clear();
         outlineData.VisibleOutlines.Clear();
-        
+
         for (var i = firstLine; i < lastLine; i++)
         {
             if (offsets != null)
@@ -576,7 +576,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             {
                 var rect = new Rect(0, yCenter - ExpanderSize / 2, ExpanderSize, ExpanderSize);
                 if (clippingRect == null ||
-                    clippingRect is {} clip 
+                    clippingRect is { } clip
                         && (rect.IntersectsWith(clip) || clip.Contains(rect) || rect.Contains(clip)))
                 {
                     outlineData.ChildrenRectangles[index] = rect;
@@ -614,7 +614,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             }
         }
     }
-    
+
     private void ResetText()
     {
         _textControl.ClearAltHover();
@@ -682,7 +682,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     private static StringRange TrimVeryLongLine(StringRange stringRange)
     {
-        return stringRange.Length <= MaxLineLength ? stringRange : 
+        return stringRange.Length <= MaxLineLength ? stringRange :
             StringRange.FromString(stringRange.Span[..MaxLineLength].ToString() + "...");
     }
 
@@ -768,7 +768,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         _textControl.InvalidateVisual();
         if (_outlineData == null)
             return;
-        
+
         InvalidateArrange();
     }
 
@@ -845,10 +845,10 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     {
         if (TextModel is not
             {
-                CollapsibleRanges: {} collapsibleRanges,
+                CollapsibleRanges: { } collapsibleRanges,
                 Count: var totalLineCount
             } ||
-            SharedFoldingState is not {} sharedFoldingState)
+            SharedFoldingState is not { } sharedFoldingState)
             return;
         var defaultSettings = sharedFoldingState.GetDefaultSettings(collapsibleRanges, totalLineCount);
         _suppressFoldingNotification = true;

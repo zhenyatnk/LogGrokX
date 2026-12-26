@@ -31,7 +31,7 @@ namespace LogGrokX
             Localization.Strings.Get("ToggleMarks"), "Mark lines", typeof(UIElement),
             new InputGestureCollection { new KeyGesture(Key.Space) });
 
-        public static void ToggleMarksHandler(IEnumerable<ILineMark> items) 
+        public static void ToggleMarksHandler(IEnumerable<ILineMark> items)
         {
             var existsUnMarked = false;
             foreach (var item in items)

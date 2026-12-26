@@ -6,11 +6,11 @@ using System.Text.RegularExpressions;
 namespace LogGrokX.Data
 {
     public static class MatchSurgery
-    { 
+    {
         private static readonly Func<Match, int[][]> GetMatchesDelegate =
             GetGetFieldDelegate<Match, int[][]>(
                 typeof(Match).GetField("_matches", BindingFlags.NonPublic | BindingFlags.Instance));
-        
+
         private static readonly Func<Match, int[]> GetMatchCountDelegate =
             GetGetFieldDelegate<Match, int[]>(
                 typeof(Match).GetField("_matchcount", BindingFlags.NonPublic | BindingFlags.Instance));
@@ -21,12 +21,12 @@ namespace LogGrokX.Data
 
             ParameterExpression sourceParameter =
                 Expression.Parameter(typeof(TSource), "source");
- 
+
             MemberExpression fieldExpression = Expression.Field(sourceParameter, fieldInfo);
 
             LambdaExpression lambda =
                 Expression.Lambda(typeof(Func<TSource, TValue>), fieldExpression, sourceParameter);
- 
+
             return (Func<TSource, TValue>)lambda.Compile();
         }
         public static int[][] GetCaptures(Match match)

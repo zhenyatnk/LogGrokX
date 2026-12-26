@@ -15,9 +15,9 @@ namespace LogGrokX.Search
     public class SearchAutocompleteCache
     {
         private const int MaxAutocompleteItems = 1024;
-        
+
         private readonly string _cacheFileName;
-        
+
         private readonly List<AutocompleteItem> _items = new();
         public IEnumerable<string> Items => _items.Select(v => v.Value);
 
@@ -30,7 +30,7 @@ namespace LogGrokX.Search
             {
                 if (!File.Exists(_cacheFileName)) return;
                 using var stream = File.OpenRead(_cacheFileName);
-                _items = JsonSerializer.Deserialize<List<AutocompleteItem>>(stream) 
+                _items = JsonSerializer.Deserialize<List<AutocompleteItem>>(stream)
                          ?? new List<AutocompleteItem>();
             }
             catch (Exception)
@@ -38,7 +38,7 @@ namespace LogGrokX.Search
                 // ignored
             }
         }
-        
+
         public void Save()
         {
             try
@@ -52,7 +52,7 @@ namespace LogGrokX.Search
                 // ignored
             }
         }
-        
+
         public void Add(string value)
         {
             var now = DateTime.UtcNow;
@@ -64,11 +64,11 @@ namespace LogGrokX.Search
             else
             {
                 var existing = _items[existingItemIndex];
-                
+
                 var currentCount = existing.UseCount;
-                _items[existingItemIndex] = new AutocompleteItem { Value=value, LastUsed = now, UseCount = currentCount + 1 };
-            }            
-            
+                _items[existingItemIndex] = new AutocompleteItem { Value = value, LastUsed = now, UseCount = currentCount + 1 };
+            }
+
             _items.Sort((x, y) =>
             {
                 var useCountComparison = -x.UseCount.CompareTo(y.UseCount);
@@ -77,7 +77,7 @@ namespace LogGrokX.Search
 
             while (_items.Count > MaxAutocompleteItems)
             {
-                _items.RemoveAt(_items.Count -1);
+                _items.RemoveAt(_items.Count - 1);
             }
         }
     }

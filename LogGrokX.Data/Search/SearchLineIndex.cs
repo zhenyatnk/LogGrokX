@@ -6,8 +6,8 @@ namespace LogGrokX.Data.Search
 {
     public class SearchLineIndex : IItemProvider<int>
     {
-        private readonly IndexTree<int, SimpleLeaf<int>> _searchResult 
-            = new(32, 
+        private readonly IndexTree<int, SimpleLeaf<int>> _searchResult
+            = new(32,
                 value => new SimpleLeaf<int>(value, 0));
 
         private readonly ILineIndex _sourceLineIndex;

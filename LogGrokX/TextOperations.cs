@@ -46,7 +46,7 @@ namespace LogGrokX
         }
         private static string FormatLongString(string source, TextOptions settings)
         {
-            var lines = 
+            var lines =
                 source.Split(Environment.NewLine);
 
             if (lines.Length == 1 && lines[0].Length <= settings.BigLineSize)
@@ -63,7 +63,7 @@ namespace LogGrokX
                 }
                 else
                 {
-                    if(settings.BigLine == ViewSettings.ViewBigLine.Break)
+                    if (settings.BigLine == ViewSettings.ViewBigLine.Break)
                     {
                         sb.Append(BreakLongString(line, settings));
                     }
@@ -73,7 +73,7 @@ namespace LogGrokX
                         sb.Append(Ellipsis);
                     }
                 }
-                
+
                 if (idx != lines.Length - 1)
                     sb.Append(Environment.NewLine);
             }
@@ -86,9 +86,9 @@ namespace LogGrokX
             var sb = new StringBuilder();
             for (var i = 0; i <= source.Length / settings.BigLineSize; ++i)
             {
-                if (i != 0 )
+                if (i != 0)
                     sb.Append("\n");
-                if(i * settings.BigLineSize + settings.BigLineSize < source.Length)
+                if (i * settings.BigLineSize + settings.BigLineSize < source.Length)
                     sb.Append(source.AsSpan(i * settings.BigLineSize, settings.BigLineSize));
                 else
                     sb.Append(source.AsSpan(i * settings.BigLineSize));
@@ -148,7 +148,7 @@ namespace LogGrokX
 
             return result;
         }
-        
+
         public static IEnumerable<(int start, int length)> GetBracedGroups(ReadOnlySpan<char> sourceText)
         {
             return GetGroups(sourceText, '{', '}');
@@ -175,7 +175,7 @@ namespace LogGrokX
 
                 offset = openBraceIndex + 1;
                 text = sourceText[offset..];
-                
+
                 while (counter >= 0)
                 {
                     var localNextBraceIndex = text.IndexOfAny(openBrace, closeBrace);
@@ -216,7 +216,7 @@ namespace LogGrokX
             return FormatInlineJsonCore(text, jsonIntervals, 0);
         }
 
-        private static string FormatInlineJsonCore(ReadOnlySpan<char> text, ReadOnlySpan<(int start, int length)> jsonIntervals, 
+        private static string FormatInlineJsonCore(ReadOnlySpan<char> text, ReadOnlySpan<(int start, int length)> jsonIntervals,
             int startOffset, bool isFirstInterval = true)
         {
             if (jsonIntervals.Length == 0)
@@ -224,16 +224,16 @@ namespace LogGrokX
 
             var firstStart = jsonIntervals[0].start - startOffset;
             var firstLength = jsonIntervals[0].length;
-            
+
             StringBuilder stringBuilder = new();
             stringBuilder.Append(text[..firstStart]);
-            
+
             if (!isFirstInterval)
                 stringBuilder.Append(Environment.NewLine);
 
             stringBuilder.Append(FormatJsonText(text.Slice(firstStart, firstLength).ToString()));
             stringBuilder.Append(FormatInlineJsonCore(
-                text[(firstStart + firstLength)..], 
+                text[(firstStart + firstLength)..],
                 jsonIntervals[1..], firstStart + firstLength + startOffset, false));
             return stringBuilder.ToString();
         }
@@ -925,8 +925,11 @@ namespace LogGrokX
             using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true });
             var memoryStream = new MemoryStream();
             using (var writer = new Utf8JsonWriter(memoryStream,
-                       new JsonWriterOptions { Indented = true,
-                                               Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+                       new JsonWriterOptions
+                       {
+                           Indented = true,
+                           Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                       }))
             {
                 doc.WriteTo(writer);
             }

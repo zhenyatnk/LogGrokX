@@ -14,7 +14,7 @@ public static class ClippingRectProviderBehavior
         "ClippingRectProvider", typeof(FrameworkElement), typeof(ClippingRectProviderBehavior),
         new FrameworkPropertyMetadata(default(FrameworkElement),
             FrameworkPropertyMetadataOptions.Inherits, ClippingRectProviderChanged));
-   
+
     public static Rect GetClippingRect(FrameworkElement container, FrameworkElement element)
     {
         var elementRect = new Rect(0, 0, element.ActualWidth, element.ActualHeight);
@@ -56,7 +56,7 @@ public static class ClippingRectProviderBehavior
             {
                 using var changedRects =
                     new PooledList<(int, (Rect, WeakReference<IClippingRectChangesAware>))>();
-                
+
                 using var toDelete = new PooledList<int>();
 
                 foreach (var (code, (rect, weakRef)) in subscriptionList)
@@ -88,7 +88,7 @@ public static class ClippingRectProviderBehavior
             Subscriptions[containerElement.GetHashCode()] = subscriptionList;
         }
 
-        var clippingRect = GetClippingRect(containerElement, targetElement);  
+        var clippingRect = GetClippingRect(containerElement, targetElement);
         subscriptionList[targetObject.GetHashCode()] =
             (clippingRect,
                 new WeakReference<IClippingRectChangesAware>(targetObject));

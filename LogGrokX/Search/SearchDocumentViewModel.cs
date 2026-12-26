@@ -27,13 +27,13 @@ namespace LogGrokX.Search
         private readonly LogGridModel _gridModel;
         private SearchPattern _searchPattern;
         private bool[] _matchBuckets = Array.Empty<bool>();
-        
+
         public Action<int>? NavigateToIndexRequested { get; set; }
 
         private readonly object _cancellationTokenSourceLock = new();
         private CancellationTokenSource? _currentSearchCancellationTokenSource;
         private readonly FilterSettings _filterSettings;
-     
+
         private SubIndexer? _currentSearchIndexer;
         private IIndexedLinesProvider? _currentFilteredResults;
         private int? _currentItemIndex;
@@ -56,7 +56,7 @@ namespace LogGrokX.Search
             TextViewSharedFoldingState foldingState,
             DisplaySettingsMonitor displaySettings, BulkOperationService bulkOperations)
         {
-            
+
             _displaySettings = displaySettings;
             BulkOperations = bulkOperations ?? throw new ArgumentNullException(nameof(bulkOperations));
             _gridModel = gridModel;
@@ -146,16 +146,16 @@ namespace LogGrokX.Search
         }
 
         public ColumnSettings ColumnSettings { get; }
-        
+
         public TextViewSharedFoldingState FoldingState { get; }
-        
+
         public string Title => $"{SearchPattern.Pattern} ({Lines.Count})";
 
         public NavigateToLineRequest NavigateToLineRequest { get; } = new();
 
-        public GrowingLogLinesCollection Lines { get; } = 
+        public GrowingLogLinesCollection Lines { get; } =
             new(new List<ItemViewModel>(), new List<ItemViewModel>());
-        
+
         public LogGridModel CustomView => _gridModel;
 
         public SearchPattern SearchPattern
@@ -206,7 +206,7 @@ namespace LogGrokX.Search
             get;
             private set;
         }
-        
+
         public void Dispose()
         {
             BulkOperations.Cancel(this);
@@ -221,7 +221,7 @@ namespace LogGrokX.Search
                 _currentSearchCancellationTokenSource = null;
             }
         }
-        
+
         private void StartSearch()
         {
             lock (_cancellationTokenSourceLock)
@@ -229,7 +229,7 @@ namespace LogGrokX.Search
                 if (_currentSearchCancellationTokenSource != null &&
                     _currentSearchCancellationTokenSource.IsCancellationRequested)
                     return;
-                
+
                 _currentSearchCancellationTokenSource?.Cancel();
                 _currentSearchCancellationTokenSource?.Dispose();
             }
@@ -240,7 +240,7 @@ namespace LogGrokX.Search
             SearchProgress = 0;
             IsIndeterminateProgress = true;
             CurrentItemIndex = null;
-            
+
             (int StartLine, int EndLine)? lineRange = null;
             if (_filterSettings.TimeRange is { } timeRange)
                 lineRange = _timeIndex.FindLineRange(timeRange.From, timeRange.To);
@@ -310,12 +310,12 @@ namespace LogGrokX.Search
 
             return new VirtualList<(int originalLogLineNumber, string str), ItemViewModel>(
                     filteredLineWithOriginalLineNumber, indexAndString =>
-                        new LineViewModel(indexAndString.originalLogLineNumber, indexAndString.str, lineParser, 
+                        new LineViewModel(indexAndString.originalLogLineNumber, indexAndString.str, lineParser,
                             _markedLines, _transformationPerformer, _displaySettings,
                             valueMappersResolver: mapper => mapper.ForFields(fieldNames),
                             decodedParts: _decodedParts, isReadUnavailable: _logModelFacade.HasReadError));
-        } 
-        
+        }
+
         private static readonly TimeSpan ProgressDelay = TimeSpan.FromMilliseconds(500);
         private long _progressShownAt;
 
@@ -408,7 +408,7 @@ namespace LogGrokX.Search
         {
             if (_currentSearchIndexer == null || _currentSearchLineIndex == null)
                 return;
-            
+
             var currentItemIndex = CurrentItemIndex;
             var originalLineIndex = currentItemIndex switch
             {
@@ -418,14 +418,14 @@ namespace LogGrokX.Search
 
             var foundLines = GetLineCollection(
                 _currentSearchIndexer, _currentSearchLineIndex, _filterSettings.Exclusions);
-            
+
             Lines.Reset(new List<ItemViewModel>(), foundLines);
             MatchBuckets = BuildBuckets();
             InvokePropertyChanged(nameof(MatchCounterText));
             InvokePropertyChanged(nameof(CurrentMatchLine));
 
             if (originalLineIndex is not { } index) return;
-            
+
             var nearestIndex = GetResultIndexByOriginalLine(index);
             if (nearestIndex < 0 || nearestIndex >= Lines.Count)
                 CurrentItemIndex = null;

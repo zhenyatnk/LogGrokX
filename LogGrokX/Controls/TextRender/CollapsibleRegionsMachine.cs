@@ -19,7 +19,7 @@ public abstract class Expandable : Outline
 {
     private readonly int _index;
     private readonly Action<int> _toggle;
- 
+
     protected Expandable(int index, Action<int> toggle)
     {
         _index = index;
@@ -29,19 +29,19 @@ public abstract class Expandable : Outline
     public void Toggle()
     {
         _toggle(_index);
-    }   
+    }
 }
 
 public sealed class ExpandedUpper : Expandable
 {
-    public ExpandedUpper(int index, Action<int> toggle) 
+    public ExpandedUpper(int index, Action<int> toggle)
         : base(index, toggle)
     {
     }
 }
 public sealed class ExpandedLower : Expandable
 {
-    public ExpandedLower(int index, Action<int> toggle) 
+    public ExpandedLower(int index, Action<int> toggle)
         : base(index, toggle)
     {
     }

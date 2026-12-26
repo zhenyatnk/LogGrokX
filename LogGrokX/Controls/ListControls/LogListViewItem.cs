@@ -13,7 +13,7 @@ namespace LogGrokX.Controls.ListControls
         {
             SetFocus();
         }
-        
+
         protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
         {
             SetFocus();

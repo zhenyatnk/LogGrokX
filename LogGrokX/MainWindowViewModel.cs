@@ -53,15 +53,15 @@ namespace LogGrokX
         public MergedViewModel MergedViewModel { get; }
 
         public BulkOperationService BulkOperations { get; }
-        
+
         public ICommand OpenFileCommand { get; }
 
         public ICommand OnDocumentCloseCommand { get; }
 
         public ICommand DropCommand { get; }
 
-        public MainWindowViewModel(ApplicationSettings applicationSettings, 
-            SearchAutocompleteCache searchAutocompleteCache, 
+        public MainWindowViewModel(ApplicationSettings applicationSettings,
+            SearchAutocompleteCache searchAutocompleteCache,
             SavedSearchPatternStore savedSearchPatternStore,
             IThemeService themeService,
             TimelinePlacementService timelinePlacementService,
@@ -139,15 +139,15 @@ namespace LogGrokX
             set
             {
                 if (_currentDocument == value) return;
-                
+
                 if (_currentDocument != null)
                     _currentDocument.IsCurrentDocument = false;
-                
+
                 _currentDocument = value;
-                
+
                 if (_currentDocument != null)
                     _currentDocument.IsCurrentDocument = true;
-                
+
                 InvokePropertyChanged();
             }
         }
@@ -465,7 +465,7 @@ namespace LogGrokX
 
             ShowScratchPad?.Invoke(this, new EventArgs());
         }
-        
+
         private void OpenFiles(IEnumerable<string> files)
         {
             foreach (var file in files)
@@ -570,7 +570,7 @@ namespace LogGrokX
         }
 
         public event EventHandler? ShowScratchPad;
-        
+
         public object? GetContent(string contentId)
         {
             return contentId == Constants.MarkedLinesContentId ? MarkedLinesViewModel : null;

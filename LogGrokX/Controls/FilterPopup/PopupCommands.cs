@@ -5,7 +5,7 @@ namespace LogGrokX.Controls.FilterPopup
 {
     public static class PopupCommands
     {
-        public static ICommand Close  = new DelegateCommand(
+        public static ICommand Close = new DelegateCommand(
             popup => ((Popup)popup).IsOpen = false,
             popup => (popup as Popup)?.IsOpen is true);
     }

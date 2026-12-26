@@ -18,7 +18,7 @@ namespace LogGrokX.Data
         private readonly int _timeGroupNumber;
         private readonly string _timeFormat;
 
-        public RegexBasedLineParser(LogMetaInformation logMetaInformation, 
+        public RegexBasedLineParser(LogMetaInformation logMetaInformation,
             bool onlyIndexed = false)
         {
             var lineRegex = logMetaInformation.LineRegex;
@@ -58,7 +58,7 @@ namespace LogGrokX.Data
                 return false;
 
             var index = 0;
-            
+
             var lastComponentStart = 0;
             var lastComponentLength = 0;
 
@@ -71,7 +71,7 @@ namespace LogGrokX.Data
                 if (cap != null && matchCount > 0)
                 {
                     var componentStartIndex = cap[0];
-                    var componentLength =  cap[1];
+                    var componentLength = cap[1];
 
                     lastComponentStart = componentStartIndex - beginning;
                     lastComponentLength = componentLength;

@@ -4,7 +4,7 @@ using LogGrokX.Data.IndexTree;
 
 namespace LogGrokX.Data.Tests
 {
-    public sealed class TestIndexTreeLeaf : LeafOrNode<int, TestIndexTreeLeaf >, ILeaf<int, TestIndexTreeLeaf>
+    public sealed class TestIndexTreeLeaf : LeafOrNode<int, TestIndexTreeLeaf>, ILeaf<int, TestIndexTreeLeaf>
     {
         private const int Capacity = 2;
         private readonly List<int> _storage = new List<int>(Capacity);
@@ -43,7 +43,7 @@ namespace LogGrokX.Data.Tests
         {
             return this.GetEnumerableFromIndex<int, TestIndexTreeLeaf>(index);
         }
-        
+
         public override int GetValue(int index)
         {
             return this.GetValue<int, TestIndexTreeLeaf>(index);
@@ -51,7 +51,7 @@ namespace LogGrokX.Data.Tests
 
         public override (int index, TestIndexTreeLeaf leaf) FindByValue(int value)
         {
-            var index = _storage.BinarySearch((int) (value));
+            var index = _storage.BinarySearch((int)(value));
             return (_firstValueIndex + (index >= 0 ? index : ~index), this);
         }
 

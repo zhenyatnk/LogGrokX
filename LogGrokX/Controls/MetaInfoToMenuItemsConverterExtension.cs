@@ -45,7 +45,7 @@ namespace LogGrokX.Controls
 
             MenuItem CreateMenuItem(string fieldName, int fieldIndex)
             {
-                var menuItem = new MenuItem {Command = new DelegateCommand(() => command.Execute(fieldIndex))};
+                var menuItem = new MenuItem { Command = new DelegateCommand(() => command.Execute(fieldIndex)) };
                 if (isMultiSelection)
                 {
                     menuItem.Header = fieldName;

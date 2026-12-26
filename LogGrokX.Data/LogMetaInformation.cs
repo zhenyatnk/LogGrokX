@@ -15,7 +15,7 @@ namespace LogGrokX.Data
                 Transformations = Array.Empty<string>(),
                 XorMask = 0
             };
-            
+
             return new LogMetaInformation(plainTextLogFormat);
         }
 
@@ -61,7 +61,7 @@ namespace LogGrokX.Data
 
         public int GetIndexedFieldIndexByName(string fieldName) =>
             GetIndexedFieldIndexByFieldIndex(GetFieldIndexByName(fieldName));
-        
+
         public int GetIndexedFieldIndexByFieldIndex(int index) =>
             Array.IndexOf(IndexedFieldNumbers, index);
 

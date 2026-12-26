@@ -185,7 +185,8 @@ public class TitleBarHoverTests
             try { action(); }
             catch (Exception exception) { error = exception; }
             finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
-        }) { IsBackground = true };
+        })
+        { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(30)), "Title bar test did not finish.");

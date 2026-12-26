@@ -7,7 +7,7 @@ namespace LogGrokX.Data.Monikers
     {
         private readonly Span<int> _placeholder;
         private readonly int _componentCount;
-        
+
         public static unsafe LineMetaInformation Get(char* pointer, int componentCount)
         {
             return new(new Span<int>(pointer, GetSizeInts(componentCount)), componentCount);
@@ -19,7 +19,7 @@ namespace LogGrokX.Data.Monikers
             _componentCount = componentCount;
             ParsedLineComponents = new ParsedLineComponents(_placeholder.Slice(1));
         }
-       
+
         public ref int LineOffsetFromBufferStart => ref _placeholder[0];
 
         public ParsedLineComponents ParsedLineComponents { get; }
@@ -27,7 +27,7 @@ namespace LogGrokX.Data.Monikers
         public static int GetSizeInts(int componentCount) => 1 /*LineOffsetFromBufferStart*/ + componentCount * 2;
         public static int GetSizeChars(int componentCount) => GetSizeInts(componentCount) * sizeof(int) / sizeof(char);
 
-        public int TotalSizeWithPayloadChars => GetSizeChars(_componentCount) 
+        public int TotalSizeWithPayloadChars => GetSizeChars(_componentCount)
                                                 + ParsedLineComponents.GetAllCompnentsLength(_componentCount);
         public int TotalSizeWithPayloadCharsAligned => Align.Get(TotalSizeWithPayloadChars, 2);
     }

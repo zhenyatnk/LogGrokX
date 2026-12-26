@@ -214,8 +214,13 @@ public class ColumnVisibilityTests
     {
         var window = new Window
         {
-            Content = list, Width = 600, Height = 200, Left = -10000, Top = -10000,
-            ShowActivated = false, ShowInTaskbar = false
+            Content = list,
+            Width = 600,
+            Height = 200,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false,
+            ShowInTaskbar = false
         };
         try
         {

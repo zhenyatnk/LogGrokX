@@ -4,26 +4,26 @@ using System.Reflection;
 
 namespace LogGrokX.Diagnostics
 {
-  public static class ComponentProvider
-  {
-      public static string DetectCurrentComponent()
-      {
-        var stackTrace = new StackTrace(false);
-        var stackFrames = stackTrace.GetFrames();
-        var companyNamespace = stackFrames
-            .Select(o => o.GetMethod()?.DeclaringType)
-            .Where(o => o != null 
-                        && o.Assembly != DiagnosticsAssembly 
-                        && o.Namespace != null 
-                        && o.Namespace.StartsWith(RootNamespacePrefix))
-            .Select(o => o?.Namespace)
-            .FirstOrDefault();
-        
-         return companyNamespace ?? UnknownComponent;  
-      }
-      
-      private static readonly Assembly DiagnosticsAssembly  = typeof(Logger).Assembly;
-      private const string RootNamespacePrefix = "LogGrokX";
-      private const string UnknownComponent = "Unknown";
-  }
+    public static class ComponentProvider
+    {
+        public static string DetectCurrentComponent()
+        {
+            var stackTrace = new StackTrace(false);
+            var stackFrames = stackTrace.GetFrames();
+            var companyNamespace = stackFrames
+                .Select(o => o.GetMethod()?.DeclaringType)
+                .Where(o => o != null
+                            && o.Assembly != DiagnosticsAssembly
+                            && o.Namespace != null
+                            && o.Namespace.StartsWith(RootNamespacePrefix))
+                .Select(o => o?.Namespace)
+                .FirstOrDefault();
+
+            return companyNamespace ?? UnknownComponent;
+        }
+
+        private static readonly Assembly DiagnosticsAssembly = typeof(Logger).Assembly;
+        private const string RootNamespacePrefix = "LogGrokX";
+        private const string UnknownComponent = "Unknown";
+    }
 }

@@ -25,7 +25,7 @@ namespace LogGrokX.Data.IndexTree
             if (typeof(T) == typeof(int))
                 _lineNumbers = new LineNumberDeltas(Unsafe.As<T, int>(ref firstValue), LeafCapacity);
             else
-                _storage = new List<T>(InitialLeafCapacity) {firstValue};
+                _storage = new List<T>(InitialLeafCapacity) { firstValue };
 
             _firstValueIndex = valueIndex;
             Volatile.Write(ref _count, 1);
@@ -76,7 +76,7 @@ namespace LogGrokX.Data.IndexTree
                 ? EnumerateLineNumbers(index >= MinIndex ? index - MinIndex : 0, true)
                 : this.GetEnumerableFromIndex<T, SimpleLeaf<T>>(index);
         }
-        
+
         public override T GetValue(int index)
         {
             return this.GetValue<T, SimpleLeaf<T>>(index);

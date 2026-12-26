@@ -25,7 +25,8 @@ public sealed class WpfUiDispatcher(Dispatcher dispatcher) : IUiDispatcher
         public UiTimer(Dispatcher dispatcher, TimeSpan interval, Action tick, UiTimerPriority priority)
         {
             _timer = new DispatcherTimer(priority == UiTimerPriority.Background ? DispatcherPriority.Background : DispatcherPriority.Normal,
-                dispatcher) { Interval = interval };
+                dispatcher)
+            { Interval = interval };
             _handler = (_, _) => tick();
             _timer.Tick += _handler;
         }

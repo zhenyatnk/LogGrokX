@@ -10,7 +10,7 @@ namespace LogGrokX.Data
     {
         public string Regex { get; set; } = string.Empty;
 
-        public string[] FieldNames => GetFieldNames(Regex); 
+        public string[] FieldNames => GetFieldNames(Regex);
 
         public string[] IndexedFields { get; set; } = Array.Empty<string>();
 
@@ -58,7 +58,7 @@ namespace LogGrokX.Data
             return errors;
         }
 
-        public int[] IndexedFieldNumbers 
+        public int[] IndexedFieldNumbers
         {
             get
             {

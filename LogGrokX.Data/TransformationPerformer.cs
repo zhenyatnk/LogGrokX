@@ -8,19 +8,19 @@ using System.Text.RegularExpressions;
 
 namespace LogGrokX.Data
 {
-    public class TransformationPerformer 
+    public class TransformationPerformer
     {
         private readonly List<Regex> _transformations;
 
         public TransformationPerformer(string[] transformations)
         {
-            _transformations = 
+            _transformations =
                 transformations.Select(t => new Regex(t, RegexOptions.Compiled | RegexOptions.Singleline, UserRegex.MatchTimeout)).ToList();
         }
 
         public string Transform(string source)
         {
-            var temp = source; 
+            var temp = source;
             foreach (var transformation in _transformations)
             {
                 Match match;
@@ -45,7 +45,7 @@ namespace LogGrokX.Data
                         builder.Append(ApplyTransform(group.Name, temp.Substring(group.Index, group.Length)));
                         offset = group.Index + group.Length;
                     }
-                    
+
                     builder.Append(temp.Substring(offset, temp.Length - offset));
                     temp = builder.ToString();
                 }
@@ -53,7 +53,7 @@ namespace LogGrokX.Data
 
             return temp;
         }
-        
+
         private string ApplyTransform(string transformName, string input)
         {
             try
@@ -64,7 +64,7 @@ namespace LogGrokX.Data
                     _ => input
                 };
             }
-            
+
             catch (Exception e)
             {
                 Trace.TraceError(e.ToString());

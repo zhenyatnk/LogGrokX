@@ -224,8 +224,14 @@ public sealed class LogScrollBarTests
         }
         var window = new Window
         {
-            Content = list, Width = 320, Height = 480, Left = -10000, Top = -10000,
-            ShowActivated = false, ShowInTaskbar = false, WindowStyle = WindowStyle.None,
+            Content = list,
+            Width = 320,
+            Height = 480,
+            Left = -10000,
+            Top = -10000,
+            ShowActivated = false,
+            ShowInTaskbar = false,
+            WindowStyle = WindowStyle.None,
             WindowStartupLocation = WindowStartupLocation.Manual
         };
         try

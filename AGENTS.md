@@ -696,3 +696,8 @@ dotnet test LogGrokX.sln
 ```
 
 Both must succeed with 0 warnings and 0 errors.
+
+CI (`run-tests.yml`) also builds with `-warnaserror`, runs
+`dotnet format LogGrokX.sln --verify-no-changes` and fails when a direct or
+transitive NuGet package has a known vulnerability (`dotnet restore -warnaserror`).
+Run `dotnet format LogGrokX.sln` before committing.

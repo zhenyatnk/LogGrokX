@@ -23,8 +23,8 @@ namespace LogGrokX
                     foreach (var item in buffer)
                         yield return item;
                 }
-                
-                itemProvider.Fetch(blockCount*blockSize, buffer.AsSpan().Slice(tailSize));
+
+                itemProvider.Fetch(blockCount * blockSize, buffer.AsSpan().Slice(tailSize));
                 foreach (var item in buffer.Take(tailSize))
                     yield return item;
             }

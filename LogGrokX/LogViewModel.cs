@@ -70,10 +70,10 @@ namespace LogGrokX
             _threadFieldIndex = Array.IndexOf(logModelFacade.MetaInformation.FieldNames, "Thread");
             _timelinePlacementService.Changed += OnTimelinePlacementChanged;
             _threadGroupingService.Changed += OnThreadGroupingChanged;
-            
+
             var lineProvider = _logModelFacade.DisplayLines;
             var lineParser = _logModelFacade.LineParser;
-            
+
             _lineViewModelCollectionProvider = lineViewModelCollectionProvider;
             filterSettings.ExclusionsChanged += UpdateFilteredCollection;
             filterSettings.ExclusionsChanged += RefreshActiveFilters;
@@ -82,14 +82,14 @@ namespace LogGrokX
             markedLines.Changed += OnMarkedLinesChanged;
 
             IReadOnlyList<ItemViewModel> lineCollection;
-            (_headerCollection, lineCollection, _getIndexByValue) 
+            (_headerCollection, lineCollection, _getIndexByValue)
                 = lineViewModelCollectionProvider.GetLogLinesCollection(lineProvider);
-            
+
             Lines = new GrowingLogLinesCollection(_headerCollection, lineCollection);
-            
+
             ExcludeCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: false);
             ExcludeAllButCommand = new ExclusionCommand(ExcludeSelectedComponentsAsync, excludeAllBut: true);
-            
+
             ClearExclusionsCommand = new DelegateCommand(() => _filterSettings.ClearAllExclusions());
 
             ClearFiltersCommand = new DelegateCommand(() =>
@@ -104,9 +104,9 @@ namespace LogGrokX
                     NavigateTo(logLineNumber);
             });
 
-            CopySelectedItemsToClipboardCommand = new DelegateCommand(CopySelectedItemsToClipboard, 
-                () => SelectedItems?.Cast<object>().Any() ?? false); 
-            
+            CopySelectedItemsToClipboardCommand = new DelegateCommand(CopySelectedItemsToClipboard,
+                () => SelectedItems?.Cast<object>().Any() ?? false);
+
             _gridModel = gridModel;
             ColumnSettings = columnSettings;
             RefreshActiveFilters();
@@ -332,11 +332,11 @@ namespace LogGrokX
         public LogMetaInformation MetaInformation => _logModelFacade.MetaInformation;
 
         public ICommand CopySelectedItemsToClipboardCommand { get; }
-        
+
         public ICommand ExcludeCommand { get; }
 
         public ICommand ExcludeAllButCommand { get; }
-        
+
         public ICommand ClearExclusionsCommand { get; }
 
         public ICommand ClearFiltersCommand { get; }
@@ -381,7 +381,7 @@ namespace LogGrokX
         public LogGridModel CustomView => _gridModel;
 
         public NavigateToLineRequest NavigateToLineRequest { get; } = new();
-        
+
         public GrowingLogLinesCollection Lines { get; }
 
         public void NavigateTo(in int logLineNumber, bool center = false)
@@ -401,7 +401,7 @@ namespace LogGrokX
                 : -1;
             NavigateToLineRequest.RaiseRestorePosition(GetCollectionIndex(currentLine), GetCollectionIndex(scrollPosition));
         }
-        
+
         private Task ExcludeSelectedComponentsAsync(int field, bool excludeAllBut) =>
             SelectionExclusion.ApplyAsync<LineViewModel>(SelectedItems, SelectedCount, this, BulkOperations,
                 line => line[field].OriginalText, _logModelFacade.MetaInformation.GetIndexedFieldIndexByFieldIndex(field),
@@ -461,7 +461,7 @@ namespace LogGrokX
             {
             }
         }
-        
+
         private async void CopySelectedItemsToClipboard()
         {
             var selectedItems = SelectedItems;
@@ -497,7 +497,7 @@ namespace LogGrokX
             var exclusions = _filterSettings.Exclusions;
             var timeRangeCopy = _filterSettings.TimeRange;
             var lineRangeCopy = _filterSettings.LineRange;
-            var (headerCollection, linesCollection, getIndexByValue) 
+            var (headerCollection, linesCollection, getIndexByValue)
                 = await Task.Factory.StartNew(() => _lineViewModelCollectionProvider.GetLogLinesCollection(
                     _logModelFacade.Indexer,
                     exclusions,
@@ -510,7 +510,7 @@ namespace LogGrokX
             {
                 return;
             }
-            
+
             _getIndexByValue = getIndexByValue;
             Lines.Reset(headerCollection, linesCollection);
             TotalLineCount = _logModelFacade.LineCount;

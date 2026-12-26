@@ -23,7 +23,7 @@ public class TextControl : Control
     private ScrollViewer? _scrollViewer;
 
     public static readonly DependencyProperty TextLinesProperty = DependencyProperty.Register(
-        "TextLines", typeof(IList<(GlyphLine glyphLine, bool isCollapsible)>), 
+        "TextLines", typeof(IList<(GlyphLine glyphLine, bool isCollapsible)>),
         typeof(TextControl), new FrameworkPropertyMetadata(
             default(IList<(GlyphLine textLine, bool isCollapsible)>?),
             FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender,
@@ -37,7 +37,7 @@ public class TextControl : Control
 
     internal Rect? AltHoverBounds => _altHoverBounds;
     internal double[]? LineOffsets => _lineOffsets;
-    
+
     public TextControl(TextView textView)
     {
         _textView = textView;
@@ -220,7 +220,7 @@ public class TextControl : Control
     private Rect? _cachedClippingRect;
     private Geometry? _cachedGeometry;
     private Geometry? _cachedWildcardGeometry;
-    
+
     internal Geometry? GetHighlightGeometries(IList<(GlyphLine glyphLine, bool isCollapsible)>? text, Regex? regex,
         Rect? clippingRect = null) =>
         GetHighlightGeometrySet(text, regex, clippingRect).bright;
@@ -245,7 +245,7 @@ public class TextControl : Control
 
             if (text.Count != _cachedStringRanges?.Count)
                 return false;
-        
+
             return !_cachedStringRanges.Where((t, i) => !text[i].glyphLine.Text.Equals(t)).Any();
         }
 
@@ -581,7 +581,7 @@ public class TextControl : Control
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
-        if (_startSelectionPoint.HasValue && TextLines is {} textLines && textLines.Count != 0)
+        if (_startSelectionPoint.HasValue && TextLines is { } textLines && textLines.Count != 0)
         {
             if (!IsMouseCaptured)
             {
@@ -689,7 +689,7 @@ public class TextControl : Control
 
     protected override void OnLostFocus(RoutedEventArgs e)
     {
-        if (TextLines is {} textLines)
+        if (TextLines is { } textLines)
         {
             foreach (var (line, _) in textLines)
             {

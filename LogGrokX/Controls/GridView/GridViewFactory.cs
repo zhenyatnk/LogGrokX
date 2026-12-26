@@ -41,7 +41,7 @@ namespace LogGrokX.Controls.GridView
                 {
                     VisualTree = new FrameworkElementFactory(typeof(PinGridViewhHeader))
                 },
-                CellTemplate =  CreatePinCellTemplate(componentFieldName == null),
+                CellTemplate = CreatePinCellTemplate(componentFieldName == null),
                 Width = widths == null ? double.NaN : Math.Max(widths[0], PinColumnMinWidth + PinColumnPadding)
             });
 
@@ -74,15 +74,15 @@ namespace LogGrokX.Controls.GridView
                     var filterViewModel = model.GetFilter(fieldHeader);
                     return CreateHeaderTemplate(fieldHeader, filterViewModel);
                 }
-                
+
                 DataTemplate CreateCellTemplate()
                 {
                     var frameworkElementFactory = new FrameworkElementFactory(typeof(LogGridViewCell));
                     var binding = new Binding
                     {
-                        Path = 
-                            fieldHeader == indexFieldName ? 
-                                new PropertyPath(nameof(LineViewModel.IndexViewModel)) : 
+                        Path =
+                            fieldHeader == indexFieldName ?
+                                new PropertyPath(nameof(LineViewModel.IndexViewModel)) :
                                 new PropertyPath(".[(0)]", Array.IndexOf(meta.FieldNames, fieldHeader)),
                         Mode = BindingMode.OneWay
                     };
@@ -165,7 +165,7 @@ namespace LogGrokX.Controls.GridView
                 VisualTree = frameworkElementFactory
             };
         }
-        
+
         private static DataTemplate CreatePinCellTemplate(bool includeDecodeToggles)
         {
             var panel = new FrameworkElementFactory(typeof(StackPanel));
@@ -185,7 +185,7 @@ namespace LogGrokX.Controls.GridView
             if (includeDecodeToggles)
                 panel.AppendChild(CreateDecodeToggles(HorizontalAlignment.Center));
 
-            return new DataTemplate {VisualTree = panel};
+            return new DataTemplate { VisualTree = panel };
         }
 
         private static FrameworkElementFactory CreateDecodeToggles(HorizontalAlignment horizontalAlignment)

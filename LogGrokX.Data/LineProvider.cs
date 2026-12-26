@@ -102,12 +102,12 @@ namespace LogGrokX.Data
             using var poolOwner = MemoryPool<(long, int)>.Shared.Rent(count);
             var lineIndices = poolOwner.Memory.Span.Slice(0, count);
             _lineIndex.Fetch(start, lineIndices);
-            
+
             for (var i = 0; i < count; i++)
             {
                 var (offset, len) = lineIndices[i];
                 var lineSpan = span.Slice((int)(offset - startOffset), Math.Min(len, MaxLineLength));
-                values[i] = (start+i, _encoding.GetString(lineSpan));
+                values[i] = (start + i, _encoding.GetString(lineSpan));
             }
         }
 

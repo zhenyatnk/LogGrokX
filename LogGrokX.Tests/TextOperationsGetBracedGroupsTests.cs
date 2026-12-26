@@ -18,20 +18,20 @@ public class TextOperationsGetBracedGroupsTests
     public void TestGetBracedGroups(string source, int start, int length)
     {
         var result = TextOperations.GetBracedGroups(source.AsSpan()).ToList();
-        
+
         Assert.AreEqual(1, result.Count);
         var (actualStart, actualLength) = result[0];
         Assert.AreEqual(start, actualStart);
         Assert.AreEqual(length, actualLength);
     }
-    
+
     [TestMethod]
     [DataRow("{}{}", 0, 2, 2, 2)]
     [DataRow("{}AAA{}", 0, 2, 5, 2)]
     public void TestGetBracedGroups_TwoGroups(string source, int start1, int length1, int start2, int length2)
     {
         var result = TextOperations.GetBracedGroups(source.AsSpan()).ToList();
-        
+
         Assert.AreEqual(2, result.Count);
         var (actualStart1, actualLength1) = result[0];
         var (actualStart2, actualLength2) = result[1];
@@ -55,7 +55,7 @@ public class TextOperationsGetBracedGroupsTests
     public void TestGetBracedGroups_EmptyResult(string source)
     {
         var result = TextOperations.GetBracedGroups(source.AsSpan()).ToList();
-        
+
         Assert.AreEqual(0, result.Count);
     }
 

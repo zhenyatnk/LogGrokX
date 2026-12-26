@@ -88,8 +88,14 @@ public class ProfileColumnSizingTests
                 };
                 var window = new Window
                 {
-                    Content = root, Resources = resources, Width = 1400, Height = 350,
-                    Left = -10000, Top = -10000, ShowActivated = false, ShowInTaskbar = false
+                    Content = root,
+                    Resources = resources,
+                    Width = 1400,
+                    Height = 350,
+                    Left = -10000,
+                    Top = -10000,
+                    ShowActivated = false,
+                    ShowInTaskbar = false
                 };
                 void Show(ContentControl selected)
                 {

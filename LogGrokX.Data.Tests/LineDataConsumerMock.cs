@@ -4,7 +4,7 @@ namespace LogGrokX.Data.Tests
 {
     public class LineDataConsumerMock : ILineDataConsumer
     {
-        private readonly  LineIndexMock _lineIndexMock;
+        private readonly LineIndexMock _lineIndexMock;
         public LineDataConsumerMock(LineIndexMock lineIndexMock)
         {
             _lineIndexMock = lineIndexMock;
@@ -22,5 +22,5 @@ namespace LogGrokX.Data.Tests
         public void CompleteAdding(long totalBytesRead, Exception? error = null)
         {
         }
-   }
+    }
 }

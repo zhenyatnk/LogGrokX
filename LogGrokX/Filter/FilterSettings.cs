@@ -7,11 +7,11 @@ using LogGrokX.Data.Index;
 
 namespace LogGrokX.Filter
 {
-public class FilterSettings : IFilterSettings
-{
-    private readonly Dictionary<int, HashSet<string>> _exclusions = new();
-    private readonly IComponentIndexer _indexer;
-    private IReadOnlyDictionary<int, IEnumerable<string>>? _exclusionsSnapshot;
+    public class FilterSettings : IFilterSettings
+    {
+        private readonly Dictionary<int, HashSet<string>> _exclusions = new();
+        private readonly IComponentIndexer _indexer;
+        private IReadOnlyDictionary<int, IEnumerable<string>>? _exclusionsSnapshot;
 
         public bool HaveExclusions => _exclusions.Count != 0;
 
@@ -22,7 +22,7 @@ public class FilterSettings : IFilterSettings
         public (int From, int To)? LineRange { get; private set; }
 
         public bool HasLineRange => LineRange != null;
-        
+
         public event Action? ExclusionsChanged;
 
         public event Action? TimeRangeChanged;
@@ -84,7 +84,7 @@ public class FilterSettings : IFilterSettings
         public void ExcludeAllExcept(int indexedComponent, IEnumerable<string> componentValuesToInclude)
         {
             var exclusions = _indexer.GetAllComponents(indexedComponent).Except(componentValuesToInclude);
-            SetExclusions(indexedComponent , exclusions);
+            SetExclusions(indexedComponent, exclusions);
         }
 
         public void ClearAllExclusions()

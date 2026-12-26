@@ -10,11 +10,11 @@ namespace LogGrokX
     public interface IGrowingCollection
     {
         public event Action<int> CollectionGrown;
-        
+
         public event Action SourceChanged;
     }
 
-    public class GrowingLogLinesCollection: IList<ItemViewModel>, IList, INotifyCollectionChanged, INotifyPropertyChanged, IGrowingCollection
+    public class GrowingLogLinesCollection : IList<ItemViewModel>, IList, INotifyCollectionChanged, INotifyPropertyChanged, IGrowingCollection
     {
         private IReadOnlyList<ItemViewModel> _sourceCollection;
         private int _logLinesCount;
@@ -24,7 +24,7 @@ namespace LogGrokX
         private IList SourceList => (IList)_sourceCollection;
 
         public GrowingLogLinesCollection(
-                IReadOnlyList<ItemViewModel> headerCollection, 
+                IReadOnlyList<ItemViewModel> headerCollection,
                 IReadOnlyList<ItemViewModel> sourceCollection)
         {
             _sourceCollection = sourceCollection;
@@ -44,23 +44,23 @@ namespace LogGrokX
             CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
             SourceChanged?.Invoke();
         }
-        
+
         public void UpdateCount()
         {
-            if (_logLinesCount == _sourceCollection.Count 
+            if (_logLinesCount == _sourceCollection.Count
                 && _headerCollectionCount == _headerCollection.Count)
                 return;
 
-            _logLinesCount= _sourceCollection.Count;
+            _logLinesCount = _sourceCollection.Count;
             _headerCollectionCount = _headerCollection.Count;
 
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Count)));
             CollectionGrown?.Invoke(_logLinesCount);
         }
-        
+
         public ItemViewModel this[int index]
         {
-            get => index < _headerCollectionCount ? 
+            get => index < _headerCollectionCount ?
                 _headerCollection[index] : _sourceCollection[index - _headerCollectionCount];
             set => throw new NotSupportedException();
         }
@@ -71,11 +71,11 @@ namespace LogGrokX
             set => throw new NotSupportedException();
         }
 
-        public int Count 
+        public int Count
         {
             get
             {
-                if (_logLinesCount  == 0)
+                if (_logLinesCount == 0)
                     return 0;
                 return _logLinesCount + _headerCollectionCount;
             }
@@ -87,17 +87,17 @@ namespace LogGrokX
 
         public bool IsSynchronized => throw new NotSupportedException();
 
-        public object SyncRoot =>  throw new NotSupportedException();
-        
+        public object SyncRoot => throw new NotSupportedException();
+
         public event NotifyCollectionChangedEventHandler? CollectionChanged;
-        
+
         public event PropertyChangedEventHandler? PropertyChanged;
 
         public void Add(ItemViewModel item) => throw new NotSupportedException();
 
-        public int Add(object? value) =>  throw new NotSupportedException();
+        public int Add(object? value) => throw new NotSupportedException();
 
-        public void Clear() =>  throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
 
         public bool Contains(ItemViewModel item) => _sourceCollection.Any(i => i == item);
 
@@ -125,7 +125,7 @@ namespace LogGrokX
 
         public int IndexOf(ItemViewModel item) => throw new NotSupportedException();
 
-        public int IndexOf(object? value) => SourceList.IndexOf(value); 
+        public int IndexOf(object? value) => SourceList.IndexOf(value);
 
         public void Insert(int index, ItemViewModel item) => throw new NotSupportedException();
 
@@ -138,7 +138,7 @@ namespace LogGrokX
         public void RemoveAt(int index) => throw new NotSupportedException();
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-        
+
         public event Action<int>? CollectionGrown;
 
         public event Action? SourceChanged;

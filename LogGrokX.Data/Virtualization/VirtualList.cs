@@ -1,13 +1,13 @@
- using System;
+using System;
 using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
- namespace LogGrokX.Data.Virtualization
+namespace LogGrokX.Data.Virtualization
 {
     public class VirtualList<TSource, T> : IList<T>, IReadOnlyList<T>, IList where T : class
-	{
+    {
         private readonly IItemProvider<TSource> _itemProvider;
 
         public int Count => _itemProvider.Count;
@@ -38,13 +38,13 @@ using System.Linq;
             _converter = converter;
         }
 
-        public IEnumerator<T> GetEnumerator() 
-		{
-            for(var index = 0; index < Count; index++)
+        public IEnumerator<T> GetEnumerator()
+        {
+            for (var index = 0; index < Count; index++)
             {
                 yield return this[index];
             }
-		}
+        }
 
         IEnumerator IEnumerable.GetEnumerator()
         {
@@ -72,14 +72,14 @@ using System.Linq;
         public bool Contains(object? value) => false;
 
         public int IndexOf(object? value) => -1;
-        
+
         public void Insert(int index, object? value) => throw new NotSupportedException();
 
         public void Remove(object? value) => throw new NotSupportedException();
 
         public void CopyTo(Array array, int index) => throw new NotSupportedException();
 
-        private T GetValue(int index) 
+        private T GetValue(int index)
         {
             var pageIndex = index / PageSize;
             var pageStart = pageIndex * PageSize;
@@ -87,7 +87,7 @@ using System.Linq;
             if (_pageCache.TryGetValue(pageIndex, out var pageWithGeneration))
             {
                 var (page, _) = pageWithGeneration;
-                if (index - pageStart < page.Count) 
+                if (index - pageStart < page.Count)
                 {
                     _pageCache[pageIndex] = (page, ++_pageCounter);
                     return page[index - pageStart];
@@ -109,10 +109,10 @@ using System.Linq;
             var tempPage = new PooledList<T>(PageSize);
 
             FetchAndConvert(pageStart, pageCount, tempPage);
-            _pageCache[pageIndex] = (tempPage, ++ _pageCounter);
+            _pageCache[pageIndex] = (tempPage, ++_pageCounter);
             CleanupCache();
             return tempPage[index - pageStart];
-            
+
             void FetchAndConvert(int start, int count, PooledList<T> pageToAdd)
             {
                 var arrayPool = ArrayPool<TSource>.Shared;
@@ -123,7 +123,7 @@ using System.Linq;
                     for (var idx = 0; idx < count; idx++)
                     {
                         var sourceString = newLines[idx];
-                        pageToAdd.Add(_converter(sourceString)); 
+                        pageToAdd.Add(_converter(sourceString));
                     }
                 }
                 finally
@@ -167,10 +167,10 @@ using System.Linq;
             return item;
         }
 
-        private void CleanupCache() 
+        private void CleanupCache()
         {
-        	while (_pageCache.Count > MaxCacheSize)
-        	{
+            while (_pageCache.Count > MaxCacheSize)
+            {
                 var oldestKey = 0;
                 var oldestGeneration = long.MaxValue;
                 foreach (var (key, (_, generation)) in _pageCache)

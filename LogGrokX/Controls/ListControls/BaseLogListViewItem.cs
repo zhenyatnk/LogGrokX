@@ -20,7 +20,7 @@ namespace LogGrokX.Controls.ListControls
         }
         public object ItemContent { get; init; }
     }
-    
+
     public class BaseLogListViewItem : ListViewItem
     {
         private static readonly List<WeakReference<BaseLogListViewItem>> RegisteredItems = new();
@@ -102,7 +102,7 @@ namespace LogGrokX.Controls.ListControls
         {
             return (bool)element.GetValue(IsSubscribedToItemActivatedEventProperty);
         }
-        
+
         private static void OnItemActivatedCommandChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             if (GetIsSubscribedToItemActivatedEvent(d)) return;
@@ -129,11 +129,11 @@ namespace LogGrokX.Controls.ListControls
         {
             return element.GetValue(OnItemActivatedCommandProperty) as ICommand;
         }
-        
-        public static readonly RoutedEvent ItemActivatedEvent = 
-            EventManager.RegisterRoutedEvent(nameof(ItemActivated), RoutingStrategy.Bubble, 
+
+        public static readonly RoutedEvent ItemActivatedEvent =
+            EventManager.RegisterRoutedEvent(nameof(ItemActivated), RoutingStrategy.Bubble,
                 typeof(RoutedEventHandler), typeof(BaseLogListViewItem));
-        
+
         public event RoutedEventHandler ItemActivated
         {
             add => AddHandler(ItemActivatedEvent, value);
@@ -176,12 +176,12 @@ namespace LogGrokX.Controls.ListControls
         public static bool GetHighlightMarkedRows(DependencyObject element) => (bool)element.GetValue(HighlightMarkedRowsProperty);
 
         public static readonly DependencyProperty IsCurrentItemProperty = DependencyProperty.Register(
-            "IsCurrentItem", typeof(bool), typeof(BaseLogListViewItem), 
+            "IsCurrentItem", typeof(bool), typeof(BaseLogListViewItem),
             new PropertyMetadata(false));
 
         public bool IsCurrentItem
         {
-            get => (bool) GetValue(IsCurrentItemProperty);
+            get => (bool)GetValue(IsCurrentItemProperty);
             set
             {
                 var oldValue = IsCurrentItem;
@@ -192,16 +192,16 @@ namespace LogGrokX.Controls.ListControls
             }
         }
 
-        private new static readonly DependencyProperty ForegroundProperty = 
-            TextElement.ForegroundProperty.AddOwner(typeof(BaseLogListViewItem), 
-                new FrameworkPropertyMetadata(SystemColors.ControlTextBrush, 
+        private new static readonly DependencyProperty ForegroundProperty =
+            TextElement.ForegroundProperty.AddOwner(typeof(BaseLogListViewItem),
+                new FrameworkPropertyMetadata(SystemColors.ControlTextBrush,
                     FrameworkPropertyMetadataOptions.Inherits,
                     (_, _) => { },
                     CoerceForegroundProperty));
-        
-        private new static readonly DependencyProperty BackgroundProperty = 
-            Panel.BackgroundProperty.AddOwner(typeof(BaseLogListViewItem), 
-                new FrameworkPropertyMetadata(Panel.BackgroundProperty.DefaultMetadata.DefaultValue, 
+
+        private new static readonly DependencyProperty BackgroundProperty =
+            Panel.BackgroundProperty.AddOwner(typeof(BaseLogListViewItem),
+                new FrameworkPropertyMetadata(Panel.BackgroundProperty.DefaultMetadata.DefaultValue,
                     FrameworkPropertyMetadataOptions.None,
                     (_, _) => { },
                     CoerceBackgroundProperty));

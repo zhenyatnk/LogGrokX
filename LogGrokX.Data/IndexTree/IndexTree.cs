@@ -41,7 +41,7 @@ namespace LogGrokX.Data.IndexTree
         }
 
         public int Count => Volatile.Read(ref _count);
-        
+
         public IEnumerable<T> GetEnumerableFromIndex(int index)
         {
             var head = Volatile.Read(ref _head);
@@ -53,7 +53,7 @@ namespace LogGrokX.Data.IndexTree
             var head = Volatile.Read(ref _head);
             return head == null ? Enumerable.Empty<T>() : head.GetEnumerableFromValue(value);
         }
-        
+
         public int FindIndexByValue(T value)
         {
             return Volatile.Read(ref _head)?.GetIndexByValue(value) ?? 0;
@@ -65,7 +65,7 @@ namespace LogGrokX.Data.IndexTree
             {
                 case TreeNode<T, TLeaf> headNode:
                     var newNode = AddToTree(headNode, newLeaf);
-                    if (newNode != null) 
+                    if (newNode != null)
                         Volatile.Write(ref _head, new TreeNode<T, TLeaf>(_nodeCapacity, _head, newNode));
                     break;
                 case TLeaf leaf:

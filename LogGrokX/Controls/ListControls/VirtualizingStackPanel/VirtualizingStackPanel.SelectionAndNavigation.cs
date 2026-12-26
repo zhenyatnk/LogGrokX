@@ -11,9 +11,9 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
     public partial class VirtualizingStackPanel
     {
         public static readonly DependencyProperty CurrentPositionProperty = DependencyProperty.Register(
-            "CurrentPosition", typeof(int), typeof(VirtualizingStackPanel), 
+            "CurrentPosition", typeof(int), typeof(VirtualizingStackPanel),
             new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnCurrentPositionChanged ));
+                OnCurrentPositionChanged));
 
         public static readonly DependencyProperty IsCurrentItemProperty = DependencyProperty.RegisterAttached(
             "IsCurrentItem", typeof(bool), typeof(VirtualizingStackPanel), new PropertyMetadata(default(bool)));
@@ -29,13 +29,13 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         public static bool GetIsCurrentItem(ListBoxItem listViewItem)
         {
-            return (bool) listViewItem.GetValue(IsCurrentItemProperty);
+            return (bool)listViewItem.GetValue(IsCurrentItemProperty);
         }
 
         private static void OnCurrentPositionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
-            var panel = (VirtualizingStackPanel) d;
-            var newValue = (int) e.NewValue;
+            var panel = (VirtualizingStackPanel)d;
+            var newValue = (int)e.NewValue;
             var itemCount = panel.ListView.Items.Count;
             if (newValue >= itemCount)
                 newValue = itemCount - 1;
@@ -48,7 +48,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             panel.UpdateSelection();
             foreach (var visibleItem in panel._visibleItems)
             {
-                 SetIsCurrentItem(visibleItem.Element, visibleItem.Index == newValue);
+                SetIsCurrentItem(visibleItem.Element, visibleItem.Index == newValue);
             }
             panel.UpdateGroupFlags();
             panel.ListView.Items.MoveCurrentToPosition(newValue);
@@ -56,16 +56,16 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         public int CurrentPosition
         {
-            get => (int) GetValue(CurrentPositionProperty);
+            get => (int)GetValue(CurrentPositionProperty);
             set => SetValue(CurrentPositionProperty, value);
         }
 
         public bool ReplaceSelectionOnCurrentPosition
         {
-            get => (bool) GetValue(ReplaceSelectionOnCurrentPositionProperty);
+            get => (bool)GetValue(ReplaceSelectionOnCurrentPositionProperty);
             set => SetValue(ReplaceSelectionOnCurrentPositionProperty, value);
         }
-        
+
         private readonly Selection _selection = new();
         private bool _keepSelectionOnCurrentPositionChange;
         private ScrollContentPresenter? _scrollContentPresenter;
@@ -77,7 +77,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
         public long SelectedCount => _selection.Count;
 
         public event Action? SelectionChanged;
-        
+
         public bool ProcessKeyDown(Key key)
         {
             switch (key)
@@ -128,9 +128,9 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             if (item == null) return false;
             if (changedButton == MouseButton.Right && item.IsSelected) return false;
             if (!suitableVisibleItems.Any()) return false;
-            
+
             var index = suitableVisibleItems.Single().Index;
-            
+
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             {
                 if (item.IsSelected)
@@ -141,8 +141,8 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 }
 
                 _selection.Add(index);
-            } 
-            else  if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            }
+            else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 _selection.AddRangeToValue(index);
             }
@@ -157,7 +157,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             FocusManager.SetFocusedElement(item, item);
             return true;
         }
-        
+
         private void SetCurrentPositionKeepingSelection(int index)
         {
             _keepSelectionOnCurrentPositionChange = true;
@@ -181,10 +181,10 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             return null;
         }
 
-        private  ListViewItem? GetItemUnderMouse()
-        {            
+        private ListViewItem? GetItemUnderMouse()
+        {
             var mousePosition = GetMousePosition();
-            return mousePosition != null ? 
+            return mousePosition != null ?
                 ScrollContentPresenter?.GetItemUnderPoint<ListViewItem>(mousePosition.Value) : null;
         }
 
@@ -278,41 +278,41 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         private void ExpandSelectionUp()
         {
-            if (_selection.Bounds is not {min: var min, max: var max})
+            if (_selection.Bounds is not { min: var min, max: var max })
             {
                 return;
             }
 
             switch (CurrentPosition)
             {
-                case <=0: return;
-                case {} pos when pos == min: 
+                case <= 0: return;
+                case { } pos when pos == min:
                     SetCurrentPositionKeepingSelection(CurrentPosition - 1);
                     _selection.Add(CurrentPosition);
                     break;
-                case {} pos when pos == max:
+                case { } pos when pos == max:
                     _selection.Remove(CurrentPosition);
                     SetCurrentPositionKeepingSelection(_selection.Bounds.Value.max);
                     break;
             }
-    
+
             BringIndexIntoView(CurrentPosition);
             UpdateSelection();
         }
 
         private void ExpandSelectionDown()
         {
-            if (_selection.Bounds is not {min: var min, max: var max}) return;
+            if (_selection.Bounds is not { min: var min, max: var max }) return;
 
             switch (CurrentPosition)
             {
-                case {} pos when pos >= Items.Count - 1:
+                case { } pos when pos >= Items.Count - 1:
                     return;
-                case {} pos when pos == max:
+                case { } pos when pos == max:
                     SetCurrentPositionKeepingSelection(CurrentPosition + 1);
                     _selection.Add(CurrentPosition);
                     break;
-                case {} pos when pos ==min:
+                case { } pos when pos == min:
                     _selection.Remove(CurrentPosition);
                     SetCurrentPositionKeepingSelection(_selection.Bounds.Value.min);
                     break;
@@ -368,12 +368,12 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
         {
             get
             {
-                var host = ItemsControl.GetItemsOwner(this); 
-                _scrollContentPresenter ??= 
+                var host = ItemsControl.GetItemsOwner(this);
+                _scrollContentPresenter ??=
                     host
                         .GetVisualChildren<ScrollContentPresenter>()
                         .Where(c => c.Content is ItemsPresenter)
-                        .FirstOrDefault(c 
+                        .FirstOrDefault(c
                             => ReferenceEquals(((ItemsPresenter)(c.Content)).TemplatedParent, host));
 
                 return _scrollContentPresenter;

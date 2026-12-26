@@ -32,11 +32,11 @@ namespace LogGrokX.Data
         public Indexer Indexer { get; }
 
         public ILineParser LineParser { get; }
-        
+
         public IItemProvider<(int, string)> LineProvider => _lineProvider;
         public IItemProvider<(int, string)> DisplayLines => _lineProvider.DisplayLines;
         public bool HasReadError => _lineProvider.HasReadError;
-        
+
         internal LineIndex LineIndex { get; }
 
         public double LoadProgress
@@ -47,12 +47,12 @@ namespace LogGrokX.Data
                     return 0;
                 if (LineIndex.IsFinished)
                     return 100;
-                
+
                 var (lastLineOffset, _) = LineIndex.GetLine(LineIndex.Count - 1);
-                return (double) lastLineOffset / LogFile.FileSize * 100.0;
+                return (double)lastLineOffset / LogFile.FileSize * 100.0;
             }
         }
-        
+
         public LogFile LogFile { get; }
 
         public int LineCount => LineIndex.Count;

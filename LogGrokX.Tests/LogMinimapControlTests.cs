@@ -26,9 +26,16 @@ public class LogMinimapControlTests
 
         var minimap = new RenderableMinimap
         {
-            ItemCount = 4, TimeIndex = index, Minimum = index.MinTicks, Maximum = index.MaxTicks,
-            LowerValue = index.GetTicksAt(1), UpperValue = index.GetTicksAt(2), IsRangeEnabled = true,
-            MinText = "Start", MaxText = "End", DurationText = "Range"
+            ItemCount = 4,
+            TimeIndex = index,
+            Minimum = index.MinTicks,
+            Maximum = index.MaxTicks,
+            LowerValue = index.GetTicksAt(1),
+            UpperValue = index.GetTicksAt(2),
+            IsRangeEnabled = true,
+            MinText = "Start",
+            MaxText = "End",
+            DurationText = "Range"
         };
         minimap.Layout(200);
 
@@ -143,8 +150,11 @@ public class LogMinimapControlTests
     {
         var minimap = new RenderableMinimap
         {
-            ItemCount = 1000, UseLineNumbers = true, ScrollPosition = 800,
-            MatchLine = 500, MatchLines = [-1, 250, 251, 500, 1000],
+            ItemCount = 1000,
+            UseLineNumbers = true,
+            ScrollPosition = 800,
+            MatchLine = 500,
+            MatchLines = [-1, 250, 251, 500, 1000],
             Markers = new object[] { "ignored", -1, 100, 1000 },
             TimelineSegments = new object[] { "ignored", new TimelineSegment(-10, 200, "Blue"),
                 new TimelineSegment(1001, 1002, "Blue") }
@@ -198,8 +208,13 @@ public class LogMinimapControlTests
     {
         var minimap = new RenderableMinimap
         {
-            ItemCount = 10, UseLineNumbers = true, Minimum = 0, Maximum = 10,
-            LowerValue = 2, UpperValue = 5, IsRangeEnabled = true
+            ItemCount = 10,
+            UseLineNumbers = true,
+            Minimum = 0,
+            Maximum = 10,
+            LowerValue = 2,
+            UpperValue = 5,
+            IsRangeEnabled = true
         };
         minimap.Layout(100);
         return minimap;

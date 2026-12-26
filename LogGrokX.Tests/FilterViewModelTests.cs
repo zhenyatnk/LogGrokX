@@ -198,7 +198,8 @@ public class FilterViewModelTests
                 var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
                 var profile = new ProfileSettings
                 {
-                    Name = "test", InheritLegacySettings = false,
+                    Name = "test",
+                    InheritLegacySettings = false,
                     LogFormats = [new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] }]
                 };
                 using var app = new TestServices.TestApp(settings);
