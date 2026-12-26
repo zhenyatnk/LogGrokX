@@ -28,13 +28,22 @@ public sealed class SettingsFileLocationTests
     public void Cleanup() => Directory.Delete(_root, recursive: true);
 
     [TestMethod]
-    public void ExistingSettingsInstanceRejectsADifferentUserPath()
+    public void SettingsOfDifferentLocationsAreIndependent()
     {
-        var existing = ApplicationSettings.Instance();
+        var otherLocation = new SettingsFileLocation(Path.Combine(_root, "Other"), _installDirectory);
+        File.WriteAllText(Path.Combine(_installDirectory, "appsettings.defaults.yaml"),
+            "Settings:\n  SelectedProfile: Classic\n  ViewSettings:\n    UseMessageFoldingGutter: true\n");
+        using var settings = ApplicationSettings.Load(_location, reloadOnChange: false);
+        using var other = ApplicationSettings.Load(otherLocation, reloadOnChange: false);
 
-        Assert.ThrowsExactly<InvalidOperationException>(() => ApplicationSettings.Instance(_location));
-        Assert.AreSame(existing, ApplicationSettings.Instance());
-        Assert.IsFalse(File.Exists(_location.UserFilePath));
+        settings.SetSelectedProfile("Changed");
+        settings.SetUseMessageFoldingGutter(false);
+
+        Assert.AreEqual("Classic", other.SelectedProfile);
+        Assert.IsTrue(other.Monitor.FoldingLayout.UseMessageGutter);
+        Assert.IsFalse(settings.Monitor.FoldingLayout.UseMessageGutter);
+        StringAssert.Contains(File.ReadAllText(_location.UserFilePath), "SelectedProfile: Changed");
+        StringAssert.Contains(File.ReadAllText(otherLocation.UserFilePath), "SelectedProfile: Classic");
     }
 
     [TestMethod]

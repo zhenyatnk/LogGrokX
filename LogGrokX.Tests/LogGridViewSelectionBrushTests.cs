@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,8 +43,9 @@ public sealed class LogGridViewSelectionBrushTests
                 text.Measure(new Size(200, 100));
                 Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);
 
-                var expected = ThemeState.Current.IsDark ? "SearchHighlightDarkBrush" : "SearchHighlightBrush";
-                var expectedWildcard = ThemeState.Current.IsDark
+                var isDark = new ThemeState().IsDark;
+                var expected = isDark ? "SearchHighlightDarkBrush" : "SearchHighlightBrush";
+                var expectedWildcard = isDark
                     ? "SearchWildcardHighlightDarkBrush"
                     : "SearchWildcardHighlightBrush";
                 Assert.AreSame(resources[expected], text.HighlightBrush);
@@ -106,6 +108,21 @@ public sealed class LogGridViewSelectionBrushTests
             }
         });
     }
+
+    [TestMethod]
+    public void ThemeManagerDoesNotKeepThemeStateAlive()
+    {
+        var state = CreateThemeState();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.IsFalse(state.TryGetTarget(out _));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<ThemeState> CreateThemeState() => new(new ThemeState());
 
     private static void RunOnSta(Action action)
     {

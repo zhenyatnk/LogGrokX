@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -84,7 +85,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         }
     }
 
-    private static readonly Dictionary<(FontFamily, FontStyle, FontWeight, FontStretch), GlyphTypeface>
+    private static readonly ConcurrentDictionary<(FontFamily, FontStyle, FontWeight, FontStretch), GlyphTypeface>
         TypefaceCache = new();
 
     #region HiglightRegex property
@@ -310,7 +311,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     public static readonly DependencyProperty UseFixedFoldingGutterProperty = DependencyProperty.RegisterAttached(
         "UseFixedFoldingGutter", typeof(bool), typeof(TextView),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits,
-            static (d, _) => (d as TextView)?.OnFoldingLayoutChanged(null, EventArgs.Empty)));
+            static (d, _) => (d as TextView)?.OnFoldingLayoutChanged()));
 
     public static void SetUseFixedFoldingGutter(DependencyObject element, bool value)
     {
@@ -360,18 +361,10 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     {
         _textControl = new TextControl(this);
         _glyphTypeface = new Lazy<GlyphTypeface>(CreateGlyphTypeface);
-        WeakEventManager<FoldingLayoutOptions, EventArgs>.AddHandler(
-            FoldingLayoutOptions.Instance, nameof(FoldingLayoutOptions.Changed), OnFoldingLayoutChanged);
     }
 
-    private void OnFoldingLayoutChanged(object? sender, EventArgs e)
+    private void OnFoldingLayoutChanged()
     {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(new Action(() => OnFoldingLayoutChanged(sender, e)));
-            return;
-        }
-
         _isCollapsibleStateDirty = true;
         InvalidateMeasure();
         InvalidateVisual();

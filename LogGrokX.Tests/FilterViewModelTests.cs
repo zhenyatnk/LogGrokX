@@ -174,13 +174,14 @@ public class FilterViewModelTests
             var indexer = new TestIndexer(["INFO"]);
             var meta = new LogMetaInformation(new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] });
             var settings = new FilterSettings(indexer, meta);
-            Task.Run(() =>
+            // LongRunning gives a new thread: a pool thread may already have a dispatcher from another test
+            Task.Factory.StartNew(() =>
             {
                 Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
                 Assert.ThrowsExactly<InvalidOperationException>(() =>
                     new FilterViewModel("Level", settings, indexer, meta, new Platform.WpfUiDispatcher(dispatcher)));
                 Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
-            }).GetAwaiter().GetResult();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
             Assert.AreEqual(0, indexer.SubscriberCount);
         });
     }

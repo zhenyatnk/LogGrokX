@@ -8,6 +8,7 @@
                     xmlns:theming="clr-namespace:LogGrokX.Theming"
                     xmlns:gridView="clr-namespace:LogGrokX.Controls.GridView">
     <controls:ObjectToTypeConverter x:Key="ObjectToTypeConverter" />
+    <theming:ThemeState x:Key="ThemeState" />
 
     <SolidColorBrush x:Key="LogLineSelectionBrush"
                      Color="{DynamicResource SystemAccentColorPrimary}"
@@ -130,7 +131,7 @@
                 <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
             </MultiTrigger>
-            <DataTrigger Binding="{Binding IsDark, Source={x:Static theming:ThemeState.Current}}"
+            <DataTrigger Binding="{Binding IsDark, Source={StaticResource ThemeState}}"
                          Value="True">
                 <Setter Property="Foreground" Value="{StaticResource LogLineDefaultDarkForegroundBrush}" />
             </DataTrigger>
