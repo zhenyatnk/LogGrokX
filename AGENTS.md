@@ -647,11 +647,13 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   verifies a download before it enters the cache. Paths taken from `file.ptr` or
   a PDB go through `TrustedHosts` before any file access: opening a UNC path sends
   NTLM credentials, so only hosts from the symbol and source paths are allowed.
-  A download without new data for `DefaultStallTimeout` is aborted; there is no
-  limit on the total time.
+  A server that sends nothing for `DefaultStallTimeout` (headers included) is
+  given up; there is no limit on the total time of a PDB. Source files are limited
+  by `MaxSourceSize`.
   `CallStackSymbolService` keeps all caches in a `Session` that is replaced, and
   its searches cancelled, on `Refresh()` / options change. Every frame must end
-  with a result, otherwise it stays pending forever. `SymbolDownloadMonitor`
+  with a result, otherwise it stays pending forever. Open call stack windows and
+  rows with `SYM` resolve their frames again after `Reset`. `SymbolDownloadMonitor`
   (singleton) feeds `Controls/SymbolDownloadIndicator` in the title bar; its cross
   cancels all PDB searches. Cancelled frames stay cached, so redrawing a row does
   not restart the download; `RetryCancelled` drops them when the user turns on

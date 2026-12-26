@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -92,6 +94,58 @@ public sealed class CallStackSymbolDownloadTests
     }
 
     [TestMethod]
+    public async Task RefreshInOneCallStackWindowRestartsDownloadsOfAnother()
+    {
+        var presenter = new Presenter();
+        using var dispatcher = new QueueDispatcher();
+        using var service = new CallStackSymbolService(new Reader(_ => new SymbolInfo("Run", 0, null, 0)), presenter,
+            TestServices.Desktop, dispatcher, _client, _settings, _downloads);
+        await dispatcher.RunAsync(() => service.ShowCallStack(Message));
+        await _handler.WaitForRequestAsync();
+        await dispatcher.RunAsync(() => service.ShowCallStack("0# other.dll!10"));
+        var (loading, other) = (presenter.Shown[0], presenter.Shown[1]);
+        await other.Completion.WaitAsync(Timeout);
+        await dispatcher.RunAsync(() => Assert.IsFalse(other.IsResolving));
+        Assert.AreEqual(FrameSymbolStatus.Pending, loading.Frames[0].Status);
+
+        _handler.Respond = _ => PdbResponse();
+        await dispatcher.RunAsync(() => other.RefreshCommand.Execute(null));
+
+        await loading.Completion.WaitAsync(Timeout);
+        await dispatcher.RunAsync(() =>
+        {
+            Assert.AreEqual(FrameSymbolStatus.Resolved, loading.Frames[0].Status);
+            Assert.IsFalse(loading.IsResolving);
+        });
+        Assert.AreEqual(2, _handler.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task WaitingRowIsResolvedAfterSettingsChange()
+    {
+        using var dispatcher = new QueueDispatcher();
+        using var service = CreateService(new Reader(_ => new SymbolInfo("Run", 0, null, 0)));
+        using var monitor = new DisplaySettingsMonitor(dispatcher, _settings, service);
+        var part = new LinePartViewModel(1, Message, monitor) { IsSymbolsResolved = true };
+        var resolved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        part.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(part.TextModel) && part.TextModel.GetDisplayedText(null).Contains("test_.dll!Run"))
+                resolved.TrySetResult();
+        };
+        await dispatcher.RunAsync(() => _ = part.TextModel);
+        await _handler.WaitForRequestAsync();
+
+        _handler.Respond = _ => PdbResponse();
+        await dispatcher.RunAsync(() => _settings.Publish(symbols: _settings.Current.Symbols with
+        {
+            SymbolPath = $"srv*{_root}*https://other.example.com"
+        }));
+
+        await resolved.Task.WaitAsync(Timeout);
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task SettingsChangeAndDisposalStopDownloads(bool dispose)
@@ -162,6 +216,85 @@ public sealed class CallStackSymbolDownloadTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task TooLargeSourceIsNotSaved(bool sizeIsKnown)
+    {
+        var content = new byte[CallStackSymbolService.MaxSourceSize + 1];
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = sizeIsKnown ? new ByteArrayContent(content) : new StreamContent(new UnknownLengthStream(content))
+        };
+        using var service = CreateService(new Reader());
+
+        var result = await service.FindSourceAsync(SymbolWithSource("https://source.example.com/lib/main.cpp")).WaitAsync(Timeout);
+
+        Assert.IsNull(result.Path);
+        StringAssert.StartsWith(result.Message, "https://source.example.com/lib/main.cpp");
+        Assert.IsFalse(Directory.Exists(Path.Combine(_root, "src")));
+    }
+
+    [TestMethod]
+    public async Task CancelledDownloadIsNotShownAsMissingSymbols()
+    {
+        var presenter = new Presenter();
+        using var dispatcher = new QueueDispatcher();
+        using var service = new CallStackSymbolService(new Reader(), presenter, TestServices.Desktop, dispatcher, _client, _settings, _downloads);
+        using var monitor = new DisplaySettingsMonitor(new Dispatcher(), _settings, service);
+        await dispatcher.RunAsync(() => service.ShowCallStack(Message));
+        await _handler.WaitForRequestAsync();
+
+        service.CancelDownloads();
+
+        await presenter.Shown[0].Completion.WaitAsync(Timeout);
+        var cancelled = Localization.Strings.Get("SymbolDownloadCancelled");
+        await dispatcher.RunAsync(() => Assert.AreEqual(cancelled, presenter.Shown[0].Frames[0].Function));
+        // Turning the toggle on would retry the download, so the state is restored as for a recreated row.
+        var state = new DecodedPartsState();
+        state.For(1, 0).Set(new DecodedPartState(Data.Base64Content.None, false, true));
+        var part = new LinePartViewModel(1, Message, monitor, decodedState: state.For(1, 0));
+        StringAssert.Contains(part.TextModel.GetDisplayedText(null), $"({cancelled})");
+        Assert.AreEqual(1, _handler.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task ClosedCallStackWindowDoesNotRestartDownloads()
+    {
+        var presenter = new Presenter();
+        using var dispatcher = new QueueDispatcher();
+        using var service = new CallStackSymbolService(new Reader(), presenter, TestServices.Desktop, dispatcher, _client, _settings, _downloads);
+        await dispatcher.RunAsync(() => service.ShowCallStack(Message));
+        await _handler.WaitForRequestAsync();
+
+        await dispatcher.RunAsync(() =>
+        {
+            presenter.Shown[0].Dispose();
+            service.Refresh();
+        });
+
+        await presenter.Shown[0].Completion.WaitAsync(Timeout);
+        await dispatcher.RunAsync(() => { });
+        Assert.AreEqual(0, service.RequestedFrameCount);
+        Assert.AreEqual(1, _handler.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task TurningSymbolsOffDoesNotRestartDownloads()
+    {
+        var presenter = new Presenter();
+        using var dispatcher = new QueueDispatcher();
+        using var service = new CallStackSymbolService(new Reader(), presenter, TestServices.Desktop, dispatcher, _client, _settings, _downloads);
+        await dispatcher.RunAsync(() => service.ShowCallStack(Message));
+        await _handler.WaitForRequestAsync();
+
+        await dispatcher.RunAsync(() => _settings.Publish(symbols: _settings.Current.Symbols with { Enabled = false }));
+
+        await presenter.Shown[0].Completion.WaitAsync(Timeout);
+        await dispatcher.RunAsync(() => Assert.IsFalse(presenter.Shown[0].IsResolving));
+        Assert.AreEqual(1, _handler.RequestCount);
+    }
+
+    [TestMethod]
     public async Task DisposalStopsSourceDownload()
     {
         using var service = CreateService(new Reader());
@@ -175,6 +308,11 @@ public sealed class CallStackSymbolDownloadTests
         Assert.IsNull(result.Path);
         StringAssert.StartsWith(result.Message, "https://source.example.com/lib/main.cpp");
     }
+
+    private static HttpResponseMessage PdbResponse() => new(HttpStatusCode.OK)
+    {
+        Content = new ByteArrayContent(Data.Tests.Symbols.PdbBuilder.Build(Guid.Parse("38B3DC8D-3D1D-FADD-E67B-593D48ABEC14"), 1))
+    };
 
     private FrameSymbol SymbolWithSource(string target)
     {
@@ -199,7 +337,66 @@ public sealed class CallStackSymbolDownloadTests
 
     private sealed class Presenter : ICallStackPresenter
     {
-        public void Show(CallStackViewModel viewModel) => throw new InvalidOperationException("Unexpected window.");
+        public List<CallStackViewModel> Shown { get; } = [];
+        public void Show(CallStackViewModel viewModel) => Shown.Add(viewModel);
+    }
+
+    private sealed class UnknownLengthStream(byte[] content) : MemoryStream(content)
+    {
+        public override bool CanSeek => false;
+    }
+
+    // Runs queued actions one by one on its own thread, like the UI thread.
+    private sealed class QueueDispatcher : IUiDispatcher, IDisposable
+    {
+        private readonly BlockingCollection<Action> _actions = new();
+        private readonly Thread _thread;
+
+        public QueueDispatcher()
+        {
+            _thread = new Thread(() =>
+            {
+                foreach (var action in _actions.GetConsumingEnumerable())
+                    action();
+            })
+            { IsBackground = true };
+            _thread.Start();
+        }
+
+        public bool CheckAccess() => Thread.CurrentThread == _thread;
+
+        public IDisposable Post(Action action)
+        {
+            _actions.Add(action);
+            return new CancellationTokenSource();
+        }
+
+        public IUiTimer CreateTimer(TimeSpan interval, Action tick, UiTimerPriority priority = UiTimerPriority.Normal) =>
+            throw new InvalidOperationException("Unexpected timer.");
+
+        public async Task RunAsync(Action action)
+        {
+            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(() =>
+            {
+                try
+                {
+                    action();
+                    completion.SetResult();
+                }
+                catch (Exception e)
+                {
+                    completion.SetException(e);
+                }
+            });
+            await completion.Task.WaitAsync(Timeout);
+        }
+
+        public void Dispose()
+        {
+            _actions.CompleteAdding();
+            Assert.IsTrue(_thread.Join(Timeout));
+        }
     }
 
     // Runs everything in place and never fires timers.

@@ -240,6 +240,22 @@ public class SymbolStoreTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task SilentServerIsAbortedBeforeHeaders(bool silentPointer)
+    {
+        var handler = new SilentHandler(request => !silentPointer ||
+                                                   request.RequestUri!.AbsolutePath.EndsWith("/file.ptr", StringComparison.Ordinal));
+        var store = new SymbolStore(SymbolPath.Parse($"srv*{Path.Combine(_root, "cache")}*https://symbols.example.com", _root),
+            new HttpClient(handler), stallTimeout: TimeSpan.FromMilliseconds(100));
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsNull(result.Path);
+        StringAssert.EndsWith(result.Attempts[^1], "the server has stopped responding");
+    }
+
+    [TestMethod]
     public async Task ProgressIsReportedOncePerSearch()
     {
         var content = PdbBuilder.Build(Signature, 1);
@@ -298,6 +314,16 @@ public class SymbolStoreTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class SilentHandler(Func<HttpRequestMessage, bool> isSilent) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (isSilent(request))
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }
     }
 
     private sealed class RecordingProgress : IProgress<SymbolDownloadProgress>

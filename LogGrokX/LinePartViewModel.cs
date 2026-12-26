@@ -352,12 +352,10 @@ public class LinePartViewModel : ViewModelBase
         if (pending && !_waitingForSymbols)
         {
             _waitingForSymbols = true;
-            var version = _symbols.Version;
             _symbols.ResolveAllAsync(frames).ContinueWith(_ => _displaySettings.Post(() =>
             {
+                // The symbols may have been reset meanwhile: the new text starts its own waiting.
                 _waitingForSymbols = false;
-                if (version != _symbols.Version)
-                    return;
                 _symbolsTextModel = null;
                 if (_isSymbolsResolved)
                     InvokePropertyChanged(nameof(TextModel));
@@ -387,7 +385,8 @@ public class LinePartViewModel : ViewModelBase
                     builder.Append(frame.Number).Append("# ").Append(symbol.FormatFrame(frame));
                     break;
                 case FrameSymbolStatus.NoSymbols:
-                    builder.Append(original).Append("  (").Append(Localization.Strings.Get("SymbolsNotFound")).Append(')');
+                    builder.Append(original).Append("  (")
+                        .Append(Localization.Strings.Get(symbol.IsCancelled ? "SymbolDownloadCancelled" : "SymbolsNotFound")).Append(')');
                     break;
                 default:
                     builder.Append(original).Append("  (").Append(Localization.Strings.Get("SymbolNotResolved")).Append(')');

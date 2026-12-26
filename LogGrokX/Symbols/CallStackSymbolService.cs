@@ -17,6 +17,9 @@ namespace LogGrokX.Symbols;
 // locates the source files through the source path and the source server data of the PDB (#89).
 public sealed class CallStackSymbolService : IDisposable
 {
+    // The address of a source file comes from the PDB, so the response is limited in size and time.
+    internal const int MaxSourceSize = 32 * 1024 * 1024;
+    private static readonly TimeSpan SourceDownloadTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan SourceCommandTimeout = TimeSpan.FromMinutes(2);
 
     private readonly ISymbolReader _reader;
@@ -217,7 +220,12 @@ public sealed class CallStackSymbolService : IDisposable
 
         try
         {
-            var content = await _http.GetByteArrayAsync(uri, cancellationToken).ConfigureAwait(false);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(SourceDownloadTimeout);
+            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            await response.Content.LoadIntoBufferAsync(MaxSourceSize, timeout.Token).ConfigureAwait(false);
+            var content = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await File.WriteAllBytesAsync(target, content, CancellationToken.None).ConfigureAwait(false);
             return new SourceFileResult(target, null);

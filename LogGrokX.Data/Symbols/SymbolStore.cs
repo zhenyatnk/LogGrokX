@@ -26,7 +26,7 @@ public sealed record SymbolDownloadProgress(long Id, string FileName, SymbolDown
 // "<file>/<GUID><age>/<file>", downstream caches and http(s) symbol servers (with "file.ptr" redirects).
 public sealed class SymbolStore
 {
-    // Large PDBs may take longer than any fixed limit, so only a download without new data is aborted.
+    // Large PDBs may take longer than any fixed limit, so only a server that sends nothing is given up.
     public static readonly TimeSpan DefaultStallTimeout = TimeSpan.FromMinutes(1);
 
     private const int MaxPointerLength = 64 * 1024;
@@ -140,6 +140,7 @@ public sealed class SymbolStore
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
+            stall.CancelAfter(_stallTimeout);
             using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stall.Token)
                 .ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
@@ -157,6 +158,7 @@ public sealed class SymbolStore
 
             var pointerUrl = baseUrl + "file.ptr";
             attempts.Add(pointerUrl);
+            stall.CancelAfter(_stallTimeout);
             using var pointerResponse = await _http.GetAsync(pointerUrl, HttpCompletionOption.ResponseHeadersRead, stall.Token)
                 .ConfigureAwait(false);
             return pointerResponse.IsSuccessStatusCode
@@ -201,7 +203,6 @@ public sealed class SymbolStore
     {
         var total = response.Content.Headers.ContentLength is > 0 and var length ? length : (long?)null;
         search.Download(0, total);
-        stall.CancelAfter(_stallTimeout);
         await using var content = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
         var buffer = new byte[80 * 1024];
         long received = 0;
