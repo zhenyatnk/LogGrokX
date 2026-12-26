@@ -170,58 +170,63 @@ public sealed class PresentationBoundaryTests
         var wholeText = root.Descendants(textRender + "TextView")
             .Single(view => view.Attribute("TextModel")?.Value == "{Binding Text.TextModel, Mode=OneWay}");
 
-        Assert.AreEqual("True", wholeText.Attribute(textRender + "TextView.UseFixedFoldingGutter")?.Value);
+        Assert.AreEqual("{Binding FoldingLayout.UseMessageGutter, Mode=OneWay}", wholeText
+            .Attribute(textRender + "TextView.UseFixedFoldingGutter")?.Value);
     }
 
     [TestMethod]
     public void MarkedLinesEnabledGutterAppliesToPlainText()
     {
-        RunOnSta(() => WithMessageGutter(true, () =>
+        RunOnSta(() =>
         {
-            var view = CreateMarkedTextView(new TextModel(50, "plain"));
+            var layout = new FoldingLayoutOptions { UseMessageGutter = true };
+            var view = CreateMarkedTextView(new TextModel(50, "plain"), layout);
             AssertMarkedTextWidth(view, TextView.ExpanderMargin);
-        }));
+        });
     }
 
     [TestMethod]
     public void MarkedLinesEnabledGutterAppliesToStructuredText()
     {
-        RunOnSta(() => WithMessageGutter(true, () =>
+        RunOnSta(() =>
         {
-            var view = CreateMarkedTextView(new TextModel(51, "{\"a\":{\"b\":1}}"));
+            var layout = new FoldingLayoutOptions { UseMessageGutter = true };
+            var view = CreateMarkedTextView(new TextModel(51, "{\"a\":{\"b\":1}}"), layout);
             AssertMarkedTextWidth(view, TextView.ExpanderMargin);
-        }));
+        });
     }
 
     [TestMethod]
     public void MarkedLinesDisabledGutterRestoresLegacyOffsets()
     {
-        RunOnSta(() => WithMessageGutter(false, () =>
+        RunOnSta(() =>
         {
-            var plain = CreateMarkedTextView(new TextModel(52, "plain"));
-            var structured = CreateMarkedTextView(new TextModel(53, "{\"a\":{\"b\":1}}"));
+            var layout = new FoldingLayoutOptions { UseMessageGutter = false };
+            var plain = CreateMarkedTextView(new TextModel(52, "plain"), layout);
+            var structured = CreateMarkedTextView(new TextModel(53, "{\"a\":{\"b\":1}}"), layout);
 
             AssertMarkedTextWidth(plain, 0);
             AssertMarkedTextWidth(structured, TextView.ExpanderMargin);
-        }));
+        });
     }
 
     [TestMethod]
     public void MarkedLinesSettingChangeUpdatesExistingTextView()
     {
-        RunOnSta(() => WithMessageGutter(false, () =>
+        RunOnSta(() =>
         {
-            var view = CreateMarkedTextView(new TextModel(54, "plain"));
+            var layout = new FoldingLayoutOptions { UseMessageGutter = false };
+            var view = CreateMarkedTextView(new TextModel(54, "plain"), layout);
             var control = (TextControl)VisualTreeHelper.GetChild(view, 0);
             var regex = new Regex("plain");
             var initialBounds = control.GetHighlightGeometries(control.TextLines, regex)!.Bounds;
 
-            FoldingLayoutOptions.Instance.UseMessageGutter = true;
+            layout.UseMessageGutter = true;
             var updatedBounds = control.GetHighlightGeometries(control.TextLines, regex)!.Bounds;
 
             Assert.IsFalse(view.IsMeasureValid);
             Assert.AreEqual(initialBounds.X + TextView.ExpanderMargin, updatedBounds.X, 0.001);
-        }));
+        });
     }
 
     [TestMethod]
@@ -658,31 +663,18 @@ public sealed class PresentationBoundaryTests
 
     private static SavedSearchPattern Saved(string name) => SavedSearchPattern.FromSearchPattern(name, new SearchPattern(name, false, false));
 
-    private static void WithMessageGutter(bool enabled, Action action)
-    {
-        ApplicationSettings.Instance();
-        var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
-        try
-        {
-            FoldingLayoutOptions.Instance.UseMessageGutter = enabled;
-            action();
-        }
-        finally
-        {
-            FoldingLayoutOptions.Instance.UseMessageGutter = previous;
-        }
-    }
-
-    private static TextView CreateMarkedTextView(TextModel model)
+    private static TextView CreateMarkedTextView(TextModel model, FoldingLayoutOptions layout)
     {
         var template = LoadMarkedTextTemplate();
         var view = (TextView)template.LoadContent();
         view.DataContext = new
         {
+            FoldingLayout = layout,
             Text = new { TextModel = model },
             Document = new { FoldingState = new TextViewSharedFoldingState() }
         };
         view.TextModel = model;
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
         var infinite = new Size(double.PositiveInfinity, double.PositiveInfinity);
         view.Measure(infinite);
         view.Arrange(new Rect(view.DesiredSize));

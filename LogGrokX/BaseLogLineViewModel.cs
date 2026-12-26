@@ -29,6 +29,8 @@ namespace LogGrokX
 
         protected DisplaySettingsMonitor DisplaySettings { get; }
 
+        public FoldingLayoutOptions FoldingLayout => DisplaySettings.Settings.FoldingLayout;
+
         internal Selection MarkedLines => _markedLines;
 
         public int Index { get; }

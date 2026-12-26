@@ -10,6 +10,7 @@
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="LogViewContextMenu.xaml"/>
     </ResourceDictionary.MergedDictionaries>    
+    <theming:ThemeState x:Key="ThemeState" />
     <SolidColorBrush x:Key="Selection"
                      Color="{DynamicResource SystemAccentColorPrimary}"
                      Opacity="0.5" />
@@ -25,7 +26,7 @@
             <Setter Property="ContextMenu" Value="{StaticResource LogViewContextMenu}"/>
         </Style.Setters>
         <Style.Triggers>
-            <DataTrigger Binding="{Binding IsDark, Source={x:Static theming:ThemeState.Current}}"
+            <DataTrigger Binding="{Binding IsDark, Source={StaticResource ThemeState}}"
                          Value="True">
                 <Setter Property="HighlightBrush" Value="{StaticResource SearchHighlightDarkBrush}"/>
                 <Setter Property="WildcardHighlightBrush" Value="{StaticResource SearchWildcardHighlightDarkBrush}"/>

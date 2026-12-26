@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 using LogGrokX.Symbols;
 
@@ -21,6 +22,7 @@ public sealed class SettingsMonitor
 
     public SettingsSnapshot Current => Volatile.Read(ref _current);
     public event Action? Changed;
+    public FoldingLayoutOptions FoldingLayout { get; } = new();
 
     internal void Publish(BinaryDetectionOptions? detection = null, ValueMapper? mapper = null,
         SymbolOptions? symbols = null, TextOptions? text = null) =>

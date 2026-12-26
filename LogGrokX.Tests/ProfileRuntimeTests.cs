@@ -173,6 +173,7 @@ public class ProfileRuntimeTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void InvalidIndexedFieldFromYamlFallsBackToPlainText()
     {
         RunOnSta(() =>
@@ -219,6 +220,7 @@ public class ProfileRuntimeTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    [DoNotParallelize]
     public void OldClassicConfigWithUnknownProcessFieldLoadsOtherFormats(bool legacy)
     {
         RunOnSta(() =>
@@ -517,6 +519,7 @@ public class ProfileRuntimeTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void ProfileWithInvalidLogFormatIsNotApplied()
     {
         RunOnSta(() =>
@@ -655,6 +658,7 @@ public class ProfileRuntimeTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void FailedReloadRefreshesProfilesKeepsAppliedSettingsAndSuppressesRepeatedErrors()
     {
         RunOnSta(() =>

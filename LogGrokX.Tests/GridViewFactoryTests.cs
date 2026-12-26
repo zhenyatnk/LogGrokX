@@ -169,25 +169,34 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
-        public void OnlyMessageCellUsesFixedGutter()
+        public void OnlyMessageCellFollowsMessageGutterSetting()
         {
             RunOnSta(() =>
             {
                 var meta = new LogMetaInformation(new LogFormat { Regex = RegexPattern });
                 var view = (System.Windows.Controls.GridView)GridViewFactory.CreateView(
                     new LogGridModel(meta, new ColumnSettings()), null);
+                var settings = new SettingsMonitor();
+                using var displaySettings = new DisplaySettingsMonitor(TestServices.Inline, settings);
+                var line = new LineViewModel(0, Source, new RegexBasedLineParser(meta), new Selection(),
+                    new TransformationPerformer(Array.Empty<string>()), displaySettings);
 
                 for (var columnIndex = 1; columnIndex < view.Columns.Count; columnIndex++)
                 {
-                    var template = view.Columns[columnIndex].CellTemplate;
-                    template.Seal();
-                    var content = (FrameworkElement)template.LoadContent();
+                    var presenter = new ContentPresenter { Content = line, ContentTemplate = view.Columns[columnIndex].CellTemplate };
+                    presenter.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    var content = (FrameworkElement)VisualTreeHelper.GetChild(presenter, 0);
                     var cell = content as LogGridViewCell ?? (content is Grid grid
                         ? grid.Children.OfType<LogGridViewCell>().Single()
                         : null);
                     Assert.IsNotNull(cell);
-                    Assert.AreEqual(columnIndex == 6, TextView.GetUseFixedFoldingGutter(cell),
-                        $"Unexpected fixed-gutter setting on column {columnIndex}.");
+                    foreach (var enabled in new[] { true, false, true })
+                    {
+                        settings.FoldingLayout.UseMessageGutter = enabled;
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                        Assert.AreEqual(enabled && columnIndex == 6, TextView.GetUseFixedFoldingGutter(cell),
+                            $"Unexpected fixed-gutter setting on column {columnIndex}.");
+                    }
                 }
             });
         }

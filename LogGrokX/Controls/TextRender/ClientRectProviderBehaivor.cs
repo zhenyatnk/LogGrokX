@@ -7,8 +7,11 @@ namespace LogGrokX.Controls.TextRender;
 
 public static class ClippingRectProviderBehavior
 {
-    private static readonly Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>>
-        Subscriptions = new();
+    [ThreadStatic]
+    private static Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>>? _subscriptions;
+
+    private static Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>> Subscriptions =>
+        _subscriptions ??= new();
 
     public static readonly DependencyProperty ClippingRectProviderProperty = DependencyProperty.RegisterAttached(
         "ClippingRectProvider", typeof(FrameworkElement), typeof(ClippingRectProviderBehavior),

@@ -28,12 +28,13 @@ public sealed class DisplaySettingsMonitorTests
             ((INotifyPropertyChanged)part).PropertyChanged += (_, _) => threads.Add(Environment.CurrentManagedThreadId);
             var owner = Environment.CurrentManagedThreadId;
 
-            Task.Run(() =>
+            // LongRunning gives a new thread: a pool thread may already have a dispatcher from another test
+            Task.Factory.StartNew(() =>
             {
                 Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
                 monitor.Settings.Publish(BinaryDetectionOptions.None);
                 Assert.IsNull(Dispatcher.FromThread(Thread.CurrentThread));
-            }).GetAwaiter().GetResult();
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).GetAwaiter().GetResult();
 
             Assert.AreEqual(0, threads.Count);
             dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle);

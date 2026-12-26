@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Windows;
 
@@ -72,7 +73,9 @@ namespace LogGrokX.Controls
             SubscribersMap[request].RestorePosition(currentLineNumber, scrollLineNumber);
         }
 
-        private static readonly Dictionary<NavigateToLineRequest, ListControls.ListView> SubscribersMap
-            = new();
+        [ThreadStatic]
+        private static Dictionary<NavigateToLineRequest, ListControls.ListView>? _subscribersMap;
+
+        private static Dictionary<NavigateToLineRequest, ListControls.ListView> SubscribersMap => _subscribersMap ??= new();
     }
 }
