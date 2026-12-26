@@ -86,7 +86,7 @@ public sealed class PdbFile
         reader.ReadUInt32();
         var blockMapAddress = reader.ReadUInt32();
         if (blockSize is not (512 or 1024 or 2048 or 4096 or 8192 or 16384 or 32768) ||
-            blockMapAddress >= blockCount || directorySize > int.MaxValue)
+            blockMapAddress >= blockCount || directorySize > stream.Length)
             throw new InvalidDataException("Invalid MSF super block.");
 
         var directoryBlockCount = BlockCount(directorySize, blockSize);
@@ -111,7 +111,10 @@ public sealed class PdbFile
         var blocks = new uint[streamCount][];
         for (var i = 0; i < blocks.Length; i++)
         {
-            blocks[i] = new uint[BlockCount(sizes[i], blockSize)];
+            var count = BlockCount(sizes[i], blockSize);
+            if (sizes[i] > stream.Length || count > Remaining(directory) / sizeof(uint))
+                throw new InvalidDataException("Invalid MSF stream size.");
+            blocks[i] = new uint[count];
             for (var j = 0; j < blocks[i].Length; j++)
                 blocks[i][j] = directory.ReadUInt32();
         }
@@ -126,6 +129,11 @@ public sealed class PdbFile
             ? ReadBlocks(_stream, _streamBlocks[index], _blockSize, _streamSizes[index])
             : null;
 
+    private byte[]? ReadStreamStart(int index, uint maxSize) =>
+        index < _streamSizes.Length
+            ? ReadBlocks(_stream, _streamBlocks[index], _blockSize, Math.Min(_streamSizes[index], maxSize))
+            : null;
+
     public byte[]? ReadNamedStream(string name) =>
         NamedStreams.TryGetValue(name, out var index) ? ReadStream(index) : null;
 
@@ -133,13 +141,13 @@ public sealed class PdbFile
 
     private void ReadInfo()
     {
-        var info = ReadStream(InfoStream);
+        var info = ReadStreamStart(InfoStream, 28);
         if (info == null || info.Length < 28)
             throw new InvalidDataException("PDB info stream is missing.");
 
         Age = BitConverter.ToInt32(info, 8);
         Signature = new Guid(info.AsSpan(12, 16));
-        var dbi = ReadStream(DbiStream);
+        var dbi = ReadStreamStart(DbiStream, 12);
         DbiAge = dbi is { Length: >= 12 } && BitConverter.ToInt32(dbi, 0) == -1 ? BitConverter.ToInt32(dbi, 8) : Age;
     }
 
@@ -154,12 +162,15 @@ public sealed class PdbFile
         try
         {
             var namesLength = reader.ReadInt32();
+            if (namesLength < 0 || namesLength > Remaining(reader))
+                throw new InvalidDataException("Invalid PDB stream name table.");
             var names = reader.ReadBytes(namesLength);
             reader.ReadUInt32();
             var capacity = reader.ReadUInt32();
             var present = ReadBitVector(reader);
             ReadBitVector(reader);
-            for (var i = 0; i < capacity; i++)
+            var count = Math.Min(capacity, present.Length * 32L);
+            for (var i = 0; i < count; i++)
             {
                 if (!IsSet(present, i))
                     continue;
@@ -183,7 +194,11 @@ public sealed class PdbFile
 
     private static uint[] ReadBitVector(BinaryReader reader)
     {
-        var words = new uint[reader.ReadUInt32()];
+        var length = reader.ReadUInt32();
+        if (length > Remaining(reader) / sizeof(uint))
+            throw new InvalidDataException("Invalid PDB bit vector.");
+
+        var words = new uint[length];
         for (var i = 0; i < words.Length; i++)
             words[i] = reader.ReadUInt32();
         return words;
@@ -192,10 +207,15 @@ public sealed class PdbFile
     private static bool IsSet(uint[] words, int bit) =>
         bit / 32 < words.Length && (words[bit / 32] & (1u << (bit % 32))) != 0;
 
-    private static int BlockCount(uint size, int blockSize) => (int)((size + (uint)blockSize - 1) / (uint)blockSize);
+    private static long Remaining(BinaryReader reader) => reader.BaseStream.Length - reader.BaseStream.Position;
+
+    private static int BlockCount(uint size, int blockSize) => (int)(((long)size + blockSize - 1) / blockSize);
 
     private static byte[] ReadBlocks(Stream stream, uint[] blocks, int blockSize, uint size)
     {
+        if (size > Array.MaxLength)
+            throw new InvalidDataException("The MSF stream is too large.");
+
         var result = new byte[size];
         var offset = 0;
         foreach (var block in blocks)

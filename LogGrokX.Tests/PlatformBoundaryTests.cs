@@ -115,7 +115,8 @@ public sealed class PlatformBoundaryTests
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), dialogs, documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
-            new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
+            new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()),
+            new Symbols.SymbolDownloadMonitor(new ManualDispatcher()));
 
         viewModel.OpenSettings.Execute(null);
         viewModel.OpenSupportCommand.Execute(null);
@@ -138,7 +139,8 @@ public sealed class PlatformBoundaryTests
             theme, new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
-            new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()));
+            new UpdateIndicatorService(settings), new Updates(), new BulkOperationService(new ManualDispatcher()),
+            new Symbols.SymbolDownloadMonitor(new ManualDispatcher()));
 
         viewModel.ShowTimelineAtBottomCommand.Execute(null);
         Assert.IsTrue(viewModel.IsTimelineAtBottom);
@@ -172,7 +174,8 @@ public sealed class PlatformBoundaryTests
             new Theme(), new TimelinePlacementService(settings), new TextZoomService(settings), new ThreadGroupingService(settings),
             new MergedFilesViewService(), new Dialogs(), documents => new MarkedLines.MarkedLinesViewModel(documents, new BulkOperationService(new ManualDispatcher())),
             new AcceptColors(), new ManualDispatcher(), (_, _) => throw new InvalidOperationException(),
-            indicator, updates, new BulkOperationService(new ManualDispatcher()));
+            indicator, updates, new BulkOperationService(new ManualDispatcher()),
+            new Symbols.SymbolDownloadMonitor(new ManualDispatcher()));
         var baseTitle = viewModel.WindowTitle;
         var updateTextChanges = 0;
         viewModel.PropertyChanged += (_, e) =>

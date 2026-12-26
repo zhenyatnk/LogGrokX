@@ -114,7 +114,7 @@ public sealed class CallStackSymbolsTests
     {
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            _client, _settings);
+            _client, _settings, new SymbolDownloadMonitor(new ImmediateDispatcher()));
 
         service.ShowCallStack("no frames");
         service.ShowCallStack(Message);
@@ -213,7 +213,7 @@ public sealed class CallStackSymbolsTests
         File.WriteAllLines(source, Enumerable.Range(1, 60).Select(line => line == 42 ? "    return 0; // frame" : "int x;"));
         var presenter = new FakePresenter();
         using var service = new CallStackSymbolService(new FakeReader(), presenter, new Desktop(), new ImmediateDispatcher(),
-            _client, _settings);
+            _client, _settings, new SymbolDownloadMonitor(new ImmediateDispatcher()));
         service.ShowCallStack(Message);
         var viewModel = presenter.Shown.Single();
         await viewModel.Completion.WaitAsync(TimeSpan.FromSeconds(10));
@@ -288,7 +288,8 @@ public sealed class CallStackSymbolsTests
     }
 
     private CallStackSymbolService CreateService(ISymbolReader reader) =>
-        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), _client, _settings);
+        new(reader, new FakePresenter(), new Desktop(), new ImmediateDispatcher(), _client, _settings,
+            new SymbolDownloadMonitor(new ImmediateDispatcher()));
 
     private sealed class FakeReader : ISymbolReader
     {

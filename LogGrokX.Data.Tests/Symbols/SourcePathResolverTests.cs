@@ -31,12 +31,29 @@ public class SourcePathResolverTests
         File.WriteAllText(Path.Combine(root, "File.cpp"), "wrong");
         try
         {
-            Assert.AreEqual(expected, SourcePathResolver.Find(@"D:\a\1\s\Lib\File.cpp", new[] { root }));
-            Assert.IsNull(SourcePathResolver.Find(@"D:\a\1\s\Lib\Missing.cpp", new[] { root }));
+            Assert.AreEqual(expected, SourcePathResolver.Find(@"D:\a\1\s\Lib\File.cpp", new[] { root }, new TrustedHosts([])));
+            Assert.IsNull(SourcePathResolver.Find(@"D:\a\1\s\Lib\Missing.cpp", new[] { root }, new TrustedHosts([])));
         }
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void CompiledPathOnUnknownHostIsNotOpened()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var shared = @"\\localhost\" + file.Replace(':', '$');
+            Assert.IsNull(SourcePathResolver.Find(shared, [], new TrustedHosts([@"\\build\src"])));
+            if (File.Exists(shared))
+                Assert.AreEqual(shared, SourcePathResolver.Find(shared, [], new TrustedHosts([@"\\localhost\src"])));
+        }
+        finally
+        {
+            File.Delete(file);
         }
     }
 }

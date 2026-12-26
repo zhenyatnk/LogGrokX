@@ -17,6 +17,7 @@ using LogGrokX.MergedView;
 using LogGrokX.Search;
 using LogGrokX.Platform;
 using LogGrokX.Settings;
+using LogGrokX.Symbols;
 
 namespace LogGrokX
 {
@@ -54,6 +55,8 @@ namespace LogGrokX
 
         public BulkOperationService BulkOperations { get; }
 
+        public SymbolDownloadMonitor SymbolDownloads { get; }
+
         public ICommand OpenFileCommand { get; }
 
         public ICommand OnDocumentCloseCommand { get; }
@@ -72,13 +75,14 @@ namespace LogGrokX
             Func<ObservableCollection<DocumentViewModel>, MarkedLinesViewModel> markedLinesViewModelFactory,
             IColorValidator colorValidator, IUiDispatcher dispatcher,
             Func<string, ProfileSettings, DocumentContainer> openDocument, UpdateIndicatorService updateIndicatorService, IUpdateService updates,
-            BulkOperationService bulkOperations)
+            BulkOperationService bulkOperations, SymbolDownloadMonitor symbolDownloads)
         {
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
             _openDocument = openDocument ?? throw new ArgumentNullException(nameof(openDocument));
             _updateIndicatorService = updateIndicatorService ?? throw new ArgumentNullException(nameof(updateIndicatorService));
             _updates = updates ?? throw new ArgumentNullException(nameof(updates));
             BulkOperations = bulkOperations ?? throw new ArgumentNullException(nameof(bulkOperations));
+            SymbolDownloads = symbolDownloads ?? throw new ArgumentNullException(nameof(symbolDownloads));
             _applicationSettings = applicationSettings;
             Profiles = new ObservableCollection<ProfileSettings>(applicationSettings.GetProfiles());
             var selectedProfile = Profiles.First(profile => string.Equals(profile.Name,

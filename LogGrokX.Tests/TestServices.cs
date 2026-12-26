@@ -43,6 +43,7 @@ internal static class TestServices
         }
 
         public MainWindowViewModel Main { get; }
+        public T Resolve<T>() => _root.Resolve<T>();
         public DocumentContainer Open(string path, ProfileSettings profile) =>
             _root.Resolve<Func<string, ProfileSettings, DocumentContainer>>()(path, profile);
 

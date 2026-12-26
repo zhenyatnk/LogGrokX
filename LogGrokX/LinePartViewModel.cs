@@ -110,6 +110,11 @@ public class LinePartViewModel : ViewModelBase
                 return;
 
             _isSymbolsResolved = value;
+            if (value)
+            {
+                _symbols?.RetryCancelled();
+                _symbolsTextModel = null;
+            }
             SaveDecodedState();
             InvokePropertyChanged();
             InvokePropertyChanged(nameof(HasAlternateText));

@@ -161,6 +161,8 @@
             </localControls:StableTitleBar.Icon>
             <localControls:StableTitleBar.TrailingContent>
                 <StackPanel Margin="0,0,8,0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <localControls:SymbolDownloadIndicator DataContext="{Binding SymbolDownloads}"
+                                                           Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}" />
                     <ui:Button Style="{StaticResource UpdatePillButtonStyle}"
                                Content="{Binding UpdateText, Mode=OneWay}"
                                ToolTip="{Binding UpdateToolTip, Mode=OneWay}"

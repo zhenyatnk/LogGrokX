@@ -984,4 +984,25 @@
   <data name="FatalError" xml:space="preserve">
     <value>予期しないエラーのため、LogGrokX を終了します。&#10;&#10;{0}</value>
   </data>
+  <data name="SymbolDownloadTitle" xml:space="preserve">
+    <value>シンボルをダウンロード中</value>
+  </data>
+  <data name="SymbolDownloadSearching" xml:space="preserve">
+    <value>{0} を検索中</value>
+  </data>
+  <data name="SymbolDownloadFiles" xml:space="preserve">
+    <value>PDB ファイル: {0}</value>
+  </data>
+  <data name="SymbolDownloadSize" xml:space="preserve">
+    <value>{0:0.0} MB</value>
+  </data>
+  <data name="SymbolDownloadCancelled" xml:space="preserve">
+    <value>シンボルのダウンロードはキャンセルされました</value>
+  </data>
+  <data name="CancelSymbolDownload" xml:space="preserve">
+    <value>シンボルのダウンロードをキャンセル</value>
+  </data>
+  <data name="SourceHostNotTrusted" xml:space="preserve">
+    <value>ソース ファイルのサーバーがシンボル パスまたはソース パスにありません: {0}</value>
+  </data>
 </root>

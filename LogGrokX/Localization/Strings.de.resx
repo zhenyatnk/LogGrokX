@@ -984,4 +984,25 @@
   <data name="FatalError" xml:space="preserve">
     <value>LogGrokX muss wegen eines unerwarteten Fehlers beendet werden.&#10;&#10;{0}</value>
   </data>
+  <data name="SymbolDownloadTitle" xml:space="preserve">
+    <value>Symbole werden heruntergeladen</value>
+  </data>
+  <data name="SymbolDownloadSearching" xml:space="preserve">
+    <value>Suche nach {0}</value>
+  </data>
+  <data name="SymbolDownloadFiles" xml:space="preserve">
+    <value>PDB-Dateien: {0}</value>
+  </data>
+  <data name="SymbolDownloadSize" xml:space="preserve">
+    <value>{0:0.0} MB</value>
+  </data>
+  <data name="SymbolDownloadCancelled" xml:space="preserve">
+    <value>Das Herunterladen der Symbole wurde abgebrochen</value>
+  </data>
+  <data name="CancelSymbolDownload" xml:space="preserve">
+    <value>Herunterladen der Symbole abbrechen</value>
+  </data>
+  <data name="SourceHostNotTrusted" xml:space="preserve">
+    <value>Der Server der Quelldatei ist nicht im Symbol- oder Quellpfad enthalten: {0}</value>
+  </data>
 </root>
