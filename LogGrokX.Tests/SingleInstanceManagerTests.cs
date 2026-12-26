@@ -13,6 +13,8 @@ public sealed class SingleInstanceManagerTests
 {
     private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
 
+    private static Bootstrap.App UnexpectedApp() => throw new InvalidOperationException("A second instance must not start the application.");
+
     [TestMethod]
     public void PipeNamesAreScopedToTheWindowsSession()
     {
@@ -37,11 +39,11 @@ public sealed class SingleInstanceManagerTests
             string[] first = [@"C:\logs\файл с пробелами.log", @"D:\logs\second.log"];
             string[] second = ["--restore-update"];
             using (var secondary = new SingleInstanceManager(mutexName, pipeName))
-                secondary.Run(first);
+                secondary.Run(first, UnexpectedApp);
             CollectionAssert.AreEqual(first, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
 
             using (var secondary = new SingleInstanceManager(mutexName, pipeName))
-                secondary.Run(second);
+                secondary.Run(second, UnexpectedApp);
             CollectionAssert.AreEqual(second, await received.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout));
         }
         finally

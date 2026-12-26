@@ -18,7 +18,7 @@ public class FoldingLayoutTests
     [TestMethod]
     public void MessageGutterMeasuresPlainAndCollapsibleTextWithSameOffset()
     {
-        RunOnSta(true, () =>
+        RunOnSta(() =>
         {
             using var plain = CreateLine("same");
             using var collapsible = CreateLine("same");
@@ -38,7 +38,7 @@ public class FoldingLayoutTests
     [TestMethod]
     public void MessageGutterDoesNotChangeOtherColumns()
     {
-        RunOnSta(true, () =>
+        RunOnSta(() =>
         {
             using var messagePlain = CreateLine("same");
             using var messageCollapsible = CreateLine("same");
@@ -67,12 +67,12 @@ public class FoldingLayoutTests
     [TestMethod]
     public void DisabledMessageGutterRestoresLegacyOffsets()
     {
-        RunOnSta(false, () =>
+        RunOnSta(() =>
         {
             using var plain = CreateLine("same");
             using var collapsible = CreateLine("same");
-            var plainControl = CreateControl(true, (plain, false));
-            var collapsibleControl = CreateControl(true, (collapsible, true));
+            var plainControl = CreateControl(false, (plain, false));
+            var collapsibleControl = CreateControl(false, (collapsible, true));
 
             plainControl.Measure(Infinite);
             collapsibleControl.Measure(Infinite);
@@ -86,7 +86,7 @@ public class FoldingLayoutTests
     [TestMethod]
     public void MessageGutterUsesSameHighlightAndHitTestOffsetForPlainAndCollapsibleText()
     {
-        RunOnSta(true, () =>
+        RunOnSta(() =>
         {
             using var plain = CreateLine("same");
             using var collapsible = CreateLine("same");
@@ -107,7 +107,7 @@ public class FoldingLayoutTests
     [TestMethod]
     public void UseFixedFoldingGutterIsInheritedAndDefaultsToFalse()
     {
-        RunOnSta(true, () =>
+        RunOnSta(() =>
         {
             var parent = new Grid();
             var child = new TextView();
@@ -121,12 +121,11 @@ public class FoldingLayoutTests
     }
 
     [TestMethod]
-    public void SettingChangeInvalidatesMeasureAndHighlightGeometry()
+    public void GutterChangeInvalidatesMeasureAndHighlightGeometry()
     {
-        RunOnSta(false, () =>
+        RunOnSta(() =>
         {
             var view = new TextView { TextModel = new TextModel(9, "plain") };
-            TextView.SetUseFixedFoldingGutter(view, true);
             view.Measure(Infinite);
             Assert.IsTrue(view.IsMeasureValid);
             view.Arrange(new Rect(view.DesiredSize));
@@ -134,7 +133,7 @@ public class FoldingLayoutTests
             var regex = new Regex("plain");
             var initialBounds = control.GetHighlightGeometries(control.TextLines, regex)!.Bounds;
 
-            FoldingLayoutOptions.Instance.UseMessageGutter = true;
+            TextView.SetUseFixedFoldingGutter(view, true);
 
             var isMeasureValid = view.IsMeasureValid;
             var updatedBounds = control.GetHighlightGeometries(control.TextLines, regex)!.Bounds;
@@ -163,25 +162,18 @@ public class FoldingLayoutTests
         return new GlyphLine(StringRange.FromString(text), glyphTypeface, 12, 1f, double.PositiveInfinity);
     }
 
-    private static void RunOnSta(bool useMessageGutter, Action action)
+    private static void RunOnSta(Action action)
     {
-        ApplicationSettings.Instance();
         Exception error = null;
         var thread = new Thread(() =>
         {
-            var previous = FoldingLayoutOptions.Instance.UseMessageGutter;
             try
             {
-                FoldingLayoutOptions.Instance.UseMessageGutter = useMessageGutter;
                 action();
             }
             catch (Exception e)
             {
                 error = e;
-            }
-            finally
-            {
-                FoldingLayoutOptions.Instance.UseMessageGutter = previous;
             }
         });
         thread.SetApartmentState(ApartmentState.STA);

@@ -22,7 +22,6 @@ namespace LogGrokX
     {
         public const string LegacyProfileName = "Default";
         private static readonly Logger Logger = Logger.Get(nameof(ApplicationSettings));
-        private static ApplicationSettings? instance;
         private readonly object _settingsLock = new();
         private readonly string? _fileName;
         private IDisposable? _reloadSubscription;
@@ -167,7 +166,7 @@ namespace LogGrokX
         {
             SetViewSetting(ViewSettings.UseMessageFoldingGutter, useMessageFoldingGutter,
                 value => ViewSettings.UseMessageFoldingGutter = value, nameof(ViewSettings.UseMessageFoldingGutter));
-            FoldingLayoutOptions.Instance.UseMessageGutter = ViewSettings.UseMessageFoldingGutter;
+            Monitor.FoldingLayout.UseMessageGutter = ViewSettings.UseMessageFoldingGutter;
         }
 
         internal void ApplyDisplaySettings(ViewSettings view, SymbolSettings symbols, ValueMappingList[]? mappings)
@@ -222,20 +221,10 @@ namespace LogGrokX
             }
         }
 
-        public static ApplicationSettings Instance() =>
-            instance ?? Instance(SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory));
-
-        internal static ApplicationSettings Instance(SettingsFileLocation location, bool reloadOnChange = true)
+        internal static ApplicationSettings Load(SettingsFileLocation location, bool reloadOnChange = true)
         {
-            if (instance != null)
-            {
-                if (!string.Equals(instance.FileName, location.UserFilePath, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"Application settings are already initialized from '{instance.FileName}'.");
-                return instance;
-            }
-
             InitializeSettingsFile(location);
-            return instance = LoadFromFile(location.UserFilePath, reloadOnChange);
+            return LoadFromFile(location.UserFilePath, reloadOnChange);
         }
 
         internal static void ApplySetupUpdateMode(SettingsFileLocation location, ViewSettings.UpdateModeKind mode)
@@ -279,7 +268,7 @@ namespace LogGrokX
             Func<bool>? lastLoadFailed = null)
         {
             var settings = BindSettings(configuration, fileName);
-            FoldingLayoutOptions.Instance.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
+            settings.Monitor.FoldingLayout.UseMessageGutter = settings.ViewSettings.UseMessageFoldingGutter;
             settings.ApplyDisplaySettings(settings.ViewSettings, settings.SymbolSettings, settings.ValueMappings);
 
             settings._configuration = configuration as IDisposable;
@@ -298,7 +287,7 @@ namespace LogGrokX
                     settings.Profiles = next.Profiles;
                     settings.SelectedProfile = next.SelectedProfile;
                     settings.ViewSettings.UseMessageFoldingGutter = next.ViewSettings.UseMessageFoldingGutter;
-                    notify = FoldingLayoutOptions.Instance.UpdateMessageGutter(next.ViewSettings.UseMessageFoldingGutter);
+                    notify = settings.Monitor.FoldingLayout.UpdateMessageGutter(next.ViewSettings.UseMessageFoldingGutter);
                     notify += settings.UpdateDisplaySettings(next.ViewSettings, next.SymbolSettings, next.ValueMappings);
                     notify += settings.ProfilesChanged;
                 }
@@ -310,8 +299,7 @@ namespace LogGrokX
 
         /// <summary>
         /// Stops watching the settings file. Without this, every <see cref="LoadFromFile"/> with
-        /// <c>reloadOnChange</c> keeps a file watcher alive for the life of the process, and a later
-        /// change or deletion of that file rewrites the global options from a stale instance.
+        /// <c>reloadOnChange</c> keeps a file watcher alive for the life of the process.
         /// </summary>
         public void Dispose()
         {

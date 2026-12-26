@@ -55,12 +55,11 @@ public sealed class PlatformBoundaryTests
     [TestMethod]
     public void ApplicationCompositionResolvesPlatformInterfacesAndMainViewModel()
     {
+        using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
         using var container = new DryIoc.Container();
-        Bootstrap.App.RegisterDependencies(container, new ManualDispatcher(), new Desktop());
+        Bootstrap.App.RegisterDependencies(container, settings, new ManualDispatcher(), new Desktop());
         var viewModel = container.Resolve<MainWindowViewModel>();
 
-        var settings = container.Resolve<ApplicationSettings>();
-        Assert.AreSame(ApplicationSettings.Instance(), settings);
         Assert.AreSame(settings, container.Resolve<ApplicationSettings>());
         Assert.IsNotNull(viewModel.MergedViewModel);
         Assert.IsInstanceOfType<IThemeService>(container.Resolve<IThemeService>());
@@ -87,8 +86,9 @@ public sealed class PlatformBoundaryTests
         try
         {
             var desktop = new Desktop();
+            using var settings = new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
             using var container = new DryIoc.Container();
-            Bootstrap.App.RegisterDependencies(container, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), desktop);
+            Bootstrap.App.RegisterDependencies(container, settings, new WpfUiDispatcher(Dispatcher.CurrentDispatcher), desktop);
             var viewModel = container.Resolve<MainWindowViewModel>();
             viewModel.AddDocument(relative ? Path.Combine(".", fileName) : fullPath);
 

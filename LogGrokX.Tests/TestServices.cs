@@ -26,14 +26,15 @@ internal static class TestServices
     internal sealed class TestApp : IDisposable
     {
         private readonly Container _root = new();
+        private readonly ApplicationSettings _settings;
 
         public TestApp(ApplicationSettings? settings = null, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
         {
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 throw new InvalidOperationException("UI fixtures require an STA thread.");
             var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
-            Bootstrap.App.RegisterDependencies(_root, dispatcher, Desktop);
-            _root.RegisterInstance(settings ?? new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml")), IfAlreadyRegistered.Replace);
+            _settings = settings ?? new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
+            Bootstrap.App.RegisterDependencies(_root, _settings, dispatcher, Desktop);
             _root.RegisterInstance(CreateAutocompleteCache(), IfAlreadyRegistered.Replace);
             _root.RegisterInstance(CreateSavedSearchStore(), IfAlreadyRegistered.Replace);
             _root.RegisterInstance(CreateThemeService(), IfAlreadyRegistered.Replace);
@@ -46,7 +47,11 @@ internal static class TestServices
         public DocumentContainer Open(string path, ProfileSettings profile) =>
             _root.Resolve<Func<string, ProfileSettings, DocumentContainer>>()(path, profile);
 
-        public void Dispose() => _root.Dispose();
+        public void Dispose()
+        {
+            _root.Dispose();
+            _settings.Dispose();
+        }
     }
 
     private sealed class DesktopStub : IDesktopService

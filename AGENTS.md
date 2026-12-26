@@ -74,9 +74,9 @@ when the root element has child elements, so text like `List<int>` or `<br/>`
 stays plain (#49).
 `ViewSettings.UseMessageFoldingGutter` (Settings -> View, default on) reserves
 the 12 DIP folding gutter for every Message line, including plain text. It is
-published through `FoldingLayoutOptions.Instance.UseMessageGutter` on settings
-load, hot reload and save. The inherited `TextView.UseFixedFoldingGutter`
-attached property opts in generated Message cells and marked-lines whole text;
+published through `SettingsMonitor.FoldingLayout` on settings load, hot reload and
+save. Generated Message cells and marked-lines whole text bind the inherited
+`TextView.UseFixedFoldingGutter` to it through `BaseLogLineViewModel.FoldingLayout`;
 other columns keep the previous collapsible-only margin. Turning the setting off
 restores that legacy margin in Message and marked lines too. Changes invalidate
 text measurement and highlight geometry on the owning UI dispatcher.
@@ -151,6 +151,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
 - **Do not add comments** unless they are necessary to explain non-obvious code.
 - Tests use **MSTest** (`[TestClass]`, `[TestMethod]`, `[DataRow]`), not xUnit or
   NUnit. Assertion arguments are `(expected, actual)`.
+- Test classes of `LogGrokX.Tests` run in parallel. Mark a test with
+  `[DoNotParallelize]` if it changes or listens to process-wide state
+  (`Trace.Listeners`, WPF binding traces, the theme, the default culture, focus).
 - Keep changes minimal and mirror the style of neighbouring files.
 
 ## Gotchas
@@ -178,6 +181,11 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   (and the theme-dependent `ThemeAccentBrushColorKeys`) re-create them in the
   application resources; add new keys there when a window uses another one.
   Marked-line grouping and per-view saved-search filtering belong to XAML.
+- **No global settings**: `EntryPoint` loads `ApplicationSettings`, owns it and
+  passes it to `App` and `App.RegisterDependencies`; everything else gets it from
+  the container. `App.xaml` is a `Page`, because `App` has no parameterless
+  constructor. Do not add static mutable singletons; static maps of UI objects are
+  `[ThreadStatic]`. `ThemeState` is a resource of the dictionaries that use it.
 - **Unhandled exceptions**: `Diagnostics/UnhandledExceptionHandler` (created in
   `App`) logs exceptions that reach the UI dispatcher and shows them in a
   message, then the app keeps running. The next message needs `QuietInterval`

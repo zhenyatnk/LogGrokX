@@ -21,25 +21,27 @@ namespace LogGrokX.Bootstrap
     {
         internal const string SymbolClientKey = "Symbols";
 
+        private readonly ApplicationSettings _settings;
         private readonly Container _container;
         private readonly UnhandledExceptionHandler _unhandledExceptions;
 
-        public App()
+        public App(ApplicationSettings settings)
         {
-            LocalizationService.Initialize(ApplicationSettings.Instance().ViewSettings.Language);
+            _settings = settings;
+            LocalizationService.Initialize(settings.ViewSettings.Language);
             TracesLogger.Initialize();
             ExceptionsLogger.Initialize();
             // Windows Error Reporting is configured only at startup, so later changes of the setting must not apply here.
             _unhandledExceptions = new UnhandledExceptionHandler(Dispatcher,
                 canContinue: () => MainWindow is { IsLoaded: true },
-                keepCrashDumps: ApplicationSettings.Instance().DebugSettings.EnableCrashDumps,
+                keepCrashDumps: settings.DebugSettings.EnableCrashDumps,
                 ShowUnhandledException);
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             _container = new Container();
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
-            RegisterDependencies(_container, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
+            RegisterDependencies(_container, settings, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
             Trace.TraceInformation("Initialization complete.");
 
             InitializeComponent();
@@ -71,7 +73,7 @@ namespace LogGrokX.Bootstrap
             PerfProbe.Start();
 
             _container.Resolve<UiThemeService>().ApplySavedTheme(
-                ApplicationSettings.Instance().ViewSettings.AccentColor);
+                _settings.ViewSettings.AccentColor);
 
             var mainWindow = _container.Resolve<MainWindow>();
             mainWindow.Show();
@@ -116,13 +118,13 @@ namespace LogGrokX.Bootstrap
                 MessageBox.Show(message, "LogGrokX", MessageBoxButton.OK, image);
         }
 
-        internal static void RegisterDependencies(Container container, IUiDispatcher dispatcher, IDesktopService desktop)
+        internal static void RegisterDependencies(Container container, ApplicationSettings settings,
+            IUiDispatcher dispatcher, IDesktopService desktop)
         {
             LoggerRegistrationHelper.Register(container);
             DocumentContainer.Register(container);
-            // ApplicationSettings is IDisposable (stops the file watcher), but the process-wide instance is owned
-            // by ApplicationSettings.Instance(), not by the container.
-            container.RegisterInstance(ApplicationSettings.Instance(), setup: Setup.With(preventDisposal: true));
+            // The settings are owned and disposed by the caller, not by the container.
+            container.RegisterInstance(settings, setup: Setup.With(preventDisposal: true));
             container.Register<MainWindowViewModel>(Reuse.Singleton);
             container.Register<BulkOperationService>(Reuse.Singleton);
             container.Register<SearchAutocompleteCache>(Reuse.Singleton);

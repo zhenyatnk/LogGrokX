@@ -1,6 +1,7 @@
 using LogGrokX.Platform.Colors;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
@@ -23,8 +24,12 @@ namespace LogGrokX.Controls.ListControls
 
     public class BaseLogListViewItem : ListViewItem
     {
-        private static readonly List<WeakReference<BaseLogListViewItem>> RegisteredItems = new();
-        private static bool _themeSubscribed;
+        // Rows belong to the UI thread that created them
+        [ThreadStatic]
+        private static List<WeakReference<BaseLogListViewItem>>? _registeredItems;
+        private static int _themeSubscribed;
+
+        private static List<WeakReference<BaseLogListViewItem>> RegisteredItems => _registeredItems ??= new();
 
         private readonly ItemsControl _itemsControl;
         private readonly EventHandler _currentChangedHandler;
@@ -71,9 +76,8 @@ namespace LogGrokX.Controls.ListControls
 
         private static void EnsureThemeSubscription()
         {
-            if (_themeSubscribed) return;
-            _themeSubscribed = true;
-            ApplicationThemeManager.Changed += OnApplicationThemeChanged;
+            if (Interlocked.Exchange(ref _themeSubscribed, 1) == 0)
+                ApplicationThemeManager.Changed += OnApplicationThemeChanged;
         }
 
         private static void OnApplicationThemeChanged(ApplicationTheme theme, Color accent)

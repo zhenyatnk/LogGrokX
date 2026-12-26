@@ -83,13 +83,6 @@
 
 
   <ItemGroup>
-    <ApplicationDefinition Remove="App.xaml" />
-    <ApplicationDefinition Include="Bootstrap\App.xaml">
-      <Generator>MSBuild:Compile</Generator>
-      <XamlRuntime>Wpf</XamlRuntime>
-    </ApplicationDefinition>
-  </ItemGroup>
-  <ItemGroup>
     <None Remove="Fonts\JetBrainsMono-Regular.ttf" />
     <Resource Include="Fonts\JetBrainsMono-Regular.ttf" />
     <None Remove="app.ico" />

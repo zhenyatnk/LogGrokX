@@ -96,7 +96,13 @@ namespace LogGrokX.Controls.GridView
                         });
                     }
                     if (messageFieldIndex >= 0 && fieldIndex == messageFieldIndex)
-                        frameworkElementFactory.SetValue(TextView.UseFixedFoldingGutterProperty, true);
+                    {
+                        frameworkElementFactory.SetBinding(TextView.UseFixedFoldingGutterProperty, new Binding
+                        {
+                            Path = new PropertyPath("FoldingLayout.UseMessageGutter"),
+                            Mode = BindingMode.OneWay
+                        });
+                    }
                     if (fieldHeader == ThreadFieldName)
                     {
                         var opacityBinding = new Binding
