@@ -133,7 +133,7 @@ public class LogMinimapControlTests
         Assert.IsFalse(minimap.HandlePointerDown(36, 1, false));
         Assert.AreEqual(4, navigated);
 
-        minimap.NavigateCommand = new DelegateCommand(value => navigated = (int)value, value => (int)value != 4);
+        minimap.NavigateCommand = new DelegateCommand(value => navigated = (int)value!, value => (int)value! != 4);
         Assert.IsFalse(minimap.HandlePointerDown(36, 1, false));
         Assert.AreEqual(3, navigated);
         Assert.IsFalse(minimap.HandlePointerDown(100, 1, false));

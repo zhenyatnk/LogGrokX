@@ -95,7 +95,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             BuildVisibleItems(availableSize, VerticalOffset);
 
             var maxWidth =
-                _visibleItems.Any() ? _visibleItems.Max(item => item.Element.DesiredSize.Width) : 0.0;
+                _visibleItems.Count > 0 ? _visibleItems.Max(item => item.Element.DesiredSize.Width) : 0.0;
             VisibleItemsMaxWidth = maxWidth;
 
             var visibleItemsHeight = _visibleItems.Sum(v => v.Height);

@@ -529,7 +529,7 @@ public class DataUtilitiesTests
         var count = 0;
         foreach (var item in list)
         {
-            Assert.IsTrue(item.StartsWith("item-"));
+            Assert.IsTrue(item.StartsWith("item-", StringComparison.Ordinal));
             count++;
         }
 

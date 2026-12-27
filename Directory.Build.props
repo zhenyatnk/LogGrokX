@@ -1,0 +1,13 @@
+<Project>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A newly published advisory must not break every build: the code_quality CI job reports it. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+    <!-- The version is fixed so that a newer SDK does not add rules. Severities are set in .editorconfig. -->
+    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+  </PropertyGroup>
+
+</Project>

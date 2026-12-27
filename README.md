@@ -303,7 +303,10 @@ Pass `--list flat` to list the benchmarks, `--filter` to select a subset, or
 
 A smoke run executes on every push and pull request. The nightly **Benchmarks**
 workflow runs the full suite only when the branch has changed since the last
-successful run, and uploads the reports as a build artifact.
+successful run, and uploads the reports as a build artifact. The run summary
+compares them with the previous results: a benchmark that became more than 20%
+slower or allocates over 5% more memory is reported as a warning. Timings are not
+judged when the runner has a different processor.
 
 ## Support
 

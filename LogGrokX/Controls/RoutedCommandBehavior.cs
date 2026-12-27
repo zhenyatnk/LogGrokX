@@ -5,7 +5,7 @@ namespace LogGrokX.Controls
 {
     public static class RoutedCommandBehavior
     {
-        public static DependencyProperty RoutedCommandToCommandBinding =
+        public static readonly DependencyProperty RoutedCommandToCommandBinding =
             DependencyProperty.RegisterAttached("RoutedCommandToCommandBinding",
                 typeof(RoutedCommandToCommandBinding),
                 typeof(RoutedCommandBehavior),

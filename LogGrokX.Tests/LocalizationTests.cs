@@ -51,7 +51,7 @@ public sealed class LocalizationTests
         {
             LocalizationService.Initialize("de-DE");
             Assert.AreEqual("de", CultureInfo.CurrentUICulture.Name);
-            Assert.AreEqual("de", CultureInfo.DefaultThreadCurrentUICulture.Name);
+            Assert.AreEqual("de", CultureInfo.DefaultThreadCurrentUICulture?.Name);
             Assert.AreEqual(dataCulture, CultureInfo.CurrentCulture);
         }
         finally
@@ -66,13 +66,13 @@ public sealed class LocalizationTests
     {
         var neutral = Strings.Resources.GetResourceSet(CultureInfo.InvariantCulture, true, true);
         Assert.IsNotNull(neutral);
-        var expected = neutral.Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value);
+        var expected = neutral.Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value!);
 
         foreach (var language in LocalizationService.Languages.Where(language => language.Value != "system"))
         {
             var translated = Strings.Resources.GetResourceSet(CultureInfo.GetCultureInfo(language.Value), true, false);
             Assert.IsNotNull(translated, language.Value);
-            var actual = translated.Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value);
+            var actual = translated.Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string)entry.Value!);
             CollectionAssert.AreEquivalent(expected.Keys.ToArray(), actual.Keys.ToArray(), language.Value);
             foreach (var (key, text) in actual)
             {
@@ -114,7 +114,7 @@ public sealed class LocalizationTests
     public void MarkupAndSettingsUseSelectedCatalog(string language, string title)
     {
         using var culture = new CultureScope(language);
-        Assert.AreEqual(title, new LocExtension("Settings").ProvideValue(null));
+        Assert.AreEqual(title, new LocExtension("Settings").ProvideValue(null!));
         var settings = new ViewSettingsViewModel(new ViewSettings { Language = language });
         Assert.AreEqual(language, settings.Language);
         Assert.AreEqual(9, settings.LanguageOptions.Count);

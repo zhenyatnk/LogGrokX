@@ -21,7 +21,7 @@ namespace LogGrokX.Diagnostics
             var message = msg ?? "<null message>";
 
             var tracingType = new StackFrame(3, false).GetMethod()?.DeclaringType;
-            var callerName = tracingType?.Name.StartsWith("<>") is true ?
+            var callerName = tracingType?.Name.StartsWith("<>", StringComparison.Ordinal) is true ?
             tracingType.FullName?.Split('.').Last() : tracingType?.Name;
 
             var logger = Logger.Get(callerName);

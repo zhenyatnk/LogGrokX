@@ -72,7 +72,7 @@ namespace LogGrokX
                 {
                     temporaryFileCreated = true;
                     await using var writer = new StreamWriter(stream, Encoding.UTF8);
-                    await WriteLinesAsync(lines, writer, cancellationToken, report);
+                    await WriteLinesAsync(lines, writer, report, cancellationToken);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -96,7 +96,7 @@ namespace LogGrokX
         }
 
         private static async Task WriteLinesAsync(IEnumerable<string?> lines, StreamWriter writer,
-            CancellationToken cancellationToken, Action<long>? report)
+            Action<long>? report, CancellationToken cancellationToken)
         {
             var batch = new StringBuilder();
             var count = 0;

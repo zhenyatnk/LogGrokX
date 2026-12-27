@@ -1,0 +1,36 @@
+root = true
+
+[*.cs]
+# Analyzers run in the "recommended" mode (AnalysisLevel in Directory.Build.props) and
+# their warnings are errors. The rules below are turned off for the whole solution.
+
+# Naming and API shape matter for public libraries, not for an application.
+dotnet_diagnostic.CA1010.severity = none
+dotnet_diagnostic.CA1036.severity = none
+dotnet_diagnostic.CA1051.severity = none
+dotnet_diagnostic.CA1070.severity = none
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
+dotnet_diagnostic.CA1725.severity = none
+dotnet_diagnostic.CA2201.severity = none
+dotnet_diagnostic.CA2231.severity = none
+
+# Owners of disposable fields live as long as the application or cancel them explicitly.
+dotnet_diagnostic.CA1001.severity = none
+# No type has a finalizer.
+dotnet_diagnostic.CA1816.severity = none
+# Text for the user is formatted in the current culture on purpose.
+dotnet_diagnostic.CA1305.severity = none
+
+# Explicit defaults are kept where they document the value.
+dotnet_diagnostic.CA1805.severity = none
+
+# Micro-optimizations that cost more readability than they save time here.
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1848.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA1869.severity = none
+dotnet_diagnostic.CA1873.severity = none

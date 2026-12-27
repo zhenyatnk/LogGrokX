@@ -31,7 +31,7 @@ public class DecodedPartsStateTests
 
     private static readonly TransformationPerformer NoTransformations = new(Array.Empty<string>());
 
-    private LineViewModel CreateLine(int index, string source, DecodedPartsState state) =>
+    private LineViewModel CreateLine(int index, string source, DecodedPartsState? state) =>
         new(index, source, Parser, new Selection(), NoTransformations, _monitor, decodedParts: state);
 
     [TestMethod]

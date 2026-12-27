@@ -127,7 +127,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             if (item == null) return false;
             if (changedButton == MouseButton.Right && item.IsSelected) return false;
-            if (!suitableVisibleItems.Any()) return false;
+            if (suitableVisibleItems.Count == 0) return false;
 
             var index = suitableVisibleItems.Single().Index;
 

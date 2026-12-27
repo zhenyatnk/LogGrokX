@@ -41,12 +41,12 @@ namespace LogGrokX.Data
                     for (var i = 1; i < groups.Count; i++)
                     {
                         var group = groups[i];
-                        builder.Append(temp.Substring(offset, group.Index - offset));
+                        builder.Append(temp, offset, group.Index - offset);
                         builder.Append(ApplyTransform(group.Name, temp.Substring(group.Index, group.Length)));
                         offset = group.Index + group.Length;
                     }
 
-                    builder.Append(temp.Substring(offset, temp.Length - offset));
+                    builder.Append(temp, offset, temp.Length - offset);
                     temp = builder.ToString();
                 }
             }

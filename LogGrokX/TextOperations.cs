@@ -87,7 +87,7 @@ namespace LogGrokX
             for (var i = 0; i <= source.Length / settings.BigLineSize; ++i)
             {
                 if (i != 0)
-                    sb.Append("\n");
+                    sb.Append('\n');
                 if (i * settings.BigLineSize + settings.BigLineSize < source.Length)
                     sb.Append(source.AsSpan(i * settings.BigLineSize, settings.BigLineSize));
                 else

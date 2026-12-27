@@ -17,17 +17,14 @@ namespace LogGrokX.Data
 
         private static Func<TSource, TValue> GetGetFieldDelegate<TSource, TValue>(FieldInfo? fieldInfo)
         {
-            if (fieldInfo == null) throw new ArgumentNullException(nameof(fieldInfo));
+            ArgumentNullException.ThrowIfNull(fieldInfo);
 
             ParameterExpression sourceParameter =
                 Expression.Parameter(typeof(TSource), "source");
 
             MemberExpression fieldExpression = Expression.Field(sourceParameter, fieldInfo);
 
-            LambdaExpression lambda =
-                Expression.Lambda(typeof(Func<TSource, TValue>), fieldExpression, sourceParameter);
-
-            return (Func<TSource, TValue>)lambda.Compile();
+            return Expression.Lambda<Func<TSource, TValue>>(fieldExpression, sourceParameter).Compile();
         }
         public static int[][] GetCaptures(Match match)
         {

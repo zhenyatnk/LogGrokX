@@ -51,6 +51,8 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         public override string ToString() => $"{Index}, {UpperBound:##.##} : {LowerBound:##.##} -- {Element}";
 
+        public override bool Equals(object? obj) => obj is VisibleItem other && Equals(other);
+
         public bool Equals(VisibleItem other)
         {
             return Element == other.Element && Index == other.Index

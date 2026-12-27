@@ -693,11 +693,11 @@ public class ProfileRuntimeTests
                 CollectionAssert.AreEqual(new[] { "Active", "Added", "Invalid" }, main.Profiles.Select(profile => profile.Name).ToArray());
                 Assert.AreSame(main.Profiles[0], main.SelectedProfile);
                 Assert.AreSame(original, main.CurrentDocument);
-                Assert.AreEqual(1, Regex.Matches(errors.ToString(), "Cannot apply profile").Count);
+                Assert.AreEqual(1, Regex.Count(errors.ToString(), "Cannot apply profile"));
 
                 settings.UpdateProfiles([updatedActive, Profile("Renamed", "^(?'Text'.*)", "Gray"), invalid], "Invalid");
                 CollectionAssert.AreEqual(new[] { "Active", "Renamed", "Invalid" }, main.Profiles.Select(profile => profile.Name).ToArray());
-                Assert.AreEqual(1, Regex.Matches(errors.ToString(), "Cannot apply profile").Count);
+                Assert.AreEqual(1, Regex.Count(errors.ToString(), "Cannot apply profile"));
                 main.AddDocument(otherPath);
                 WaitFor(() => !main.CurrentDocument!.LogViewModel.IsLoading);
                 CollectionAssert.AreEqual(new[] { "Message" }, main.CurrentDocument!.MetaInformation.FieldNames);
@@ -706,11 +706,11 @@ public class ProfileRuntimeTests
                 settings.UpdateProfiles([invalid], "Invalid");
                 Assert.AreEqual("Invalid", main.Profiles.Single().Name);
                 Assert.AreEqual("Active", main.SelectedProfile.Name);
-                Assert.AreEqual(1, Regex.Matches(errors.ToString(), "Cannot apply profile").Count);
+                Assert.AreEqual(1, Regex.Count(errors.ToString(), "Cannot apply profile"));
 
                 var anotherInvalid = Profile("Invalid", "^(?'Text'.*)", "another-invalid-color");
                 settings.UpdateProfiles([anotherInvalid], "Invalid");
-                Assert.AreEqual(2, Regex.Matches(errors.ToString(), "Cannot apply profile").Count);
+                Assert.AreEqual(2, Regex.Count(errors.ToString(), "Cannot apply profile"));
                 settings.UpdateProfiles([Profile("Invalid", "^(?'Text'.*)", "Blue")], "Invalid");
                 WaitFor(() => main.Documents.All(document => !document.LogViewModel.IsLoading));
                 Assert.AreEqual("Invalid", main.SelectedProfile.Name);
@@ -718,7 +718,7 @@ public class ProfileRuntimeTests
                 Assert.AreEqual("Blue", main.CurrentDocument.ColorSettings.Rules.Single().ForegroundColor);
 
                 settings.UpdateProfiles([anotherInvalid], "Invalid");
-                Assert.AreEqual(3, Regex.Matches(errors.ToString(), "Cannot apply profile").Count);
+                Assert.AreEqual(3, Regex.Count(errors.ToString(), "Cannot apply profile"));
                 Assert.AreEqual("Blue", main.CurrentDocument.ColorSettings.Rules.Single().ForegroundColor);
             }
             finally

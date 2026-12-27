@@ -81,7 +81,7 @@ public sealed class DbgHelpSymbolReader : ISymbolReader, IDisposable
 
         if (!_initialized)
         {
-            SymSetOptions(SymOptUndname | SymOptLoadLines | SymOptFailCriticalErrors | SymOptIgnoreNtSymPath | SymOptNoPrompts);
+            _ = SymSetOptions(SymOptUndname | SymOptLoadLines | SymOptFailCriticalErrors | SymOptIgnoreNtSymPath | SymOptNoPrompts);
             if (!SymInitializeW(_session, null, false))
                 return 0;
             _initialized = true;

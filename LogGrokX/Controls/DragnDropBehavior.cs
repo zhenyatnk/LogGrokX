@@ -51,13 +51,13 @@ namespace LogGrokX.Controls
 
     public static class DragnDropBehavior
     {
-        public static RoutedEvent FileDroppedEvent = EventManager.RegisterRoutedEvent(
+        public static readonly RoutedEvent FileDroppedEvent = EventManager.RegisterRoutedEvent(
             "FileDropped",
             RoutingStrategy.Bubble,
             typeof(FileDroppedEventArgs),
             typeof(DragnDropBehavior));
 
-        public static DependencyProperty AllowDrop = DependencyProperty.RegisterAttached(
+        public static readonly DependencyProperty AllowDrop = DependencyProperty.RegisterAttached(
             nameof(AllowDrop),
             typeof(bool),
             typeof(DragnDropBehavior),
@@ -67,7 +67,7 @@ namespace LogGrokX.Controls
 
         public static void SetAllowDrop(UIElement element, bool value) => element.SetValue(AllowDrop, value);
 
-        public static DependencyProperty DropCommand = DependencyProperty.RegisterAttached(
+        public static readonly DependencyProperty DropCommand = DependencyProperty.RegisterAttached(
             nameof(DropCommand),
             typeof(ICommand),
             typeof(DragnDropBehavior),
@@ -114,7 +114,7 @@ namespace LogGrokX.Controls
             var element = (UIElement)source;
             if (!(args.Data is DataObject dataObject)) return;
             var files = dataObject.GetFiles().ToList();
-            if (files.Any())
+            if (files.Count > 0)
                 element.RaiseEvent(new FileDroppedEventArgs(FileDroppedEvent, files));
         }
     }

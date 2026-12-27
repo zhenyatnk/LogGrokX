@@ -104,8 +104,6 @@ public class ObservableCollectionFactoryLink<TTarget> where TTarget : class
 
     public TTarget? TargetFromSource(object source)
     {
-        if (source == null || !_sourceToTargetMapping.ContainsKey(source))
-            return null;
-        return _sourceToTargetMapping[source];
+        return source != null && _sourceToTargetMapping.TryGetValue(source, out var target) ? target : null;
     }
 }

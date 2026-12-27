@@ -8,7 +8,7 @@ namespace LogGrokX.Controls.FilterPopup
 {
     public static class BindPopupBehavior
     {
-        public static DependencyProperty ToToggleButtonProperty = DependencyProperty.RegisterAttached(
+        public static readonly DependencyProperty ToToggleButtonProperty = DependencyProperty.RegisterAttached(
             "ToToggleButton", typeof(ToggleButton),
             typeof(BindPopupBehavior),
             new PropertyMetadata(null, OnToggleButtonChanged));
@@ -19,7 +19,7 @@ namespace LogGrokX.Controls.FilterPopup
         public static void SetToToggleButton(Popup popup, ToggleButton value) =>
             popup.SetValue(ToToggleButtonProperty, value);
 
-        public static DependencyProperty BindedPopupProperty = DependencyProperty.RegisterAttached(
+        public static readonly DependencyProperty BindedPopupProperty = DependencyProperty.RegisterAttached(
             "BindedPopup", typeof(Popup),
             typeof(BindPopupBehavior), null
             );

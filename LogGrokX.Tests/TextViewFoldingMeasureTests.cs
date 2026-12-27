@@ -215,7 +215,7 @@ namespace LogGrokX.Tests
 
                 var field = typeof(TextView).GetField("_textLines", BindingFlags.Instance | BindingFlags.NonPublic);
                 Assert.IsNotNull(field);
-                var lines = (GlyphLine[])field.GetValue(textView)!;
+                var lines = (GlyphLine?[])field.GetValue(textView)!;
                 for (var i = 20; i < lines.Length; i++)
                     lines[i] = null;
 
@@ -321,7 +321,7 @@ namespace LogGrokX.Tests
 
         private static void RunOnSta(Action action)
         {
-            Exception error = null;
+            Exception? error = null;
             var thread = new Thread(() =>
             {
                 try

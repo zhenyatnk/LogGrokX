@@ -10,7 +10,7 @@ namespace LogGrokX.AvalonDockExtensions;
 
 public static class DocumentContextMenu
 {
-    public static DependencyProperty AdditionalContextMenuItemsProperty =
+    public static readonly DependencyProperty AdditionalContextMenuItemsProperty =
         DependencyProperty.RegisterAttached(
             "AdditionalContextMenuItemsInternal",
             typeof(MenuItemCollection),

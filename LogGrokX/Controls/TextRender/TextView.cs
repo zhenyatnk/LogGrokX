@@ -90,7 +90,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     #region HiglightRegex property
 
-    public static DependencyProperty HighlightRegex = DependencyProperty.RegisterAttached(
+    public static readonly DependencyProperty HighlightRegex = DependencyProperty.RegisterAttached(
         nameof(HighlightRegex),
         typeof(Regex),
         typeof(TextView),
