@@ -162,6 +162,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
 - Test classes of `LogGrokX.Tests` run in parallel. Mark a test with
   `[DoNotParallelize]` if it changes or listens to process-wide state
   (`Trace.Listeners`, WPF binding traces, the theme, the default culture, focus).
+  Also mark tests that load XAML of the app (`GridViewFactory.CreateView`, `pack://`
+  dictionaries, controls with `InitializeComponent`): WPF reads it through
+  `PackagePart.GetStream`, which is not thread-safe.
 - Keep changes minimal and mirror the style of neighbouring files.
 
 ## Gotchas

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -138,6 +139,7 @@ public class FilterViewModelTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void RecreatedViewsReuseFiltersAndModelDisposalReleasesThem()
     {
         RunOnSta(() =>
@@ -187,6 +189,7 @@ public class FilterViewModelTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void ClosingDocumentDisposesItsHeaderFilters()
     {
         RunOnSta(() =>
@@ -253,6 +256,6 @@ public class FilterViewModelTests
         thread.Start();
         thread.Join();
         if (error != null)
-            throw error;
+            ExceptionDispatchInfo.Capture(error).Throw();
     }
 }
