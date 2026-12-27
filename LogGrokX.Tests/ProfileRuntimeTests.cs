@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows.Threading;
 using System.Windows;
@@ -28,6 +29,7 @@ namespace LogGrokX.Tests;
 public class ProfileRuntimeTests
 {
     [TestMethod]
+    [DoNotParallelize]
     [DataRow(false)]
     [DataRow(true)]
     public void MergedVennFiltersHideRowsAcrossThreeDocuments(bool useColumnFilter)
@@ -110,6 +112,7 @@ public class ProfileRuntimeTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void SwitchingProfileWithSameColumnsRefreshesMergedFilters()
     {
         RunOnSta(() =>
@@ -803,6 +806,6 @@ public class ProfileRuntimeTests
         thread.Start();
         thread.Join();
         if (error != null)
-            throw error;
+            ExceptionDispatchInfo.Capture(error).Throw();
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
@@ -21,6 +22,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace LogGrokX.Tests
 {
     [TestClass]
+    [DoNotParallelize]
     public class GridViewFactoryTests
     {
         [TestMethod]
@@ -331,7 +333,7 @@ namespace LogGrokX.Tests
             thread.Start();
             thread.Join();
             if (error != null)
-                throw error;
+                ExceptionDispatchInfo.Capture(error).Throw();
         }
     }
 }

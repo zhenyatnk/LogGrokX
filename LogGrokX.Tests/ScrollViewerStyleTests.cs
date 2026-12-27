@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,6 +12,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace LogGrokX.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class ScrollViewerStyleTests
 {
     [TestMethod]
@@ -112,6 +114,6 @@ public sealed class ScrollViewerStyleTests
         thread.Start();
         thread.Join();
         if (error != null)
-            throw error;
+            ExceptionDispatchInfo.Capture(error).Throw();
     }
 }

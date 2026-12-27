@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +19,7 @@ using LogPanel = LogGrokX.Controls.ListControls.VirtualizingStackPanel.Virtualiz
 namespace LogGrokX.Tests;
 
 [TestClass]
+[DoNotParallelize]
 public sealed class LogScrollBarTests
 {
     [TestMethod]
@@ -281,6 +283,6 @@ public sealed class LogScrollBarTests
         thread.Start();
         thread.Join();
         if (error != null)
-            throw error;
+            ExceptionDispatchInfo.Capture(error).Throw();
     }
 }
