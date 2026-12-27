@@ -108,13 +108,13 @@ public class TextControlHighlightTests
             var control = (TextControl)VisualTreeHelper.GetChild(textView, 0);
             var regex = new Regex(Regex.Escape("\"alpha\" : 1"));
 
-            var initial = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex);
+            var initial = (GeometryGroup?)control.GetHighlightGeometries(control.TextLines, regex);
             Assert.AreEqual(0, initial!.Children.Count);
 
             textView.TextModel = new TextModel(2, "{\"alpha\" : 1}", true, TextOptions.Default);
             textView.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
 
-            var updated = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex);
+            var updated = (GeometryGroup?)control.GetHighlightGeometries(control.TextLines, regex);
             Assert.IsTrue(updated!.Children.Count > 0);
         });
     }
@@ -136,9 +136,9 @@ public class TextControlHighlightTests
             Assert.IsGreaterThan(0, textView.GetHighlightRanges(1,
                 control.TextLines[1].glyphLine.Text.ToString(), regex).Count);
 
-            var first = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex,
+            var first = (GeometryGroup?)control.GetHighlightGeometries(control.TextLines, regex,
                 new Rect(0, lineHeight, 1000, 1))!;
-            var second = (GeometryGroup)control.GetHighlightGeometries(control.TextLines, regex,
+            var second = (GeometryGroup?)control.GetHighlightGeometries(control.TextLines, regex,
                 new Rect(0, 2 * lineHeight + 1, 1000, 1))!;
 
             Assert.AreNotSame(first, second);
@@ -181,7 +181,7 @@ public class TextControlHighlightTests
 
     private static void RunOnSta(Action action)
     {
-        Exception error = null;
+        Exception? error = null;
         var thread = new Thread(() =>
         {
             try

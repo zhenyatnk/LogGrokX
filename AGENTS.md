@@ -26,8 +26,14 @@ dotnet run --project LogGrokX.Benchmarks -c Release
 dotnet format LogGrokX.sln
 ```
 
-- The build treats several warnings as errors (`NU1605` and the nullable
-  `CS86xx` family). A clean build must have **0 warnings**.
+- All warnings are errors in every project and configuration
+  (`TreatWarningsAsErrors`). Only NuGet advisories (`NU1901`-`NU1904`) stay
+  warnings; the `code_quality` CI job turns them into errors.
+- Common project settings live in `Directory.Build.props`, package versions in
+  `Directory.Packages.props`: a `PackageReference` has no `Version`.
+- .NET analyzers run in the `recommended` mode with the rule set of .NET 10
+  (`AnalysisLevel`). Rules turned off for the solution are listed with the reason
+  in `.editorconfig`; suppress a single place with a commented `#pragma`.
 - Build output is redirected to `bin\Debug\` / `bin\Release\` (not the default
   per-project `bin`).
 - After changing code, always verify with `dotnet build` and `dotnet test`.
@@ -53,7 +59,9 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 loading (`LoaderBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`)
 and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
-`TimeIndex.FindLineRange`).
+`TimeIndex.FindLineRange`). The nightly workflow compares its results with the
+previous ones of the default branch (`.github/scripts/Compare-Benchmarks.ps1`)
+and reports regressions as warnings.
 
 The UI layer uses **WPF-UI 4.3.0** (Fluent controls/theming) and
 **AvalonDock 5** for docking. Branding/window title is **LogGrokX** plus the
@@ -147,7 +155,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
 
 ## Conventions
 
-- `LangVersion=latest`, `Nullable=enable`. Prefer file-scoped namespaces.
+- `LangVersion=latest`, `Nullable=enable` in all projects, tests included. Prefer file-scoped namespaces.
 - **Do not add comments** unless they are necessary to explain non-obvious code.
 - Tests use **MSTest** (`[TestClass]`, `[TestMethod]`, `[DataRow]`), not xUnit or
   NUnit. Assertion arguments are `(expected, actual)`.

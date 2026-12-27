@@ -15,7 +15,7 @@ namespace LogGrokX.Diagnostics
                 .Where(o => o != null
                             && o.Assembly != DiagnosticsAssembly
                             && o.Namespace != null
-                            && o.Namespace.StartsWith(RootNamespacePrefix))
+                            && o.Namespace.StartsWith(RootNamespacePrefix, System.StringComparison.Ordinal))
                 .Select(o => o?.Namespace)
                 .FirstOrDefault();
 

@@ -663,7 +663,7 @@ public class MergedRebuildTests
                 {
                     first = false;
                     entered.Set();
-                    if (!release.Wait(TimeSpan.FromSeconds(5)))
+                    if (!release.Wait(TimeSpan.FromSeconds(5), CancellationToken.None))
                         throw new TimeoutException();
                     throw new IOException("stale failure");
                 }

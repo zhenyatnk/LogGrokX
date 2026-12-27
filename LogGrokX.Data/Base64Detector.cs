@@ -511,7 +511,9 @@ public static partial class Base64Detector
         }).Append('\n');
         builder.Append("Key size: ").Append(bitLength).Append(" bits\n");
         builder.Append("Public exponent: ").Append(exponent).Append('\n');
+#pragma warning disable CA5350 // The hash only identifies the key and protects nothing.
         builder.Append("Modulus SHA-1: ").Append(Convert.ToHexString(SHA1.HashData(modulus))).Append('\n');
+#pragma warning restore CA5350
         builder.Append("Modulus:");
         for (var i = 0; i < modulus.Length; i += 32)
             builder.Append('\n').Append(Convert.ToHexString(modulus, i, Math.Min(32, modulus.Length - i)));

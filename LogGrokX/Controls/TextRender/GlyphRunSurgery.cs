@@ -18,7 +18,7 @@ namespace LogGrokX.Controls.TextRender
 
         private static Action<TSource, TValue> GetSetFieldDelegate<TSource, TValue>(FieldInfo? fieldInfo)
         {
-            if (fieldInfo == null) throw new ArgumentNullException(nameof(fieldInfo));
+            ArgumentNullException.ThrowIfNull(fieldInfo);
 
             ParameterExpression targetExpression =
                 Expression.Parameter(typeof(TSource), "target");

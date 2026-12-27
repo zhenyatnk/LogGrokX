@@ -22,7 +22,7 @@ public readonly struct StringRange : IEquatable<StringRange>
 
     public bool IsEmpty => Length == 0;
 
-    public static StringRange Empty = new() { SourceString = string.Empty, Start = 0, Length = 0 };
+    public static readonly StringRange Empty = new() { SourceString = string.Empty, Start = 0, Length = 0 };
 
 
     public static StringRange FromString(string source)

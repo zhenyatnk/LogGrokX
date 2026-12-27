@@ -145,7 +145,7 @@ namespace LogGrokX.Settings
                 return true;
             if (value.Contains(": ", StringComparison.Ordinal) || value.Contains(" #", StringComparison.Ordinal))
                 return true;
-            if ("-?:,[]{}#&*!|>'\"%@`".IndexOf(value[0]) >= 0)
+            if ("-?:,[]{}#&*!|>'\"%@`".Contains(value[0]))
                 return true;
 
             switch (value.ToLowerInvariant())

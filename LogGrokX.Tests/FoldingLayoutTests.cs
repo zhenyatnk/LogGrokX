@@ -164,7 +164,7 @@ public class FoldingLayoutTests
 
     private static void RunOnSta(Action action)
     {
-        Exception error = null;
+        Exception? error = null;
         var thread = new Thread(() =>
         {
             try

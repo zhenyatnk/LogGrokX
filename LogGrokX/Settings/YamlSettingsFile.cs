@@ -263,7 +263,7 @@ namespace LogGrokX.Settings
 
         private static bool IsContentLine(string line) =>
             !string.IsNullOrWhiteSpace(line) &&
-            !line.TrimStart().StartsWith("#", StringComparison.Ordinal);
+            !line.TrimStart().StartsWith('#');
 
         private void RemoveBlockScalar(int keyIndex)
         {

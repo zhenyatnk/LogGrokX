@@ -418,7 +418,7 @@ namespace LogGrokX.Tests
             var root = model.CollapsibleRanges!.OrderByDescending(r => r.length).First();
             var collapsed = model.GetCollapsedTextSubstitution(root.start).ToString();
             const string displayedTerm = "\"a\": 1";
-            var start = collapsed.IndexOf(displayedTerm);
+            var start = collapsed.IndexOf(displayedTerm, StringComparison.Ordinal);
 
             Assert.IsTrue(model.TryGetOriginalText(root.start, start, displayedTerm.Length, true, out var original));
             Assert.AreEqual("\"a\":1", original);
@@ -432,7 +432,7 @@ namespace LogGrokX.Tests
             var model = new TextModel(1, source, true, TextOptions.Default);
             const string displayedTerm = "\"a\": ";
             var line = model[1].ToString();
-            var start = line.IndexOf(displayedTerm);
+            var start = line.IndexOf(displayedTerm, StringComparison.Ordinal);
             Assert.IsTrue(start >= 0);
 
             Assert.IsFalse(model.TryGetOriginalText(1, start, line.TrimEnd().Length - start, false, out _));
@@ -444,7 +444,7 @@ namespace LogGrokX.Tests
             const string source = "<root><item id = '1'><name>a</name></item></root>";
             var model = new TextModel(1, source, true, TextOptions.Default);
             var line = model[1].ToString();
-            var start = line.IndexOf("id=\"1\"");
+            var start = line.IndexOf("id=\"1\"", StringComparison.Ordinal);
 
             Assert.IsTrue(model.TryGetOriginalText(1, start, "id=\"1\"".Length, false, out var original));
             Assert.AreEqual("id = '1'", original);
@@ -503,7 +503,7 @@ namespace LogGrokX.Tests
 
             var range = model.GetOriginalHighlightRanges(1, false, regex).Single();
 
-            Assert.AreEqual(line.IndexOf(displayed), range.start);
+            Assert.AreEqual(line.IndexOf(displayed, StringComparison.Ordinal), range.start);
             Assert.AreEqual(displayed.Length, range.length);
         }
 
@@ -566,7 +566,7 @@ namespace LogGrokX.Tests
             for (var i = 0; i < model.Count; i++)
             {
                 var line = model[i].ToString();
-                var start = line.IndexOf(displayedTerm);
+                var start = line.IndexOf(displayedTerm, StringComparison.Ordinal);
                 if (start < 0) continue;
 
                 Assert.IsTrue(model.TryGetOriginalText(i, start, displayedTerm.Length, false, out var original));

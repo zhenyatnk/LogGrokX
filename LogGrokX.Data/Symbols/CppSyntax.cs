@@ -183,7 +183,7 @@ public static class CppSyntax
         var open = line.IndexOf('(', quote + 1);
         if (open < 0)
             return EndOfQuoted(line, quote);
-        state.RawDelimiter = ")" + line.Substring(quote + 1, open - quote - 1) + "\"";
+        state.RawDelimiter = $"){line.AsSpan(quote + 1, open - quote - 1)}\"";
         return EndOfRawString(line, open + 1, ref state);
     }
 

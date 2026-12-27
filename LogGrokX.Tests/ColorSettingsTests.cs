@@ -24,8 +24,8 @@ namespace LogGrokX.Tests
         {
             var rule = new ColorRuleDefinition(new Regex("IMP"), MediaColors.DarkRed.ToString(), MediaColors.White.ToString());
 
-            Assert.AreEqual(MediaColors.DarkRed, GetColor(ColorBrushes.GetForegroundBrush(rule, false)));
-            Assert.AreEqual(MediaColors.White, GetColor(ColorBrushes.GetBackgroundBrush(rule, false)));
+            Assert.AreEqual(MediaColors.DarkRed, GetColor(ColorBrushes.GetForegroundBrush(rule, false)!));
+            Assert.AreEqual(MediaColors.White, GetColor(ColorBrushes.GetBackgroundBrush(rule, false)!));
         }
 
         [TestMethod]
@@ -33,7 +33,7 @@ namespace LogGrokX.Tests
         {
             var rule = new ColorRuleDefinition(new Regex("IMP"), MediaColors.DarkRed.ToString(), string.Empty);
 
-            var dark = GetColor(ColorBrushes.GetForegroundBrush(rule, true));
+            var dark = GetColor(ColorBrushes.GetForegroundBrush(rule, true)!);
 
             Assert.IsTrue(Luminance(dark) > Luminance(MediaColors.DarkRed));
             Assert.IsTrue(Luminance(dark) >= 0.5);
@@ -44,7 +44,7 @@ namespace LogGrokX.Tests
         {
             var rule = new ColorRuleDefinition(new Regex("DBG"), MediaColors.Gray.ToString(), string.Empty);
 
-            Assert.AreEqual(MediaColors.Gray, GetColor(ColorBrushes.GetForegroundBrush(rule, true)));
+            Assert.AreEqual(MediaColors.Gray, GetColor(ColorBrushes.GetForegroundBrush(rule, true)!));
         }
 
         [TestMethod]
@@ -52,7 +52,7 @@ namespace LogGrokX.Tests
         {
             var rule = new ColorRuleDefinition(new Regex("fatal"), string.Empty, MediaColors.White.ToString());
 
-            var dark = GetColor(ColorBrushes.GetBackgroundBrush(rule, true));
+            var dark = GetColor(ColorBrushes.GetBackgroundBrush(rule, true)!);
 
             Assert.IsTrue(Luminance(dark) < Luminance(MediaColors.White));
             Assert.IsTrue(Luminance(dark) <= 0.3);

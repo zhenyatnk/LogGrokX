@@ -22,8 +22,8 @@ namespace LogGrokX.Controls
             if (title.Length <= shortStringLength)
                 return title;
 
-            return title.Substring(0, shortStringLength / 2) + "\u2026"
-                                                            + title.Substring(title.Length - shortStringLength / 2);
+            return string.Concat(title.AsSpan(0, shortStringLength / 2), "\u2026",
+                title.AsSpan(title.Length - shortStringLength / 2));
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

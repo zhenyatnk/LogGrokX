@@ -63,9 +63,10 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
-    # NuGet audit covers direct and transitive packages and reports NU1901-NU1904
+    # NuGet audit covers direct and transitive packages and reports NU1901-NU1904.
+    # Directory.Build.props keeps them warnings for ordinary builds; here they have to be errors.
     - name: Check packages for known vulnerabilities
-      run: dotnet restore -warnaserror -p:NuGetAuditMode=all
+      run: dotnet restore -warnaserror -p:NuGetAuditMode=all "-p:WarningsNotAsErrors="
 
     - name: Check formatting
       if: ${{ !cancelled() }}

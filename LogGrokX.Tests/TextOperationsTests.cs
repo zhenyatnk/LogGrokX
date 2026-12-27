@@ -138,7 +138,7 @@ namespace LogGrokX.Tests
             Assert.AreEqual(0, exceptions);
             return detected;
 
-            void OnFirstChance(object sender, FirstChanceExceptionEventArgs args)
+            void OnFirstChance(object? sender, FirstChanceExceptionEventArgs args)
             {
                 if (Environment.CurrentManagedThreadId == threadId && args.Exception is JsonException)
                     exceptions++;

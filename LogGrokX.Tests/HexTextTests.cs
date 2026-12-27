@@ -299,7 +299,7 @@ public class HexTextTests
     {
         var threadId = Environment.CurrentManagedThreadId;
         var decoderExceptions = 0;
-        void OnFirstChance(object sender, FirstChanceExceptionEventArgs args)
+        void OnFirstChance(object? sender, FirstChanceExceptionEventArgs args)
         {
             if (Environment.CurrentManagedThreadId == threadId && args.Exception is DecoderFallbackException)
                 decoderExceptions++;

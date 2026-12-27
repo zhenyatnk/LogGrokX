@@ -75,6 +75,7 @@ public class Pipeline
             });
 
 
+        // The workers check the token themselves: they must run even after cancellation to complete the channels.
         var producer = Task.Run(() => RunWorkerAsync(async () =>
         {
             try
@@ -87,11 +88,11 @@ public class Pipeline
                 searchTasksChannel.Writer.TryComplete();
                 searchResultsChannel.Writer.TryComplete();
             }
-        }));
+        }), CancellationToken.None);
         var scanners = searchTasksChannel.StartConsumers(reader => RunWorkerAsync(
             () => SearchInBufferWorker(_regex, sourceLineIndex, encoding, reader, token)), Environment.ProcessorCount);
         var resultsProcessor = Task.Run(() => RunWorkerAsync(() =>
-            ProcessSearchResultsWorker(lineIndex, sourceIndexer, searchIndexer, searchResultsChannel.Reader, token)));
+            ProcessSearchResultsWorker(lineIndex, sourceIndexer, searchIndexer, searchResultsChannel.Reader, token)), CancellationToken.None);
 
         try
         {
@@ -317,7 +318,7 @@ public class Pipeline
     {
         Trace("ProcessSearchResultsWorker started");
 
-        await foreach (var searchResult in searchResultsChannelReader.ReadAllAsync())
+        await foreach (var searchResult in searchResultsChannelReader.ReadAllAsync(CancellationToken.None))
         {
             using var result = await searchResult;
             if (result == null || cancellationToken.IsCancellationRequested)

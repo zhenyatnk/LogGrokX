@@ -126,7 +126,7 @@ public sealed class MessageFoldingSettingsTests
         const string key = "Settings:SelectedProfile";
         var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
         configuration[key] = "Before";
-        ApplicationSettings settings = null;
+        ApplicationSettings settings = null!;
         settings = ApplicationSettings.LoadFromConfiguration(configuration,
             TestEnvironment.NewPath("appsettings.yaml"), () =>
             {
@@ -189,7 +189,7 @@ public sealed class MessageFoldingSettingsTests
 
     private static void RunOnSta(Action action)
     {
-        Exception error = null;
+        Exception? error = null;
         var thread = new Thread(() =>
         {
             try
