@@ -319,7 +319,7 @@ def gen_binary(der, pem, key_pem, spki, blob, expected):
     exp += [f"| {k} | `{v}` |" for k, v in expected.items()]
     exp += ["", f"- Декодированный JWT header (B05): `{{\"alg\":\"HS256\",\"typ\":\"JWT\"}}`",
             "- B01/B03: `{\"id\":42,\"ok\":true}`",
-            f"- B02: `Hello!!`; B02b (`{b64('Hello')}`): `Hello`; B02c (`{b64('Hi')}`) — НЕ декодируется (< 8 символов); B04 (`{b64('Hello')}`) — НЕ декодируется (фрагмент < 16 символов)",
+            f"- B02: `\"Hello!!\"` (кавычки сохраняются); B02b (`{b64('Hello')}`): `Hello`; B02c (`{b64('Hi')}`) — НЕ декодируется (< 8 символов); B04 (`{b64('Hello')}`) — НЕ декодируется (фрагмент < 16 символов)",
             f"- B09 URL-safe: `{url_text}`",
             f"- B20: `{plus_text}`",
             "- B21: `a < b & c \"quoted\"` (в XML должно быть экранировано: `&lt;`, `&amp;`, `&quot;`)",
