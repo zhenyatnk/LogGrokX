@@ -37,6 +37,23 @@ public sealed class LogMetaInformationProviderTests
     }
 
     [TestMethod]
+    [DataRow(4, new[] { "^[A-Z]+", "^INFO" }, "^[A-Z]+", DisplayName = "The best ratio wins")]
+    [DataRow(4, new[] { "^INFO", "^[A-Z]+" }, "^[A-Z]+", DisplayName = "The order does not matter for different ratios")]
+    [DataRow(4, new[] { "^INFO a", "^INFO" }, "^INFO a", DisplayName = "The first of equal formats wins")]
+    [DataRow(4, new[] { "^INFO", "^(a+)+$" }, "^INFO", DisplayName = "A timed out format loses")]
+    [DataRow(1, new[] { "^INFO" }, "^(?'Text'.*)", DisplayName = "Rare matches are accidental")]
+    public void BestOfCompetingFormatsIsDetected(int infoLines, string[] formats, string expected)
+    {
+        var path = TestEnvironment.NewPath("competing.log");
+        File.WriteAllLines(path, Enumerable.Range(0, 20).Select(i =>
+            i < infoLines ? "INFO a" : i < 10 && infoLines > 1 ? "WARN b" : new string('a', 40) + "!"));
+
+        var meta = LogMetaInformationProvider.GetLogMetaInformation(path, formats.Select(regex => new LogFormat { Regex = regex }));
+
+        Assert.AreEqual(expected, meta.LineRegex);
+    }
+
+    [TestMethod]
     public void FormatIsDetectedOutsideTheFirstMegabyteWithUtf16AndXor()
     {
         var path = Path.GetTempFileName();

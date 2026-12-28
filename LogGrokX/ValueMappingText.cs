@@ -87,7 +87,8 @@ public static class ValueMappingText
                 matches.Add((match, false));
         foreach (var (start, end) in GetJsonNumberValues(fragment))
             foreach (var match in mapper.FindMatches(fragment, start, end - start))
-                matches.Add((match, true));
+                if (match.Length == end - start)
+                    matches.Add((match, true));
 
         if (matches.Count == 0)
             return fragment;

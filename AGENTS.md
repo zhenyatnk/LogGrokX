@@ -56,10 +56,15 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 `MergedLineRef`/`TimeIndex` (k-way, time-ordered merge of several parsed logs).
 
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
-loading (`LoaderBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`)
-and the merge core (`MergeBenchmark`:
+loading (`LoaderBenchmark`), loading with parsing and indexing
+(`LoadPipelineBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`),
+line reading and `VirtualList` paging (`LineFetchBenchmark`), search
+(`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`),
+JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
+(`ValueDecodingBenchmark`) and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
-`TimeIndex.FindLineRange`). The nightly workflow compares its results with the
+`TimeIndex.FindLineRange`). It references the WPF project, so it targets
+`net10.0-windows`. The nightly workflow compares its results with the
 previous ones of the default branch (`.github/scripts/Compare-Benchmarks.ps1`)
 and reports regressions as warnings.
 
@@ -165,6 +170,12 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   Also mark tests that load XAML of the app (`GridViewFactory.CreateView`, `pack://`
   dictionaries, controls with `InitializeComponent`): WPF reads it through
   `PackagePart.GetStream`, which is not thread-safe.
+- Tests that need a window, input or application resources use `WpfTest`
+  (`LogGrokX.Tests`): it shows windows offscreen and simulates the keyboard and
+  the mouse without touching the real cursor. `MainWindowTests.RunWithDocument`
+  opens a log in the main window. Do not open popups or context menus in tests,
+  WPF moves them to the visible screen. The window takes its layout and placement
+  files from `MainWindowFiles`, so tests never write to the user profile.
 - Keep changes minimal and mirror the style of neighbouring files.
 
 ## Gotchas
@@ -223,7 +234,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   highlighted, and one that needs text further than that is not found.
   `VirtualList` loads the rows of a page larger than 8 MB
   (`IItemProvider.GetSize`) one by one and keeps only 32 MB of the recent ones;
-  the rest live as long as the view holds them. `LineProcessor` starts a new
+  the rest live as long as the view holds them. Fetching can reenter the list, so a
+  cached page is taken out of the cache while it is being extended; otherwise
+  eviction disposes a page in use. `LineProcessor` starts a new
   string buffer when an offset no longer fits into `int` relative to the buffer
   start. `LineIndex` keeps full offsets and caps a record length at
   `int.MaxValue`. `LineProvider.Fetch` and the search read at most
@@ -559,7 +572,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   cached by the joined names, because `LogFormat.FieldNames` builds a new array on
   every call: callers keep the names (`LineViewModelCollectionProvider`,
   `SearchDocumentViewModel`, `MergedDocumentItem.FieldNames`). Values match as
-  whole tokens (`(?<!\w)`/`(?!\w)` only at word-character edges); the longest
+  whole tokens (`(?<!\w)`/`(?!\w)` only at word-character edges) and never as a part
+  of a dotted number (`5` in `5.25`); the longest
   value wins, then the first list. `LineViewModel` gets one mapper per field and
   passes it to `LinePartViewModel` (product call sites pass a
   `valueMappersResolver: mapper => mapper.ForFields(...)`, so existing
@@ -571,7 +585,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   lines refresh their `TextModel` (decoded models are rebuilt lazily) so a saved
   change reaches every open document without reopening the log. `ValueMappingText` maps JSON string values (inside
   the quotes, `value(mapping)`) and JSON numbers (as a trailing `5 /*mapping*/`
-  comment, so the number stays a number); property names are not mapped. JSON
+  comment, so the number stays a number; a match inside a longer number such as
+  `5.25` is ignored); property names are not mapped. JSON
   comments are tolerated by `TextOperations.IsValidJson` (`JsonCommentHandling.Skip`)
   and preserved by `FormatJsonWithComments`, so commented JSON is still formatted
   and folded. XML text/attribute values/CDATA are mapped with the mapping escaped,
@@ -655,7 +670,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   Symbol servers and PDB files are untrusted input. `PdbFile` checks every size
   against the file before allocating, and `SourceServerData` limits variable
   expansion. `SymbolStore` accepts a PDB only if its GUID and age match, and
-  verifies a download before it enters the cache. Paths taken from `file.ptr` or
+  verifies a download before it enters the cache. Several searches may store the
+  same PDB at once: `StoreAsync` accepts a matching file stored by another search
+  and retries while the file is busy. Paths taken from `file.ptr` or
   a PDB go through `TrustedHosts` before any file access: opening a UNC path sends
   NTLM credentials, so only hosts from the symbol and source paths are allowed.
   A server that sends nothing for `DefaultStallTimeout` (headers included) is

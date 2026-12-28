@@ -35,6 +35,27 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void HeightDoesNotDependOnTheTypefaceInstance()
+        {
+            RunOnSta(() =>
+            {
+                // The glyph cache is shared by equal typefaces; the unusual size keeps other tests out of it.
+                const double fontSize = 17.3;
+                Assert.IsTrue(new Typeface("Segoe UI").TryGetGlyphTypeface(out var first));
+                var second = new GlyphTypeface(first.FontUri);
+                Assert.AreNotSame(first, second);
+
+                using var line = new GlyphLine(StringRange.FromString("Wg1"), first, fontSize, 1f, double.PositiveInfinity);
+                using var other = new GlyphLine(StringRange.FromString("Wg1"), second, fontSize, 1f, double.PositiveInfinity);
+
+                Assert.AreEqual(line.AdvanceHeight, other.AdvanceHeight);
+                Assert.AreEqual(line.Size, other.Size);
+                Assert.AreEqual(1, other.RunCount);
+                Assert.AreEqual(line.Size, other.Size);
+            });
+        }
+
+        [TestMethod]
         public void AdvanceWidthScalesWithFontSizeRegardlessOfCacheOrder()
         {
             RunOnSta(() =>

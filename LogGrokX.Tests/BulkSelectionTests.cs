@@ -64,7 +64,7 @@ public sealed class BulkSelectionTests
     }
 
     [TestMethod]
-    public async Task ProcessingReportsCompletedBatches()
+    public void ProcessingReportsCompletedBatches() => WpfTest.RunAsync(async () =>
     {
         var reports = new List<long>();
 
@@ -72,7 +72,7 @@ public sealed class BulkSelectionTests
             reports.Add);
 
         CollectionAssert.AreEqual(new long[] { 128, 256 }, reports);
-    }
+    });
 
     [TestMethod]
     public void ProcessingLetsBindingAndRenderWorkRunBetweenBatches()
@@ -119,7 +119,7 @@ public sealed class BulkSelectionTests
     }
 
     [TestMethod]
-    public async Task ProcessingDoesNotFetchNextItemAfterCancellation()
+    public void ProcessingDoesNotFetchNextItemAfterCancellation() => WpfTest.RunAsync(async () =>
     {
         using var cancellation = new CancellationTokenSource();
         var lines = new CancellationAwareEnumerable<int>(Enumerable.Range(0, 300), cancellation.Token);
@@ -130,10 +130,10 @@ public sealed class BulkSelectionTests
                 if (processed == 128)
                     cancellation.Cancel();
             }));
-    }
+    });
 
     [TestMethod]
-    public async Task SavingDoesNotFetchNextItemAfterCancellation()
+    public void SavingDoesNotFetchNextItemAfterCancellation() => WpfTest.RunAsync(async () =>
     {
         using var cancellation = new CancellationTokenSource();
         var lines = new CancellationAwareEnumerable<string?>(Enumerable.Range(0, 300).Select(index => $"line {index}"), cancellation.Token);
@@ -151,10 +151,10 @@ public sealed class BulkSelectionTests
         {
             File.Delete(path);
         }
-    }
+    });
 
     [TestMethod]
-    public async Task ReadFailureDoesNotPublishClipboardOrReplaceExport()
+    public void ReadFailureDoesNotPublishClipboardOrReplaceExport() => WpfTest.RunAsync(async () =>
     {
         var directory = Directory.CreateTempSubdirectory("LogGrokX.ExportTests-").FullName;
         var path = Path.Combine(directory, "selection.txt");
@@ -177,7 +177,7 @@ public sealed class BulkSelectionTests
         {
             Directory.Delete(directory, recursive: true);
         }
-    }
+    });
 
     private static IEnumerable<string> UnreadableSelection()
     {
@@ -188,7 +188,7 @@ public sealed class BulkSelectionTests
     }
 
     [TestMethod]
-    public async Task SavingWritesAllLinesInBatches()
+    public void SavingWritesAllLinesInBatches() => WpfTest.RunAsync(async () =>
     {
         var path = Path.Combine(Path.GetTempPath(), $"loggrokx-selection-{Guid.NewGuid():N}.txt");
         try
@@ -205,7 +205,7 @@ public sealed class BulkSelectionTests
         {
             File.Delete(path);
         }
-    }
+    });
 
     private sealed class CancellationAwareEnumerable<T>(IEnumerable<T> items, CancellationToken cancellationToken) : IEnumerable<T>
     {

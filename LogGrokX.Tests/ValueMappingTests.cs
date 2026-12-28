@@ -24,6 +24,41 @@ namespace LogGrokX.Tests
             }).ForField(null);
 
         [TestMethod]
+        public void EscapedStringsAndCommentsKeepJsonValid()
+        {
+            const string source = "{\"a\\\"b\" : \"x \\\"5\\\" 5\", /* 5 */ \"n\": -5.5e1, // 5\n\"code\": 5}";
+
+            var mapped = ValueMappingText.Apply(source, Mapper(("5", "{denied}\n[x]")));
+
+            StringAssert.Contains(mapped, "/* 5 */");
+            StringAssert.Contains(mapped, "// 5\n");
+            StringAssert.Contains(mapped, "-5.5e1");
+            StringAssert.Contains(mapped, "\"code\": 5 /*");
+            Assert.AreEqual(1, TextOperations.GetStructuredRanges(mapped).Count);
+        }
+
+        [TestMethod]
+        [DataRow("{\"ratio\": 5.25, \"code\": 5}", "{\"ratio\": 5.25, \"code\": 5 /*denied*/}")]
+        [DataRow("{\"ratio\": 1.5, \"code\": 5}", "{\"ratio\": 1.5, \"code\": 5 /*denied*/}")]
+        [DataRow("{\"ratio\": \"5.25\", \"code\": \"5\"}", "{\"ratio\": \"5.25\", \"code\": \"5(denied)\"}")]
+        [DataRow("<r><a>5.25</a><b x='1.5'>5</b></r>", "<r><a>5.25</a><b x='1.5'>5(denied)</b></r>")]
+        [DataRow("ratio 5.25, code 5", "ratio 5.25, code 5(denied)")]
+        public void PartOfNumberIsNotMapped(string source, string expected) =>
+            Assert.AreEqual(expected, ValueMappingText.Apply(source, Mapper(("5", "denied"))));
+
+        [TestMethod]
+        public void XmlCDataIsMappedAndCommentsAreKept()
+        {
+            const string source = "<r><!-- 5 --><a><![CDATA[code 5]]></a><b x='5'>5</b></r>";
+
+            var mapped = ValueMappingText.Apply(source, Mapper(("5", "a<b")));
+
+            Assert.AreEqual("<r><!-- 5 --><a><![CDATA[code 5(a<b)]]></a><b x='5(a&lt;b)'>5(a&lt;b)</b></r>",
+                mapped.Replace("[CDATA[code 5(a&lt;b)", "[CDATA[code 5(a<b)"));
+            Assert.AreEqual(source, ValueMappingText.Apply(source, Mapper(("7", "none"))));
+        }
+
+        [TestMethod]
         public void PlainTextIsMapped()
         {
             Assert.AreEqual("type 0x00001(type 1) received",

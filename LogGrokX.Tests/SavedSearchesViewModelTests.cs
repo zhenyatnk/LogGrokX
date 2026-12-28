@@ -59,6 +59,69 @@ public sealed class SavedSearchesViewModelTests
     }
 
     [TestMethod]
+    public void SavedSearchIsEditedInPlaceAndDeleted()
+    {
+        var store = CreateStore();
+        using var search = CreateSearch(store);
+        search.ApplySavedSearchCommand.Execute(Saved("Applied", "timeout"));
+        search.ShowSaveSearchEditorCommand.Execute(null);
+        search.SaveSearchCommand.Execute(null);
+        var saved = store.Items.Single();
+        Assert.AreEqual(search.CurrentSearchPattern, saved.Name);
+
+        search.BeginEditSavedSearchCommand.Execute(saved);
+        Assert.IsTrue(saved.IsEditing);
+        saved.EditPattern = "other";
+        search.CancelEditSavedSearchCommand.Execute(saved);
+        Assert.IsFalse(saved.IsEditing);
+        Assert.AreNotEqual("other", saved.Pattern);
+
+        search.BeginEditSavedSearchCommand.Execute(saved);
+        saved.EditName = " ";
+        saved.EditPattern = "edited";
+        search.CommitEditSavedSearchCommand.Execute(saved);
+        Assert.AreEqual("edited", SavedSearchPatternStore.LoadFromFile(_storeFile).Items.Single().Name);
+
+        saved.UseRegex = true;
+        search.BeginEditSavedSearchCommand.Execute(saved);
+        saved.EditPattern = "[";
+        search.CommitEditSavedSearchCommand.Execute(saved);
+        Assert.AreEqual("edited", saved.Pattern, "An invalid pattern is not accepted.");
+
+        search.ShowSaveSearchEditorCommand.Execute(null);
+        search.NewSearchName = saved.Name;
+        search.SaveSearchCommand.Execute(null);
+        Assert.IsTrue(search.IsReplaceConfirmationVisible);
+        search.CancelReplaceSearchCommand.Execute(null);
+        Assert.IsFalse(search.IsReplaceConfirmationVisible);
+
+        search.DeleteSavedSearchCommand.Execute(saved);
+        Assert.AreEqual(0, SavedSearchPatternStore.LoadFromFile(_storeFile).Items.Count);
+        File.WriteAllText(_storeFile, "{ damaged");
+        Assert.AreEqual(0, SavedSearchPatternStore.LoadFromFile(_storeFile).Items.Count);
+    }
+
+    [TestMethod]
+    public void AutocompleteKeepsFrequentSearchesFirst()
+    {
+        var file = TestEnvironment.NewPath("autocomplete.json");
+        var cache = new SearchAutocompleteCache(file);
+        cache.Add("frequent");
+        cache.Add("frequent");
+        for (var i = 0; i < 1100; i++)
+            cache.Add($"search {i}");
+        cache.Save();
+
+        var items = new SearchAutocompleteCache(file).Items.ToArray();
+        Assert.AreEqual(1024, items.Length);
+        Assert.AreEqual("frequent", items[0]);
+
+        File.WriteAllText(file, "[ damaged");
+        Assert.AreEqual(0, new SearchAutocompleteCache(file).Items.Count());
+        new SearchAutocompleteCache(Path.Combine(file, "nested")).Save();
+    }
+
+    [TestMethod]
     public void SavingDuplicateNameRequiresConfirmationBeforeReplacing()
     {
         var store = CreateStore();

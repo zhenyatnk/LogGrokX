@@ -168,6 +168,9 @@ namespace LogGrokX.Bootstrap
             container.Register<UpdateCheckService>(Reuse.Singleton);
             container.RegisterMapping<IUpdateService, UpdateCheckService>();
             container.Register<MarkedLinesViewModel>(setup: Setup.With(allowDisposableTransient: true));
+            container.RegisterDelegate(_ => new MainWindowFiles(
+                HomeDirectoryPathProvider.GetDataFileFullPath("layout.settings"),
+                HomeDirectoryPathProvider.GetDataFileFullPath("window.settings")), Reuse.Singleton);
             container.Register<MainWindow>();
         }
 

@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -22,6 +23,38 @@ namespace LogGrokX.Tests;
 [TestClass]
 public class MainWindowViewModelLifecycleTests
 {
+    [TestMethod]
+    public void FilesAreOpenedFromTheDialogAndSelectionIsCopied() => WpfTest.Run(() =>
+    {
+        var path = TestEnvironment.NewPath("selected.log");
+        File.WriteAllLines(path, ["first", "second", "third"]);
+        var dialogs = new SelectionDialogs(path, TestEnvironment.NewPath("missing.log"));
+        var desktop = new ClipboardDesktop();
+        var updates = new TestServices.UpdatesStub();
+        using var app = new TestServices.TestApp(updates: updates, dialogs: dialogs, desktop: desktop);
+
+        app.Main.OpenFileCommand.Execute(null);
+
+        var view = app.Main.Documents.Single().LogViewModel;
+        WpfTest.PumpUntil(() => !view.IsLoading && view.Lines.Count == 3);
+        view.SelectedItems = new[] { view.Lines[0], view.Lines[2] };
+        view.CopySelectedItemsToClipboardCommand.Execute(null);
+        WpfTest.PumpUntil(() => desktop.Text != null);
+        StringAssert.Contains(desktop.Text, "first");
+        Assert.IsFalse(desktop.Text!.Contains("second", StringComparison.Ordinal));
+
+        desktop.Fails = true;
+        view.CopySelectedItemsToClipboardCommand.Execute(null);
+        WpfTest.PumpUntil(() => dialogs.Warnings.Count == 1);
+
+        app.Main.IsTimelineAtTop = !app.Main.IsTimelineAtTop;
+        foreach (var state in new[] { UpdateState.Available, UpdateState.Downloading, UpdateState.Ready })
+        {
+            updates.SetStatus(new UpdateStatus(state, "v9.0", 40));
+            StringAssert.Contains(app.Main.UpdateToolTip, state == UpdateState.Downloading ? "40" : "v9.0");
+        }
+    });
+
     [TestMethod]
     public void AddDocument_ExistingPathActivatesOpenDocument()
     {
@@ -398,6 +431,7 @@ public class MainWindowViewModelLifecycleTests
         Exception? error = null;
         var thread = new Thread(() =>
         {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             try
             {
                 action();
@@ -412,5 +446,25 @@ public class MainWindowViewModelLifecycleTests
         thread.Join();
         if (error != null)
             throw error;
+    }
+
+    private sealed class SelectionDialogs(params string[] files) : IAppDialogs
+    {
+        public List<string> Warnings { get; } = [];
+        public IReadOnlyList<string> SelectLogFiles() => files;
+        public void ShowWarning(string message, string title) => Warnings.Add(message);
+        public void ShowSettings() { }
+        public void ShowSupport() { }
+        public void ShowSavedSearches() { }
+    }
+
+    private sealed class ClipboardDesktop : IDesktopService
+    {
+        public string? Text { get; private set; }
+        public bool Fails { get; set; }
+        public void SetClipboardText(string text) => Text = Fails ? throw new IOException("The clipboard is busy.") : text;
+        public void OpenUrl(string url) { }
+        public void OpenPath(string path) { }
+        public void RevealFile(string path) { }
     }
 }

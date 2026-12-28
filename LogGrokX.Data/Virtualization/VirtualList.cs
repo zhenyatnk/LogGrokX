@@ -97,8 +97,17 @@ namespace LogGrokX.Data.Virtualization
                 if (IsLarge(pageStart + page.Count, count))
                     return GetLargeItem(index);
 
-                FetchAndConvert(pageStart + page.Count, count, page);
-                _pageCache[pageIndex] = (page, ++_pageCounter);
+                // Waiting for the data may pump messages that read this list again. Such a nested call must not
+                // evict or extend the page, so it is not in the cache while it is being extended.
+                _pageCache.Remove(pageIndex);
+                try
+                {
+                    FetchAndConvert(pageStart + page.Count, count, page);
+                }
+                finally
+                {
+                    AddToCache(pageIndex, page);
+                }
                 return page[index - pageStart];
             }
 
@@ -109,8 +118,7 @@ namespace LogGrokX.Data.Virtualization
             var tempPage = new PooledList<T>(PageSize);
 
             FetchAndConvert(pageStart, pageCount, tempPage);
-            _pageCache[pageIndex] = (tempPage, ++_pageCounter);
-            CleanupCache();
+            AddToCache(pageIndex, tempPage);
             return tempPage[index - pageStart];
 
             void FetchAndConvert(int start, int count, PooledList<T> pageToAdd)
@@ -165,6 +173,15 @@ namespace LogGrokX.Data.Virtualization
                 _recentLargeItemsSize -= _recentLargeItems.Dequeue().size;
 
             return item;
+        }
+
+        private void AddToCache(int pageIndex, PooledList<T> page)
+        {
+            // A nested call may have loaded the same page.
+            if (_pageCache.TryGetValue(pageIndex, out var replaced))
+                replaced.Item1.Dispose();
+            _pageCache[pageIndex] = (page, ++_pageCounter);
+            CleanupCache();
         }
 
         private void CleanupCache()

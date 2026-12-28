@@ -31,6 +31,35 @@ public sealed class UpdateCheckServiceTests
     private static readonly byte[] InstallerBytes = [1, 2, 3, 4];
 
     [TestMethod]
+    [DataRow("date")]
+    [DataRow("json")]
+    [DataRow("tag")]
+    [DataRow("network")]
+    public async Task ReleaseIsOfferedWithoutNotesWhenTheApiFails(string failure)
+    {
+        using var fixture = new Fixture();
+        fixture.ExpectLatestRedirect(NewerTag);
+        fixture.Expect(ReleasesApi + "tags/" + NewerTag, () =>
+        {
+            if (failure == "network")
+                throw new HttpRequestException("Connection reset");
+            var response = new HttpResponseMessage(failure == "date" ? HttpStatusCode.TooManyRequests : HttpStatusCode.OK)
+            {
+                Content = new StringContent(failure == "json" ? "{" : "{\"tag_name\": \"..\"}")
+            };
+            if (failure == "date")
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(DateTimeOffset.UtcNow.AddHours(1));
+            return response;
+        });
+
+        var release = await fixture.Service.CheckNowAsync();
+
+        Assert.IsNotNull(release);
+        Assert.AreEqual(NewerTag, release.Tag);
+        Assert.AreEqual(UpdateCheckService.FallbackReleaseNotes, release.Notes);
+    }
+
+    [TestMethod]
     public void MetadataAndDownloadsKeepSeparatePoliciesAndShareHandlerLifetime()
     {
         var handler = new Handler(_ => throw new InvalidOperationException());
@@ -498,6 +527,166 @@ public sealed class UpdateCheckServiceTests
         Assert.IsFalse(File.Exists(availablePath));
     }
 
+    [TestMethod]
+    public void AutomaticCheckRunsOnceADayUntilTheServiceStops()
+    {
+        using var fixture = new Fixture();
+        using var service = fixture.CreateService(new TimerDispatcher(out var timers));
+        fixture.ExpectLatestRedirect(NewerTag);
+        fixture.Expect(ReleasesApi + "tags/" + NewerTag, () => ReleaseResponse(fixture.Release));
+
+        service.CheckOnStartup();
+        Assert.AreEqual(NewerTag, fixture.Presenter.Shown.Single().Tag);
+        timers.Single().Tick();
+        Assert.HasCount(1, fixture.Presenter.Shown);
+
+        File.WriteAllText(fixture.DataPath("last-update-check.settings"), "damaged");
+        fixture.ExpectLatestRedirect(NewerTag);
+        timers.Single().Tick();
+        Assert.HasCount(2, fixture.Presenter.Shown);
+
+        service.Dispose();
+        Assert.IsFalse(timers.Single().IsEnabled);
+        File.Delete(fixture.DataPath("last-update-check.settings"));
+        timers.Single().Tick();
+        Assert.HasCount(2, fixture.Presenter.Shown);
+    }
+
+    [TestMethod]
+    public void AutomaticCheckIgnoresSkippedVersionAndNetworkFailure()
+    {
+        using var fixture = new Fixture();
+        using var service = fixture.CreateService(new TimerDispatcher(out var timers));
+        File.WriteAllText(fixture.DataPath("skipped-update.settings"), NewerTag);
+        fixture.ExpectLatestRedirect(NewerTag);
+        service.CheckOnStartup();
+
+        File.Delete(fixture.DataPath("last-update-check.settings"));
+        fixture.Expect(ReleasesPage + "latest", () => throw new HttpRequestException("offline"));
+        timers.Single().Tick();
+
+        File.Delete(fixture.DataPath("last-update-check.settings"));
+        fixture.ExpectLatestRedirect($"v{UpdateVersion.Parse(BuildInfo.Version)}");
+        timers.Single().Tick();
+
+        Assert.IsEmpty(fixture.Presenter.Shown);
+        Assert.AreEqual(UpdateState.None, service.Status.State);
+    }
+
+    [TestMethod]
+    public void DisabledAutomaticCheckDoesNotUseTheNetwork()
+    {
+        using var fixture = new Fixture();
+        fixture.UpdateMode = ViewSettings.UpdateModeKind.Disabled;
+        using var service = fixture.CreateService(new TimerDispatcher(out _));
+
+        service.CheckOnStartup();
+
+        Assert.IsEmpty(fixture.Presenter.Shown);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task InstalledApplicationDownloadsTheUpdateInBackground(bool fails)
+    {
+        using var fixture = new Fixture();
+        fixture.UpdateMode = ViewSettings.UpdateModeKind.Install;
+        Directory.CreateDirectory(fixture.InstallDirectory);
+        File.WriteAllBytes(Path.Combine(fixture.InstallDirectory, "unins000.exe"), []);
+        using var service = fixture.CreateService(new TimerDispatcher(out _));
+        fixture.ExpectLatestRedirect(NewerTag);
+        fixture.Expect(ReleasesApi + "tags/" + NewerTag, () => ReleaseResponse(fixture.Release));
+        if (fails)
+            fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => throw new HttpRequestException("offline"));
+        else
+            fixture.ExpectDownload();
+
+        service.CheckOnStartup();
+        await WaitAsync(() => service.Status.State == (fails ? UpdateState.Available : UpdateState.Ready));
+
+        Assert.AreEqual(!fails, service.HasPendingInstall);
+        if (fails)
+        {
+            fixture.ExpectDownload();
+            await service.DownloadAvailableAsync();
+            Assert.AreEqual(UpdateState.Ready, service.Status.State);
+        }
+        await service.DownloadAvailableAsync();
+        Assert.IsEmpty(fixture.Presenter.Shown);
+    }
+
+    [TestMethod]
+    public async Task FailedManualDownloadKeepsTheUpdateAvailable()
+    {
+        using var fixture = new Fixture();
+        Directory.CreateDirectory(fixture.InstallDirectory);
+        File.WriteAllBytes(Path.Combine(fixture.InstallDirectory, "unins000.exe"), []);
+        File.WriteAllText(fixture.DataPath("available-update.json"), JsonSerializer.Serialize(fixture.Release));
+        using var service = fixture.CreateService();
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => throw new HttpRequestException("offline"));
+
+        await service.DownloadAvailableAsync();
+
+        Assert.AreEqual(new UpdateStatus(UpdateState.Available, NewerTag, 0), service.Status);
+        Assert.IsFalse(service.RestartAndInstall([]));
+    }
+
+    [TestMethod]
+    public async Task UnavailableDataDirectoryDoesNotBreakTheCheck()
+    {
+        using var fixture = new Fixture();
+        foreach (var name in new[] { "last-update-check.settings", "available-update.json", "skipped-update.settings" })
+            Directory.CreateDirectory(fixture.DataPath(name));
+        using var service = fixture.CreateService();
+        fixture.ExpectLatestRedirect(NewerTag);
+        fixture.Expect(ReleasesApi + "tags/" + NewerTag, () => ReleaseResponse(fixture.Release));
+
+        await service.CheckNowAsync();
+        Assert.AreEqual(UpdateState.Available, service.Status.State);
+        service.SkipVersion(NewerTag);
+
+        Assert.AreEqual(UpdateState.None, service.Status.State);
+    }
+
+    [TestMethod]
+    public async Task DamagedAvailableReleaseAndLostInstallerAreDropped()
+    {
+        using var fixture = new Fixture();
+        File.WriteAllText(fixture.DataPath("available-update.json"), "{");
+        using (var restored = fixture.CreateService())
+            Assert.AreEqual(UpdateState.None, restored.Status.State);
+        Assert.IsFalse(File.Exists(fixture.DataPath("available-update.json")));
+
+        fixture.ExpectDownload();
+        await fixture.DownloadAsync();
+        File.Delete(fixture.InstallerPath);
+        fixture.Service.LaunchPendingInstaller();
+        Assert.IsEmpty(fixture.Launched);
+        Assert.IsFalse(fixture.Service.RestartAndInstall([]));
+        Assert.AreEqual(UpdateState.Available, fixture.Service.Status.State);
+    }
+
+    [TestMethod]
+    public async Task EndlessRedirectIsRejected()
+    {
+        using var fixture = new Fixture();
+        const string url = "https://release-assets.githubusercontent.com/installer";
+        fixture.Expect(fixture.Release.Assets[fixture.InstallerName], () => Redirect(url));
+        fixture.Repeat(url, () => Redirect(url));
+
+        await Assert.ThrowsExactlyAsync<HttpRequestException>(() => fixture.DownloadAsync());
+
+        fixture.AssertDownloadDiscarded();
+    }
+
+    private static async Task WaitAsync(Func<bool> ready)
+    {
+        for (var i = 0; i < 500 && !ready(); i++)
+            await Task.Delay(10);
+        Assert.IsTrue(ready());
+    }
+
     private static HttpResponseMessage ReleaseResponse(ReleaseInfo release) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(JsonSerializer.Serialize(new
@@ -568,6 +757,7 @@ public sealed class UpdateCheckServiceTests
         private readonly ApplicationSettings _settings = new(TestEnvironment.NewPath("appsettings.yaml"));
         private readonly Queue<(string Url, Func<HttpResponseMessage> Respond)> _requests = new();
         private readonly TimeSpan _downloadTimeout;
+        private (string Url, Func<HttpResponseMessage> Respond)? _repeated;
         private readonly UpdateHttpClients _clients;
 
         public Fixture(bool perMachine = false, TimeSpan? downloadTimeout = null)
@@ -604,8 +794,10 @@ public sealed class UpdateCheckServiceTests
 
         public string DataPath(string name) => Path.Combine(_root.FullName, name);
 
-        public UpdateCheckService CreateService() =>
-            new(_settings, Presenter, TestServices.Inline, Lifetime, _clients, DataPath,
+        public ViewSettings.UpdateModeKind UpdateMode { set => _settings.ViewSettings.UpdateMode = value; }
+
+        public UpdateCheckService CreateService(IUiDispatcher? dispatcher = null) =>
+            new(_settings, Presenter, dispatcher ?? TestServices.Inline, Lifetime, _clients, DataPath,
                 DownloadDirectory, InstallDirectory, Launch, _ => SignatureAcceptable, _downloadTimeout, Restart);
 
         private void Launch(ProcessStartInfo startInfo)
@@ -625,6 +817,8 @@ public sealed class UpdateCheckServiceTests
             Service.DownloadInstallerAsync(release ?? Release, new ProgressReporter(_ => { }), CancellationToken.None);
 
         public void Expect(string url, Func<HttpResponseMessage> respond) => _requests.Enqueue((url, respond));
+
+        public void Repeat(string url, Func<HttpResponseMessage> respond) => _repeated = (url, respond);
 
         public void ExpectLatestRedirect(string tag) =>
             Expect(ReleasesPage + "latest", () => Redirect("/zhenyatnk/LogGrokX/releases/tag/" + tag));
@@ -661,6 +855,11 @@ public sealed class UpdateCheckServiceTests
 
         private HttpMessageHandler CreateHandler() => new Handler(request =>
         {
+            if (_repeated is { } repeated && _requests.Count == 0)
+            {
+                Assert.AreEqual(repeated.Url, request.RequestUri?.AbsoluteUri);
+                return repeated.Respond();
+            }
             Assert.IsTrue(_requests.TryDequeue(out var expected), $"Unexpected HTTP request: {request.RequestUri}");
             Assert.AreEqual(expected.Url, request.RequestUri?.AbsoluteUri);
             Assert.AreEqual(HttpMethod.Get, request.Method);
@@ -719,6 +918,32 @@ public sealed class UpdateCheckServiceTests
         {
             Shown.Add(release);
             closed();
+        }
+    }
+
+    private sealed class TimerDispatcher : IUiDispatcher
+    {
+        private readonly List<Timer> _timers = [];
+
+        public TimerDispatcher(out IReadOnlyList<Timer> timers) => timers = _timers;
+
+        public bool CheckAccess() => true;
+        public IDisposable Post(Action action) => throw new InvalidOperationException("Unexpected dispatch.");
+
+        public IUiTimer CreateTimer(TimeSpan interval, Action tick, UiTimerPriority priority = UiTimerPriority.Normal)
+        {
+            _timers.Add(new Timer(interval, tick));
+            return _timers[^1];
+        }
+
+        public sealed class Timer(TimeSpan interval, Action tick) : IUiTimer
+        {
+            public TimeSpan Interval { get; set; } = interval;
+            public bool IsEnabled { get; private set; }
+            public void Tick() => tick();
+            public void Start() => IsEnabled = true;
+            public void Stop() => IsEnabled = false;
+            public void Dispose() => Stop();
         }
     }
 

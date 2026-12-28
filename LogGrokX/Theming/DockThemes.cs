@@ -1,3 +1,4 @@
+using System;
 using System.Windows.Media;
 using AvalonDock.Themes;
 
@@ -5,8 +6,11 @@ namespace LogGrokX.Theming;
 
 internal static class DockThemes
 {
-    private static readonly Vs2013LightTheme Light = new();
-    private static readonly Vs2013DarkTheme Dark = new();
+    [ThreadStatic] private static Vs2013LightTheme? _light;
+    [ThreadStatic] private static Vs2013DarkTheme? _dark;
+
+    private static Vs2013LightTheme Light => _light ??= new();
+    private static Vs2013DarkTheme Dark => _dark ??= new();
 
     internal static Theme GetTheme(bool isDark) => isDark ? Dark : Light;
 

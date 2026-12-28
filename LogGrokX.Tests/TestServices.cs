@@ -28,18 +28,20 @@ internal static class TestServices
         private readonly Container _root = new();
         private readonly ApplicationSettings _settings;
 
-        public TestApp(ApplicationSettings? settings = null, UpdatesStub? updates = null, IAppDialogs? dialogs = null)
+        public TestApp(ApplicationSettings? settings = null, UpdatesStub? updates = null, IAppDialogs? dialogs = null, IDesktopService? desktop = null)
         {
             if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
                 throw new InvalidOperationException("UI fixtures require an STA thread.");
             var dispatcher = new WpfUiDispatcher(Dispatcher.CurrentDispatcher);
             _settings = settings ?? new ApplicationSettings(TestEnvironment.NewPath("appsettings.yaml"));
-            Bootstrap.App.RegisterDependencies(_root, _settings, dispatcher, Desktop);
+            Bootstrap.App.RegisterDependencies(_root, _settings, dispatcher, desktop ?? Desktop);
             _root.RegisterInstance(CreateAutocompleteCache(), IfAlreadyRegistered.Replace);
             _root.RegisterInstance(CreateSavedSearchStore(), IfAlreadyRegistered.Replace);
             _root.RegisterInstance(CreateThemeService(), IfAlreadyRegistered.Replace);
             _root.RegisterInstance<IAppDialogs>(dialogs ?? Dialogs, IfAlreadyRegistered.Replace);
             _root.RegisterInstance<IUpdateService>(updates ?? Updates, IfAlreadyRegistered.Replace);
+            _root.RegisterInstance(new MainWindowFiles(TestEnvironment.NewPath("layout.settings"),
+                TestEnvironment.NewPath("window.settings")), IfAlreadyRegistered.Replace);
             Main = _root.Resolve<MainWindowViewModel>();
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -125,20 +126,102 @@ public class VirtualListCacheTests
         CollectionAssert.AreEqual(Enumerable.Range(0, 20).Select(i => i.ToString()).ToArray(), ReadAll(list));
     }
 
+    [TestMethod]
+    public void PageEvictedWhileItIsBeingExtendedKeepsItsItems()
+    {
+        var provider = new RecordingProvider(10);
+        var list = CreateList(provider);
+        var first = list[0];
+        provider.Count = PageSize * (MaxCachedPages + 2);
+
+        // Waiting for the file on the UI thread may pump messages, which reads other rows of the same list.
+        provider.BeforeFetch = () =>
+        {
+            for (var page = 1; page <= MaxCachedPages + 1; page++)
+                Assert.AreEqual((page * PageSize).ToString(), list[page * PageSize]);
+        };
+
+        Assert.AreEqual("100", list[100]);
+        Assert.AreSame(first, list[0]);
+        CollectionAssert.AreEqual(Enumerable.Range(0, list.Count).Select(i => i.ToString()).ToArray(), ReadAll(list));
+    }
+
+    [TestMethod]
+    public void PageRequestedAgainWhileItIsBeingLoadedIsReadCorrectly()
+    {
+        var provider = new RecordingProvider(PageSize * 2);
+        var list = CreateList(provider);
+        provider.BeforeFetch = () => Assert.AreEqual("7", list[7]);
+
+        Assert.AreEqual("3", list[3]);
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, list.Count).Select(i => i.ToString()).ToArray(), ReadAll(list));
+    }
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(10)]
+    public void PageLoadedByNestedCallReturnsItsBufferWhenReplaced(int loadedItems)
+    {
+        var provider = new RecordingProvider(loadedItems);
+        var list = new VirtualList<int, PooledItem>(provider, item => new PooledItem(item));
+        if (loadedItems > 0)
+            _ = list[0];
+        provider.Count = PageSize;
+
+        var pool = ArrayPool<PooledItem>.Shared;
+        PooledItem[]? nestedBuffer = null;
+        provider.BeforeFetch = () =>
+        {
+            nestedBuffer = pool.Rent(PageSize);
+            pool.Return(nestedBuffer);
+            Assert.AreEqual(20, list[20].Value);
+        };
+
+        Assert.AreEqual(100, list[100].Value);
+
+        Assert.AreSame(nestedBuffer, pool.Rent(PageSize));
+        Assert.AreEqual(20, list[20].Value);
+    }
+
+    [TestMethod]
+    public void EnumeratorSurvivesEvictionOfItsPage()
+    {
+        const int count = PageSize * (MaxCachedPages + 2);
+        var list = CreateList(new RecordingProvider(count));
+        var items = new List<string>();
+
+        foreach (var item in list)
+        {
+            items.Add(item);
+            if (items.Count == PageSize / 2)
+                for (var page = 1; page < MaxCachedPages + 2; page++)
+                    _ = list[page * PageSize];
+        }
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, count).Select(i => i.ToString()).ToArray(), items);
+    }
+
     private static VirtualList<int, string> CreateList(RecordingProvider provider) =>
         new(provider, item => new string(item.ToString().AsSpan()));
 
     private static string[] ReadAll(VirtualList<int, string> list) =>
         Enumerable.Range(0, list.Count).Select(i => list[i]).ToArray();
 
+    private sealed record PooledItem(int Value);
+
     private sealed class RecordingProvider(int count) : IItemProvider<int>
     {
         public int Count { get; set; } = count;
         public Exception? Failure { get; set; }
         public List<(int start, int count)> Fetches { get; } = new();
+        public Action? BeforeFetch { get; set; }
 
         public void Fetch(int start, Span<int> values)
         {
+            var beforeFetch = BeforeFetch;
+            BeforeFetch = null;
+            beforeFetch?.Invoke();
             if (Failure != null)
                 throw Failure;
 

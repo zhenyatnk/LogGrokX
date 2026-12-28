@@ -11,6 +11,30 @@ namespace LogGrokX.Tests;
 public sealed class SelectionTests
 {
     [TestMethod]
+    public void EmptySelectionAndReversedRangesAreNormalized()
+    {
+        var selection = new Selection();
+        var changes = 0;
+        selection.Changed += () => changes++;
+        selection.Clear();
+        selection.Remove(3);
+        Assert.AreEqual(0, changes);
+
+        selection.AddRangeToValue(4);
+        CollectionAssert.AreEqual(new[] { 4 }, selection.ToArray());
+        selection.SetRange(9, 6);
+        CollectionAssert.AreEqual(new[] { 6, 7, 8, 9 }, selection.ToArray());
+        selection.SetRange(6, 9);
+        selection.Remove(2);
+        Assert.AreEqual(2, changes, "Only actual changes are reported.");
+
+        var snapshot = selection.CaptureSnapshot();
+        selection.Remove(7);
+        selection.Restore(snapshot, snapshot);
+        CollectionAssert.AreEqual(new[] { 6, 7, 8, 9 }, selection.ToArray());
+    }
+
+    [TestMethod]
     public void HugeRangeUsesConstantStorageAndSupportsLookupWithoutEnumeration()
     {
         var selection = new Selection();
@@ -142,7 +166,7 @@ public sealed class SelectionTests
         var selection = new Selection();
         selection.Set(1);
         selection.AddRangeToValue(3);
-        var snapshot = selection.Snapshot();
+        var snapshot = selection.CaptureSnapshot();
 
         selection.Clear();
         selection.Add(10);

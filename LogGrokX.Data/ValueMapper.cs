@@ -181,6 +181,11 @@ internal sealed class ValueMatcher
         var escaped = Regex.Escape(value);
         var prefix = IsWordChar(value[0]) ? @"(?<![\w])" : string.Empty;
         var suffix = IsWordChar(value[^1]) ? @"(?![\w])" : string.Empty;
+        // "5" is not a value inside of "5.25" or "1.5".
+        if (char.IsAsciiDigit(value[0]))
+            prefix += @"(?<![0-9]\.)";
+        if (char.IsAsciiDigit(value[^1]))
+            suffix += @"(?!\.[0-9])";
         return prefix + escaped + suffix;
     }
 
