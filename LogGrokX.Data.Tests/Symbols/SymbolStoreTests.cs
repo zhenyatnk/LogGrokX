@@ -291,6 +291,82 @@ public class SymbolStoreTests
         Assert.AreEqual(0, progress.Values.Length);
     }
 
+    [TestMethod]
+    public async Task ConcurrentSearchesOfTheSamePdbBothFindIt()
+    {
+        const int searchCount = 8;
+        var content = PdbBuilder.Build(Signature, 1);
+        using var allRequested = new CountdownEvent(searchCount);
+        var store = CreateHttpStore(_ =>
+        {
+            allRequested.Signal();
+            Assert.IsTrue(allRequested.Wait(TimeSpan.FromSeconds(30)));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
+        });
+
+        var results = await Task.WhenAll(Enumerable.Range(0, searchCount).Select(_ => Task.Factory.StartNew(
+            () => store.FindAsync("test_.pdb", Pdb, CancellationToken.None), CancellationToken.None,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap()));
+
+        var expected = Path.Combine(_root, "cache", "test_.pdb", Pdb.Index, "test_.pdb");
+        foreach (var result in results)
+            Assert.AreEqual(expected, result.Path, string.Join(Environment.NewLine, result.Attempts));
+        CollectionAssert.AreEqual(new[] { expected }, Files(Path.Combine(_root, "cache")));
+        CollectionAssert.AreEqual(content, File.ReadAllBytes(expected));
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task PdbStoredAndOpenedByAnotherSearchIsUsed(bool matches)
+    {
+        var target = Path.Combine("cache", "test_.pdb", Pdb.Index, "test_.pdb");
+        FileStream? opened = null;
+        var store = CreateHttpStore(_ =>
+        {
+            var path = Write(target, PdbBuilder.Build(matches ? Signature : Guid.NewGuid(), 1));
+            opened = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(PdbBuilder.Build(Signature, 1))
+            };
+        });
+
+        try
+        {
+            var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+
+            Assert.AreEqual(matches ? Path.Combine(_root, target) : null, result.Path,
+                string.Join(Environment.NewLine, result.Attempts));
+            Assert.AreEqual(1, Files(Path.Combine(_root, "cache")).Length);
+        }
+        finally
+        {
+            opened?.Dispose();
+        }
+    }
+
+    [TestMethod]
+    public async Task CancelledSearchDoesNotAffectAnotherSearchOfTheSamePdb()
+    {
+        var content = PdbBuilder.Build(Signature, 1);
+        var progress = new RecordingProgress();
+        var requests = 0;
+        var store = CreateHttpStore(_ => Interlocked.Increment(ref requests) == 1
+            ? Respond(new StalledStream(content[..1000]))
+            : Respond(new MemoryStream(content)), progress);
+        using var cancellation = new CancellationTokenSource();
+        var cancelled = store.FindAsync("test_.pdb", Pdb, cancellation.Token);
+        await progress.WaitForAsync(value => value.State == SymbolDownloadState.Downloading);
+
+        var result = await store.FindAsync("test_.pdb", Pdb, CancellationToken.None);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled.WaitAsync(TimeSpan.FromSeconds(10)));
+        CollectionAssert.AreEqual(new[] { result.Path }, Files(Path.Combine(_root, "cache")));
+        CollectionAssert.AreEqual(content, File.ReadAllBytes(result.Path!));
+    }
+
     private SymbolStore CreateHttpStore(Func<HttpRequestMessage, HttpResponseMessage> respond,
         IProgress<SymbolDownloadProgress>? progress = null, TimeSpan? stallTimeout = null) =>
         new(SymbolPath.Parse($"srv*{Path.Combine(_root, "cache")}*https://symbols.example.com", _root),

@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -88,6 +89,33 @@ public class TextControlAltHoverTests
             }
         });
     }
+
+    [TestMethod]
+    [DataRow("[outer [inner] end]", "]", true, "outer [inner] end")]
+    [DataRow("call(alpha beta)", ")", true, "alpha beta")]
+    [DataRow("<alpha>", ">", true, "alpha")]
+    [DataRow(" ) beta", ")", true, null)]
+    [DataRow("(alpha beta", "(", true, null)]
+    [DataRow("id={12-34} rest", "{", true, "{12-34}")]
+    [DataRow("id={12-34} rest", "}", true, "{12-34}")]
+    [DataRow("id={12-34} rest", "id", false, "id={12-34}")]
+    [DataRow(@"path=C:\temp\a.log rest", "path", false, @"path=C:\temp\a.log")]
+    [DataRow("alpha, beta", ",", false, "alpha")]
+    [DataRow("alpha == beta", "alpha", false, "alpha")]
+    public void AltHoverFindsTheWholeTerm(string text, string clicked, bool last, string? expected) => RunOnSta(() =>
+    {
+        using var line = CreateLine(text);
+        var control = CreateControl(false, line);
+        var position = last ? text.LastIndexOf(clicked, StringComparison.Ordinal) : text.IndexOf(clicked, StringComparison.Ordinal);
+
+        control.UpdateAltHover(GetCharacterPoint(line, position), ModifierKeys.Alt);
+
+        if (expected == null)
+            Assert.IsNull(control.AltHoverBounds);
+        else
+            Assert.AreEqual(line.GetTextBounds(new Point(), text.IndexOf(expected, StringComparison.Ordinal), expected.Length),
+                control.AltHoverBounds!.Value);
+    });
 
     [TestMethod]
     public void AltHoverHighlightsFactoryNameAndHexProviderKey()

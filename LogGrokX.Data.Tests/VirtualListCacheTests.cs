@@ -125,6 +125,56 @@ public class VirtualListCacheTests
         CollectionAssert.AreEqual(Enumerable.Range(0, 20).Select(i => i.ToString()).ToArray(), ReadAll(list));
     }
 
+    [TestMethod]
+    public void PageEvictedWhileItIsBeingExtendedKeepsItsItems()
+    {
+        var provider = new RecordingProvider(10);
+        var list = CreateList(provider);
+        var first = list[0];
+        provider.Count = PageSize * (MaxCachedPages + 2);
+
+        // Waiting for the file on the UI thread may pump messages, which reads other rows of the same list.
+        provider.BeforeFetch = () =>
+        {
+            for (var page = 1; page <= MaxCachedPages + 1; page++)
+                Assert.AreEqual((page * PageSize).ToString(), list[page * PageSize]);
+        };
+
+        Assert.AreEqual("100", list[100]);
+        Assert.AreSame(first, list[0]);
+        CollectionAssert.AreEqual(Enumerable.Range(0, list.Count).Select(i => i.ToString()).ToArray(), ReadAll(list));
+    }
+
+    [TestMethod]
+    public void PageRequestedAgainWhileItIsBeingLoadedIsReadCorrectly()
+    {
+        var provider = new RecordingProvider(PageSize * 2);
+        var list = CreateList(provider);
+        provider.BeforeFetch = () => Assert.AreEqual("7", list[7]);
+
+        Assert.AreEqual("3", list[3]);
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, list.Count).Select(i => i.ToString()).ToArray(), ReadAll(list));
+    }
+
+    [TestMethod]
+    public void EnumeratorSurvivesEvictionOfItsPage()
+    {
+        const int count = PageSize * (MaxCachedPages + 2);
+        var list = CreateList(new RecordingProvider(count));
+        var items = new List<string>();
+
+        foreach (var item in list)
+        {
+            items.Add(item);
+            if (items.Count == PageSize / 2)
+                for (var page = 1; page < MaxCachedPages + 2; page++)
+                    _ = list[page * PageSize];
+        }
+
+        CollectionAssert.AreEqual(Enumerable.Range(0, count).Select(i => i.ToString()).ToArray(), items);
+    }
+
     private static VirtualList<int, string> CreateList(RecordingProvider provider) =>
         new(provider, item => new string(item.ToString().AsSpan()));
 
@@ -136,9 +186,13 @@ public class VirtualListCacheTests
         public int Count { get; set; } = count;
         public Exception? Failure { get; set; }
         public List<(int start, int count)> Fetches { get; } = new();
+        public Action? BeforeFetch { get; set; }
 
         public void Fetch(int start, Span<int> values)
         {
+            var beforeFetch = BeforeFetch;
+            BeforeFetch = null;
+            beforeFetch?.Invoke();
             if (Failure != null)
                 throw Failure;
 

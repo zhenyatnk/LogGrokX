@@ -45,6 +45,8 @@ namespace LogGrokX
         </LayoutRoot>";
     }
 
+    public sealed record MainWindowFiles(string Layout, string Placement);
+
     public partial class MainWindow
     {
         private sealed class WindowPlacement
@@ -57,11 +59,13 @@ namespace LogGrokX
         }
 
         private readonly MainWindowViewModel _viewModel;
+        private readonly MainWindowFiles _files;
 
         private LayoutDocument? _mergedDocument;
 
-        public MainWindow(MainWindowViewModel mainWindowViewModel)
+        public MainWindow(MainWindowViewModel mainWindowViewModel, MainWindowFiles files)
         {
+            _files = files;
             _viewModel = mainWindowViewModel;
             DataContext = mainWindowViewModel;
             Closing += OnClosing;
@@ -207,7 +211,7 @@ namespace LogGrokX
 
         private void LoadLayout()
         {
-            var settingsFileName = GetLayoutFileName();
+            var settingsFileName = _files.Layout;
             using var reader =
                 File.Exists(settingsFileName)
                     ? new StreamReader(settingsFileName)
@@ -251,9 +255,8 @@ namespace LogGrokX
 
         private void SaveLayout()
         {
-            var fileName = GetLayoutFileName();
             var serializer = new XmlLayoutSerializer(DockingManager);
-            using var writer = new StreamWriter(fileName);
+            using var writer = new StreamWriter(_files.Layout);
 
             serializer.Serialize(writer);
         }
@@ -262,7 +265,7 @@ namespace LogGrokX
         {
             try
             {
-                var fileName = GetWindowPlacementFileName();
+                var fileName = _files.Placement;
                 if (!File.Exists(fileName)) return;
 
                 using var stream = File.OpenRead(fileName);
@@ -301,7 +304,7 @@ namespace LogGrokX
                     State = WindowState
                 };
 
-                using var stream = File.Create(GetWindowPlacementFileName());
+                using var stream = File.Create(_files.Placement);
                 JsonSerializer.Serialize(stream, placement, new JsonSerializerOptions { WriteIndented = true });
             }
             catch (Exception e)
@@ -317,16 +320,6 @@ namespace LogGrokX
                    top > SystemParameters.VirtualScreenTop - 10 &&
                    left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 10 &&
                    top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 10;
-        }
-
-        private static string GetLayoutFileName()
-        {
-            return HomeDirectoryPathProvider.GetDataFileFullPath("layout.settings");
-        }
-
-        private static string GetWindowPlacementFileName()
-        {
-            return HomeDirectoryPathProvider.GetDataFileFullPath("window.settings");
         }
     }
 }

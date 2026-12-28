@@ -184,7 +184,7 @@ public class GlyphLine : IDisposable
             if (currentTypeface != parameters.Typeface)
             {
                 currentTypeface = parameters.Typeface;
-                if (currentTypeface != _typeface)
+                if (!Equals(currentTypeface, _typeface))
                 {
                     var runAscent = Math.Round(currentTypeface.Baseline * _fontSize);
                     ascent = Math.Max(ascent, runAscent);
@@ -278,12 +278,12 @@ public class GlyphLine : IDisposable
 
         void AddGlyph(GlyphParameters parameters)
         {
-            if (runTypeface != parameters.Typeface)
+            if (!Equals(runTypeface, parameters.Typeface))
             {
                 FlushRun();
                 runTypeface = parameters.Typeface;
                 runStart = totalWidth;
-                if (runTypeface != typeface)
+                if (!runTypeface.Equals(typeface))
                 {
                     var runAscent = Math.Round(runTypeface.Baseline * fontSize);
                     ascent = Math.Max(ascent, runAscent);

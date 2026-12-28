@@ -31,6 +31,8 @@ public sealed class SymbolStore
 
     private const int MaxPointerLength = 64 * 1024;
     private const int UnknownSizeReportStep = 256 * 1024;
+    private const int MaxStoreAttempts = 10;
+    private static readonly TimeSpan StoreRetryDelay = TimeSpan.FromMilliseconds(50);
     private static long _lastSearchId;
 
     private readonly SymbolPath _path;
@@ -189,13 +191,30 @@ public sealed class SymbolStore
                 await CopyAsync(response, file, search, stall).ConfigureAwait(false);
             if (!Matches(temporary, pdb))
                 return false;
-            File.Move(temporary, target, overwrite: true);
+            await StoreAsync(temporary, target, pdb, stall.Token).ConfigureAwait(false);
             return true;
         }
         finally
         {
             if (File.Exists(temporary))
                 File.Delete(temporary);
+        }
+    }
+
+    // Another search may be storing the same PDB or may have already stored and opened it.
+    private static async Task StoreAsync(string temporary, string target, PdbIdentity pdb, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; !Matches(target, pdb); attempt++)
+        {
+            try
+            {
+                File.Move(temporary, target, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < MaxStoreAttempts)
+            {
+                await Task.Delay(StoreRetryDelay, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 

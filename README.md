@@ -286,10 +286,13 @@ dotnet test LogGrokX.sln
 
 ## Benchmarks
 
-Micro-benchmarks for the core data layer live in `LogGrokX.Benchmarks` and are
+Benchmarks for the core data layer and text processing live in `LogGrokX.Benchmarks` and are
 powered by [BenchmarkDotNet](https://github.com/dotnet/BenchmarkDotNet). The
 suite covers line parsing (`LineParsingBenchmark`), stream loading
-(`LoaderBenchmark`) and the merge core (`MergeBenchmark`:
+(`LoaderBenchmark`), loading with indexing (`LoadPipelineBenchmark`), reading and
+paging of lines (`LineFetchBenchmark`, `IndexedLinesProviderBenchmark`), search
+(`SearchBenchmark`), JSON formatting (`StructuredTextBenchmark`), decoding and
+value mapping (`ValueDecodingBenchmark`) and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
 `TimeIndex.FindLineRange`).
 
@@ -325,7 +328,7 @@ the diagnostics block to the clipboard, or open the log folder at
 | `LogGrokX.Platform` | Platform-neutral service contracts and release DTOs, without WPF dependencies. |
 | `LogGrokX.Tests`  | Tests for the UI layer.                                           |
 | `LogGrokX.Data.Tests` | Tests for the core data layer.                                |
-| `LogGrokX.Benchmarks` | BenchmarkDotNet benchmarks for the core data layer.          |
+| `LogGrokX.Benchmarks` | BenchmarkDotNet benchmarks for the core data layer and text processing. |
 
 The UI is built on [WPF-UI](https://github.com/lepoco/wpfui) (Fluent controls
 and theming) with [AvalonDock](https://github.com/Dirkster99/AvalonDock) for

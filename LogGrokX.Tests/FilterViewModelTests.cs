@@ -47,6 +47,28 @@ public class FilterViewModelTests
     }
 
     [TestMethod]
+    public void ElementShowsItsShareAfterCalculation()
+    {
+        var indexer = new TestIndexer(["INFO", "WARN"]);
+        var filters = new FilterSettings(indexer, new LogMetaInformation(new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] }));
+        var calls = 0;
+        using var element = new ElementViewModel("INFO", 0, filters, () => { Interlocked.Increment(ref calls); return 42; });
+        using var changed = new ManualResetEventSlim();
+        element.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(ElementViewModel.Percent)) changed.Set();
+        };
+
+        _ = element.Percent;
+
+        Assert.IsTrue(changed.Wait(TimeSpan.FromSeconds(10)));
+        Assert.AreEqual(42, element.Percent);
+        Assert.AreEqual(1, calls, "The share is cached.");
+        element.IsActive = false;
+        Assert.IsTrue(filters.HaveExclusions);
+    }
+
+    [TestMethod]
     public void ExclusionSnapshotsAreStableAcrossEdits()
     {
         var indexer = new TestIndexer(["INFO", "WARN"]);

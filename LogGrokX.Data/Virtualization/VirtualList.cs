@@ -97,8 +97,18 @@ namespace LogGrokX.Data.Virtualization
                 if (IsLarge(pageStart + page.Count, count))
                     return GetLargeItem(index);
 
-                FetchAndConvert(pageStart + page.Count, count, page);
-                _pageCache[pageIndex] = (page, ++_pageCounter);
+                // Waiting for the data may pump messages that read this list again. Such a nested call must not
+                // evict or extend the page, so it is not in the cache while it is being extended.
+                _pageCache.Remove(pageIndex);
+                try
+                {
+                    FetchAndConvert(pageStart + page.Count, count, page);
+                }
+                finally
+                {
+                    _pageCache[pageIndex] = (page, ++_pageCounter);
+                    CleanupCache();
+                }
                 return page[index - pageStart];
             }
 

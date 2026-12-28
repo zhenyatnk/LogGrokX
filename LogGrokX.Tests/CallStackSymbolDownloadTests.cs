@@ -309,18 +309,154 @@ public sealed class CallStackSymbolDownloadTests
         StringAssert.StartsWith(result.Message, "https://source.example.com/lib/main.cpp");
     }
 
+    [TestMethod]
+    public async Task PdbIsFoundThroughStorePointer()
+    {
+        const string store = "test_.pdb/38B3DC8D3D1DFADDE67B593D48ABEC141/";
+        var shared = Path.Combine(_root, "shared.pdb");
+        File.WriteAllBytes(shared, await PdbResponse().Content.ReadAsByteArrayAsync());
+        _handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("file.ptr", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("PATH:" + shared) }
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
+        using var service = CreateService(new Reader(path => new SymbolInfo(Path.GetFileName(path), 0, null, 0)));
+
+        var symbol = await service.ResolveAsync(CallStackParser.Parse(Message).Single()).WaitAsync(Timeout);
+
+        Assert.AreEqual(shared, symbol.PdbPath);
+        Assert.AreEqual(2, _handler.RequestCount);
+
+        var directory = Path.Combine(_root, "server", store);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Combine(directory, "file.ptr"), @"PATH:\\evil.example.com\share\test_.pdb");
+        _settings.Publish(symbols: _settings.Current.Symbols with { SymbolPath = "srv*" + Path.Combine(_root, "server") });
+        symbol = await service.ResolveAsync(CallStackParser.Parse(Message).Single()).WaitAsync(Timeout);
+        Assert.AreEqual(FrameSymbolStatus.NoSymbols, symbol.Status);
+        Assert.IsTrue(symbol.Attempts.Any(attempt => attempt.StartsWith(@"\\evil.example.com", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task SymbolServerFailureIsReportedAsAnAttempt()
+    {
+        _handler.Respond = _ => throw new HttpRequestException("no route to host");
+        using var service = CreateService(new Reader());
+
+        var symbol = await service.ResolveAsync(CallStackParser.Parse(Message).Single()).WaitAsync(Timeout);
+
+        Assert.AreEqual(FrameSymbolStatus.NoSymbols, symbol.Status);
+        Assert.IsTrue(symbol.Attempts.Any(attempt => attempt.EndsWith("no route to host", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task SourceServerVariablesAreExpanded()
+    {
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("int main() {}") };
+        using var service = CreateService(new Reader());
+
+        var result = await service.FindSourceAsync(SymbolWithSource("lib/sub/main.cpp",
+            "HOST=https://source.example.com\nSRCSRVTRG=%fnvar%(HOST)/%fnfile%(%var2%)?revision=%REVISION%\nREVISION=7\n"))
+            .WaitAsync(Timeout);
+
+        Assert.IsNotNull(result.Path, result.Message);
+        Assert.AreEqual("int main() {}", File.ReadAllText(result.Path));
+    }
+
+    [TestMethod]
+    [DataRow("SRCSRVTRG=%A%\nA=%B%%B%\nB=%A%%A%\n")]
+    [DataRow("OTHER=1\n")]
+    public async Task DamagedSourceServerDataHasNoSource(string variables)
+    {
+        using var service = CreateService(new Reader());
+
+        var result = await service.FindSourceAsync(SymbolWithSource("main.cpp", variables)).WaitAsync(Timeout);
+
+        Assert.IsNull(result.Path);
+        Assert.AreEqual(0, _handler.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task EveryKindOfSymbolPathIsSearched()
+    {
+        const string store = "test_.pdb/38B3DC8D3D1DFADDE67B593D48ABEC141/test_.pdb";
+        var content = await PdbResponse().Content.ReadAsByteArrayAsync();
+        var plain = Path.Combine(_root, "plain");
+        var other = Path.Combine(_root, "mismatched");
+        var cache = Path.Combine(_root, "cache");
+        Directory.CreateDirectory(other);
+        Directory.CreateDirectory(Path.Combine(plain, Path.GetDirectoryName(store)!));
+        File.WriteAllBytes(Path.Combine(other, "test_.pdb"), Data.Tests.Symbols.PdbBuilder.Build(Guid.NewGuid(), 1));
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
+        var frame = CallStackParser.Parse(Message).Single();
+        using var service = CreateService(new Reader(path => new SymbolInfo(Path.GetFileName(path), 0, null, 0)));
+
+        Publish(other);
+        var mismatch = await service.ResolveAsync(frame).WaitAsync(Timeout);
+        Assert.AreEqual(FrameSymbolStatus.NoSymbols, mismatch.Status);
+        Assert.IsTrue(mismatch.Attempts.Any(attempt => attempt.Contains("does not match", StringComparison.Ordinal)), string.Join('\n', mismatch.Attempts));
+
+        File.WriteAllBytes(Path.Combine(plain, store), content);
+        Publish(plain);
+        Assert.AreEqual(Path.GetFullPath(Path.Combine(plain, store)), Path.GetFullPath((await service.ResolveAsync(frame).WaitAsync(Timeout)).PdbPath!));
+        Assert.AreEqual(0, _handler.RequestCount);
+
+        Publish($"cache*{cache};srv*https://symbols.example.com");
+        var downloaded = await service.ResolveAsync(frame).WaitAsync(Timeout);
+        StringAssert.StartsWith(downloaded.PdbPath, cache);
+        service.Refresh();
+        Assert.AreEqual(downloaded.PdbPath, (await service.ResolveAsync(frame).WaitAsync(Timeout)).PdbPath);
+        Assert.AreEqual(1, _handler.RequestCount, "The cached PDB is reused.");
+
+        Publish($"symsrv*symsrv.dll*{Path.Combine(_root, "other")}*https://symbols.example.com");
+        _handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[100]) };
+        var damaged = await service.ResolveAsync(frame).WaitAsync(Timeout);
+        Assert.AreEqual(FrameSymbolStatus.NoSymbols, damaged.Status);
+
+        void Publish(string path) => _settings.Publish(symbols: new SymbolOptions(true, path, "srv*", _root, false));
+    }
+
+    [TestMethod]
+    public async Task SourceServerCommandRunsOnlyWhenAllowed()
+    {
+        var original = Path.Combine(_root, "original.cpp");
+        File.WriteAllText(original, "int main() {}");
+        var target = Path.Combine(_root, "extracted", "main.cpp");
+        var variables = $"SRCSRVTRG=%var2%\nSRCSRVCMD=copy \"{original}\" \"{target}\"\n";
+        using var service = CreateService(new Reader());
+
+        var denied = await service.FindSourceAsync(SymbolWithSource(target, variables)).WaitAsync(Timeout);
+        Assert.IsNull(denied.Path);
+        Assert.IsFalse(File.Exists(target));
+
+        var missing = await service.FindSourceAsync(SymbolWithSource(target, "SRCSRVTRG=%var2%\n")).WaitAsync(Timeout);
+        Assert.IsNull(missing.Path);
+
+        _settings.Publish(symbols: new SymbolOptions(true, $"srv*{_root}*https://symbols.example.com", "srv*", _root, true));
+        var failed = await service.FindSourceAsync(SymbolWithSource(target, "SRCSRVTRG=%var2%\nSRCSRVCMD=exit 1\n")).WaitAsync(Timeout);
+        Assert.IsNull(failed.Path);
+        StringAssert.StartsWith(failed.Message, "exit 1");
+
+        service.Refresh();
+        var extracted = await service.FindSourceAsync(SymbolWithSource(target, variables)).WaitAsync(Timeout);
+        Assert.AreEqual(target, extracted.Path, extracted.Message);
+        Assert.AreEqual("int main() {}", File.ReadAllText(target));
+
+        service.Refresh();
+        var existing = await service.FindSourceAsync(SymbolWithSource(target, "SRCSRVTRG=%var2%\n")).WaitAsync(Timeout);
+        Assert.AreEqual(target, existing.Path);
+        Assert.IsNull((await service.FindSourceAsync(new FrameSymbol(FrameSymbolStatus.NoSymbols, null, null, []))).Path);
+    }
+
     private static HttpResponseMessage PdbResponse() => new(HttpStatusCode.OK)
     {
         Content = new ByteArrayContent(Data.Tests.Symbols.PdbBuilder.Build(Guid.Parse("38B3DC8D-3D1D-FADD-E67B-593D48ABEC14"), 1))
     };
 
-    private FrameSymbol SymbolWithSource(string target)
+    private FrameSymbol SymbolWithSource(string target, string variables = "SRCSRVTRG=%var2%\n")
     {
         const string file = @"C:\missing\src\main.cpp";
         var pdb = Path.Combine(_root, "source.pdb");
         File.WriteAllBytes(pdb, Data.Tests.Symbols.PdbBuilder.Build(Guid.NewGuid(), 1, sourceServer:
             "SRCSRV: variables ------------------------------------------\n" +
-            "SRCSRVTRG=%var2%\n" +
+            variables +
             "SRCSRV: source files ---------------------------------------\n" +
             $"{file}*{target}\n"));
         return new FrameSymbol(FrameSymbolStatus.Resolved, new SymbolInfo("Run", 0, file, 1), pdb, []);
