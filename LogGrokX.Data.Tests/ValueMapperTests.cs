@@ -54,6 +54,31 @@ public class ValueMapperTests
     }
 
     [TestMethod]
+    [DataRow("took 5.25 s")]
+    [DataRow("took 1.5 s")]
+    [DataRow("-5.5")]
+    [DataRow("host 10.5.0.1")]
+    public void DoesNotMapPartOfFractionalNumber(string text)
+    {
+        var mapper = new ValueMapper(new[] { List("codes", ("5", "denied"), ("-5", "failed")) });
+
+        Assert.AreEqual(text, mapper.ForField(null).Map(text));
+    }
+
+    [TestMethod]
+    [DataRow("code 5.", "code 5(denied).")]
+    [DataRow("5.txt", "5(denied).txt")]
+    [DataRow("v.5", "v.5(denied)")]
+    [DataRow("1. 5", "1. 5(denied)")]
+    [DataRow("ratio 5.25", "ratio 5.25(quarter)")]
+    public void DotOutsideOfNumberDoesNotPreventMapping(string text, string expected)
+    {
+        var mapper = new ValueMapper(new[] { List("codes", ("5", "denied"), ("5.25", "quarter")) });
+
+        Assert.AreEqual(expected, mapper.ForField(null).Map(text));
+    }
+
+    [TestMethod]
     public void MapsValueSurroundedByPunctuation()
     {
         var mapper = new ValueMapper(new[] { List("codes", ("5", "denied")) });

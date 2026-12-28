@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -158,6 +159,32 @@ public class VirtualListCacheTests
     }
 
     [TestMethod]
+    [DataRow(0)]
+    [DataRow(10)]
+    public void PageLoadedByNestedCallReturnsItsBufferWhenReplaced(int loadedItems)
+    {
+        var provider = new RecordingProvider(loadedItems);
+        var list = new VirtualList<int, PooledItem>(provider, item => new PooledItem(item));
+        if (loadedItems > 0)
+            _ = list[0];
+        provider.Count = PageSize;
+
+        var pool = ArrayPool<PooledItem>.Shared;
+        PooledItem[]? nestedBuffer = null;
+        provider.BeforeFetch = () =>
+        {
+            nestedBuffer = pool.Rent(PageSize);
+            pool.Return(nestedBuffer);
+            Assert.AreEqual(20, list[20].Value);
+        };
+
+        Assert.AreEqual(100, list[100].Value);
+
+        Assert.AreSame(nestedBuffer, pool.Rent(PageSize));
+        Assert.AreEqual(20, list[20].Value);
+    }
+
+    [TestMethod]
     public void EnumeratorSurvivesEvictionOfItsPage()
     {
         const int count = PageSize * (MaxCachedPages + 2);
@@ -180,6 +207,8 @@ public class VirtualListCacheTests
 
     private static string[] ReadAll(VirtualList<int, string> list) =>
         Enumerable.Range(0, list.Count).Select(i => list[i]).ToArray();
+
+    private sealed record PooledItem(int Value);
 
     private sealed class RecordingProvider(int count) : IItemProvider<int>
     {

@@ -572,7 +572,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   cached by the joined names, because `LogFormat.FieldNames` builds a new array on
   every call: callers keep the names (`LineViewModelCollectionProvider`,
   `SearchDocumentViewModel`, `MergedDocumentItem.FieldNames`). Values match as
-  whole tokens (`(?<!\w)`/`(?!\w)` only at word-character edges); the longest
+  whole tokens (`(?<!\w)`/`(?!\w)` only at word-character edges) and never as a part
+  of a dotted number (`5` in `5.25`); the longest
   value wins, then the first list. `LineViewModel` gets one mapper per field and
   passes it to `LinePartViewModel` (product call sites pass a
   `valueMappersResolver: mapper => mapper.ForFields(...)`, so existing

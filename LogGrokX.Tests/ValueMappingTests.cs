@@ -40,7 +40,10 @@ namespace LogGrokX.Tests
         [TestMethod]
         [DataRow("{\"ratio\": 5.25, \"code\": 5}", "{\"ratio\": 5.25, \"code\": 5 /*denied*/}")]
         [DataRow("{\"ratio\": 1.5, \"code\": 5}", "{\"ratio\": 1.5, \"code\": 5 /*denied*/}")]
-        public void PartOfJsonNumberIsNotMapped(string source, string expected) =>
+        [DataRow("{\"ratio\": \"5.25\", \"code\": \"5\"}", "{\"ratio\": \"5.25\", \"code\": \"5(denied)\"}")]
+        [DataRow("<r><a>5.25</a><b x='1.5'>5</b></r>", "<r><a>5.25</a><b x='1.5'>5(denied)</b></r>")]
+        [DataRow("ratio 5.25, code 5", "ratio 5.25, code 5(denied)")]
+        public void PartOfNumberIsNotMapped(string source, string expected) =>
             Assert.AreEqual(expected, ValueMappingText.Apply(source, Mapper(("5", "denied"))));
 
         [TestMethod]

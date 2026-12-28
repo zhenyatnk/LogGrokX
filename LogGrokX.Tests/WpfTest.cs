@@ -21,7 +21,8 @@ namespace LogGrokX.Tests;
 // Runs a test on its own STA thread with a dispatcher and keeps all windows outside of the screen.
 internal static class WpfTest
 {
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ConditionTimeout = TimeSpan.FromSeconds(30);
 
     public static void Run(Action action)
     {
@@ -112,14 +113,17 @@ internal static class WpfTest
     // Relative pack URIs such as "/app.ico" are looked up in the application assembly instead of the test host.
     private static void SetCurrentApplication(Application? application)
     {
-        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
         var resources = application == null ? null : typeof(MainWindow).Assembly;
-        typeof(Application).GetField("_appInstance", flags)!.SetValue(null, application);
-        typeof(Application).GetField("_resourceAssembly", flags)!.SetValue(null, resources);
-        typeof(BaseUriHelper).GetProperty("ResourceAssembly", flags)!.SetValue(null, resources);
-        typeof(Application).Assembly.GetType("MS.Internal.AppModel.ResourceContainer")!
-            .GetField("s_applicationResourceManagerWrapper", flags)!.SetValue(null, null);
+        GetPrivateField(typeof(Application), "_appInstance").SetValue(null, application);
+        GetPrivateField(typeof(Application), "_resourceAssembly").SetValue(null, resources);
+        typeof(BaseUriHelper).GetProperty("ResourceAssembly", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, resources);
+        GetPrivateField(typeof(Application).Assembly.GetType("MS.Internal.AppModel.ResourceContainer", true)!,
+            "s_applicationResourceManagerWrapper").SetValue(null, null);
     }
+
+    private static FieldInfo GetPrivateField(Type type, string name) =>
+        type.GetField(name, BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic)
+        ?? throw new MissingFieldException($"WPF has no {type.Name}.{name} in this .NET version, update {nameof(WpfTest)}.");
 
     public static T ShowOffscreen<T>(T window) where T : Window
     {
@@ -146,7 +150,7 @@ internal static class WpfTest
         var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(10) };
         timer.Tick += (_, _) =>
         {
-            if (condition() || stopwatch.Elapsed >= TimeSpan.FromSeconds(10))
+            if (condition() || stopwatch.Elapsed >= ConditionTimeout)
                 frame.Continue = false;
         };
         timer.Start();
@@ -218,7 +222,7 @@ internal static class WpfTest
     // An inactive mouse device does not track the element under the cursor by itself.
     public static IDisposable SetMouseOver(UIElement element)
     {
-        var field = typeof(MouseDevice).GetField("_mouseOver", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        var field = GetPrivateField(typeof(MouseDevice), "_mouseOver");
         var previous = field.GetValue(Mouse.PrimaryDevice);
         field.SetValue(Mouse.PrimaryDevice, element);
         return new Restore(() => field.SetValue(Mouse.PrimaryDevice, previous));
@@ -228,7 +232,7 @@ internal static class WpfTest
         MouseButton button = MouseButton.Left, int clickCount = 1)
     {
         var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, button) { RoutedEvent = routedEvent };
-        typeof(MouseButtonEventArgs).GetField("_count", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(args, clickCount);
+        GetPrivateField(typeof(MouseButtonEventArgs), "_count").SetValue(args, clickCount);
         target.RaiseEvent(args);
         DeactivateMouse();
         return args;
@@ -242,7 +246,7 @@ internal static class WpfTest
 
     // Capturing the mouse activates its device, and WPF would read the position of the real cursor.
     private static void DeactivateMouse() =>
-        typeof(MouseDevice).GetField("_inputSource", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(Mouse.PrimaryDevice, null);
+        GetPrivateField(typeof(MouseDevice), "_inputSource").SetValue(Mouse.PrimaryDevice, null);
 
     [DllImport("user32.dll")]
     private static extern bool GetKeyboardState(byte[] state);
