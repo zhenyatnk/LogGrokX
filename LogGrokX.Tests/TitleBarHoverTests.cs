@@ -165,6 +165,8 @@ public class TitleBarHoverTests
         finally
         {
             window.Close();
+            // The title bar unsubscribes from theme changes when it is unloaded.
+            FlushDispatcher();
         }
     }
 

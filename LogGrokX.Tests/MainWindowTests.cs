@@ -41,12 +41,13 @@ public sealed class MainWindowTests
     {
         using var app = new TestServices.TestApp();
         var files = app.Resolve<MainWindowFiles>();
-        File.WriteAllText(files.Placement, """{"Left":-90000,"Top":-90000,"Width":1111,"Height":700,"State":0}""");
+        File.WriteAllText(files.Placement, """{"Left":-90000,"Top":-90000,"Width":1030,"Height":700,"State":0}""");
         File.WriteAllText(files.Layout, Constants.DefaultAvalonDockLayout.Replace("DockWidth=\"300\"", "DockWidth=\"345\""));
 
         var window = Show(application, app);
 
-        Assert.AreEqual(1111, window.Width);
+        // Windows limits a window to the size of the screen, which is 1024x768 in CI.
+        Assert.AreEqual(1030, window.Width);
         Assert.AreEqual(700, window.Height);
         Assert.AreEqual(-20000, window.Left, "A position outside of all screens must be ignored.");
         Assert.AreEqual(345, window.DockingManager.Layout.Descendents().OfType<LayoutAnchorablePane>().First().DockWidth.Value);

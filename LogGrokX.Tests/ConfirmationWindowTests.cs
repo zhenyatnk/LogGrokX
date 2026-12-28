@@ -124,7 +124,12 @@ public sealed class ConfirmationWindowTests
         {
             try { action(); }
             catch (Exception exception) { error = exception; }
-            finally { Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+            finally
+            {
+                // The title bar unsubscribes from theme changes when it is unloaded.
+                WpfTest.Flush();
+                Dispatcher.CurrentDispatcher.InvokeShutdown();
+            }
         })
         { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);

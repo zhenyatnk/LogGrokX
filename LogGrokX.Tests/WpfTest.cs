@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -49,6 +50,15 @@ internal static class WpfTest
             ExceptionDispatchInfo.Capture(error).Throw();
     }
 
+    // A thread pool thread may keep a dispatcher of another test that nobody runs, so code that yields to the dispatcher
+    // would wait forever there.
+    public static void RunAsync(Func<Task> action) => Run(() =>
+    {
+        var task = action();
+        PumpUntil(() => task.IsCompleted);
+        task.GetAwaiter().GetResult();
+    });
+
     // Windows of the application need the resources of App.xaml. WPF allows one Application per process and AvalonDock
     // binds its theme to the first thread, so all these tests share both. The application is detached between the
     // tests: the others expect that there is none.
@@ -76,7 +86,7 @@ internal static class WpfTest
                 SetCurrentApplication(null);
             }
         }).Task;
-        Assert.AreEqual(0, System.Threading.Tasks.Task.WaitAny([completed], Timeout), "The UI test did not finish.");
+        Assert.AreEqual(0, Task.WaitAny([completed], Timeout), "The UI test did not finish.");
         completed.GetAwaiter().GetResult();
     }
 
