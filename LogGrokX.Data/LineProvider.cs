@@ -50,11 +50,15 @@ namespace LogGrokX.Data
             }
             catch (IOException error)
             {
-                if (Interlocked.CompareExchange(ref _readError, error, null) == null)
-                    ReadFailed?.Invoke(error);
-
+                ReportReadError(error);
                 return false;
             }
+        }
+
+        public void ReportReadError(IOException error)
+        {
+            if (Interlocked.CompareExchange(ref _readError, error, null) == null)
+                ReadFailed?.Invoke(error);
         }
 
         public long GetSize(int start, int count)

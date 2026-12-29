@@ -604,7 +604,7 @@ namespace LogGrokX.MergedView
             var lines = MergedLineOrder.BuildArray(mergeSources, token);
             var timeIndex = MergedLineOrder.BuildTimeIndex(lines, new TimeIndex(), token);
             return new MergedDataSnapshot(lines, sources, timeIndex, BuildSegments(lines, sources, token),
-                mergeSources.All(source => source.HasTime));
+                mergeSources.All(source => source.HasTime), mergeSources.Select(source => source.LineCount).ToArray());
         }
 
         private void CreateSchemaDependencies()

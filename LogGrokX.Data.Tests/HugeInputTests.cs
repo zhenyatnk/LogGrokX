@@ -205,6 +205,8 @@ public class HugeInputTests
             var model = LoadPlainText(path);
 
             Assert.AreEqual(11, model.LineCount);
+            CollectionAssert.AreEqual(new[] { 0 }, await Data.Search.Search.FindMatchingLinesAsync(
+                model, new Regex("needle"), 2, CancellationToken.None));
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10 }, await SearchAsync(model, "needle"));
             CollectionAssert.AreEqual(new[] { 9 }, await SearchAsync(model, "tail"));
             CollectionAssert.AreEqual(new[] { 8 }, await SearchAsync(model, "needle tail$"));

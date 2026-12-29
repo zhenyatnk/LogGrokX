@@ -59,8 +59,17 @@ namespace LogGrokX.Data
         private int PublishedCount => _storedCount > 0 && !_lastLineLength.HasValue ? _storedCount - 1 : _storedCount;
 
         public async IAsyncEnumerable<(int start, int count)> FetchRanges(
-            [EnumeratorCancellation] CancellationToken cancellationToken)
+            [EnumeratorCancellation] CancellationToken cancellationToken, int? snapshotCount = null)
         {
+            if (snapshotCount is { } count)
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(count);
+                ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Count);
+                if (count > 0)
+                    yield return (0, count);
+                yield break;
+            }
+
             var currentIndex = 0;
             var currentCount = Count;
 

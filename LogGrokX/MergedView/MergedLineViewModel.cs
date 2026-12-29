@@ -9,6 +9,7 @@ namespace LogGrokX.MergedView
     public sealed class MergedLineViewModel : BaseLogLineViewModel, IThreadGroupedItem
     {
         private readonly string _transformedText;
+        private readonly bool _readUnavailable;
         private ParseResult? _parseResult;
         private LinePartViewModel?[]? _parts;
         private readonly DecodedPartsState? _decodedParts;
@@ -21,8 +22,8 @@ namespace LogGrokX.MergedView
             _decodedParts = decodedParts;
             MergedIndex = mergedIndex;
 
-            _transformedText = source.Document.GetTransformedLine(lineNumber);
-            var componentIndex = source.Document.GetFoldingComponentIndex(_transformedText);
+            _readUnavailable = !source.Document.TryGetTransformedLine(lineNumber, new (int, string)[1], out _transformedText);
+            var componentIndex = _readUnavailable ? 0 : source.Document.GetFoldingComponentIndex(_transformedText);
             var uniqueId = HashCode.Combine(
                 lineNumber,
                 source.Document.DocumentId.GetHashCode(StringComparison.Ordinal),
@@ -45,7 +46,7 @@ namespace LogGrokX.MergedView
         public LinePartViewModel Text { get; }
 
         public string TimeText { get; }
-        internal override bool IsReadUnavailable => Source.Document.HasFileReadError;
+        internal override bool IsReadUnavailable => _readUnavailable || Source.Document.HasFileReadError;
 
         public LinePartViewModel this[int mergedFieldIndex] => GetFieldPart(mergedFieldIndex);
 
@@ -55,7 +56,7 @@ namespace LogGrokX.MergedView
         public ReadOnlySpan<char> GetComponentSpan(int mergedFieldIndex)
         {
             var sourceFieldIndex = Source.GetSourceFieldIndex(mergedFieldIndex);
-            if (sourceFieldIndex < 0)
+            if (_readUnavailable || sourceFieldIndex < 0)
                 return ReadOnlySpan<char>.Empty;
 
             var parseResult = Parse();
@@ -108,7 +109,7 @@ namespace LogGrokX.MergedView
 
             var sourceFieldIndex = Source.GetSourceFieldIndex(mergedFieldIndex);
             string text;
-            if (sourceFieldIndex < 0)
+            if (_readUnavailable || sourceFieldIndex < 0)
             {
                 text = string.Empty;
             }

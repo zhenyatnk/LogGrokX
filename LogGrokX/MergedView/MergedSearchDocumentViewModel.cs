@@ -55,7 +55,7 @@ namespace LogGrokX.MergedView
 
         internal MergedViewSnapshot Snapshot => _snapshot;
 
-        private sealed record SearchMatches(MergedDataSnapshot Data, SearchPattern Pattern, HashSet<int>[] BySource);
+        private sealed record SearchMatches(MergedDataSnapshot Data, SearchPattern Pattern, int[][] BySource);
 
         public LogGridModel CustomView => _merged.GetSearchGrid();
 
@@ -193,37 +193,50 @@ namespace LogGrokX.MergedView
             var cached = _cachedMatches;
             try
             {
-                var (matched, matches) = await Task.Run(() =>
+                var (matched, matches) = await Task.Run(async () =>
                 {
                     var matches = cached;
                     if (matches == null || !ReferenceEquals(matches.Data, snapshot.Data) || !matches.Pattern.Equals(pattern))
                     {
-                        var sourceMatches = new HashSet<int>[snapshot.Sources.Length];
+                        var sourceMatches = new int[snapshot.Sources.Length][];
                         for (var i = 0; i < snapshot.Sources.Length; i++)
                         {
                             token.ThrowIfCancellationRequested();
-                            sourceMatches[i] = new HashSet<int>(snapshot.Sources[i].Document.FindMatchingLines(regex, token));
+                            sourceMatches[i] = await snapshot.Sources[i].Document.FindMatchingLinesAsync(
+                                regex, snapshot.Data.SourceLineCounts[i], token).ConfigureAwait(false);
                         }
                         matches = new SearchMatches(snapshot.Data, pattern, sourceMatches);
                     }
 
+                    var positions = new int[matches.BySource.Length];
                     var result = new List<int>();
                     for (var i = 0; i < snapshot.Lines.Length; i++)
                     {
                         token.ThrowIfCancellationRequested();
                         var line = snapshot.Lines[i];
-                        if (matches.BySource[line.SourceIndex].Contains(line.LineNumber))
+                        var source = matches.BySource[line.SourceIndex];
+                        ref var position = ref positions[line.SourceIndex];
+                        while (position < source.Length && source[position] < line.LineNumber)
+                        {
+                            if ((position & 1023) == 0)
+                                token.ThrowIfCancellationRequested();
+                            position++;
+                        }
+                        if (position < source.Length && source[position] == line.LineNumber)
+                        {
                             result.Add(i);
+                            position++;
+                        }
                     }
 
-                    return (result, matches);
+                    return (result.ToArray(), matches);
                 }, token);
 
                 if (token.IsCancellationRequested)
                     return;
 
                 _cachedMatches = matches;
-                _matchedIndices = matched.ToArray();
+                _matchedIndices = matched;
                 CurrentItemIndex = null;
                 RebuildResults();
                 SearchProgress = 100;
