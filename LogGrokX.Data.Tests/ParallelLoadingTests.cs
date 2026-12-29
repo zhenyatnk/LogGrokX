@@ -117,6 +117,7 @@ public class ParallelLoadingTests
             releaseFirst.Set();
         }
 
+        Assert.IsTrue(SpinWait.SpinUntil(() => lines.IsFinished, TimeSpan.FromSeconds(5)));
         await Task.Run(consumer.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual(2, created);
         Assert.IsNull(lines.Error);
@@ -158,6 +159,7 @@ public class ParallelLoadingTests
         {
             fail.Set();
         }
+        Assert.IsTrue(SpinWait.SpinUntil(() => lines.IsFinished, TimeSpan.FromSeconds(5)));
         await Task.Run(consumer.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
         Assert.IsTrue(lines.IsFinished);
         Assert.AreSame(failure, lines.Error);
@@ -204,6 +206,33 @@ public class ParallelLoadingTests
         Assert.AreEqual(0, times.Count);
         Assert.IsTrue(first.IsDisposed && next.IsDisposed);
         Assert.AreEqual(1, pool.GetPooledCount(first.Buffer.Length));
+    }
+
+    [TestMethod]
+    public async Task DisposeDoesNotWaitForQueuedLines()
+    {
+        const int rowCount = 200;
+        using var started = new ManualResetEventSlim();
+        var meta = Format();
+        var lines = new LineIndex();
+        var parsed = 0;
+        using var consumer = new ParsedBufferConsumer(lines, new Indexer(), meta, new StringPool(), new TimeIndex(),
+            () => new InterceptParser(meta, _ =>
+            {
+                Interlocked.Increment(ref parsed);
+                started.Set();
+                Thread.Sleep(50);
+            }), 1);
+        var batch = Batch(0, Enumerable.Repeat("23:59:59 INFO slow\n", rowCount).ToArray());
+        consumer.Add(batch);
+        consumer.CompleteAdding(19 * rowCount);
+        Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
+
+        await Task.Run(consumer.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.IsTrue(parsed < rowCount);
+        Assert.IsTrue(lines.IsFinished);
+        Assert.IsTrue(batch.IsDisposed);
     }
 
     private static LineBatch Batch(long offset, params string[] rows)

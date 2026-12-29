@@ -94,7 +94,8 @@ public sealed class ParsedBufferConsumer : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _queue.Complete();
+        // The loader may have read the whole file already, so the queued batches are cancelled here.
+        Cancel();
         try
         {
             _consumingTask.GetAwaiter().GetResult();

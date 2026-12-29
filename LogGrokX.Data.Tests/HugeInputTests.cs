@@ -87,6 +87,7 @@ public class HugeInputTests
                 processor.AddLineData(3 * Gigabyte, "INFO second"u8.ToArray());
                 processor.AddLineData(3 * Gigabyte + 12, "INFO third"u8.ToArray());
                 processor.CompleteAdding(9 * Gigabyte);
+                Assert.IsTrue(SpinWait.SpinUntil(() => lineIndex.IsFinished, TimeSpan.FromSeconds(10)));
             }
 
             var offsets = Enumerable.Range(0, lineIndex.Count).Select(line => lineIndex.GetLine(line).offset).ToArray();
