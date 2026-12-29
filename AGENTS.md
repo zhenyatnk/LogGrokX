@@ -59,7 +59,8 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 loading (`LoaderBenchmark`), loading with parsing and indexing
 (`LoadPipelineBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`),
 line reading and `VirtualList` paging (`LineFetchBenchmark`), search
-(`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`),
+(`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`;
+`MergedSearchBenchmark`: sequential and parallel search over large, small and tiny files),
 JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
 (`ValueDecodingBenchmark`) and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
@@ -308,9 +309,12 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   the same `Pipeline`, limited to `MergedDataSnapshot.SourceLineCounts`, because the
   files may still be loading. It returns ascending line numbers, matched to the
   snapshot in one pass. A read error fails only the search and must not mark the
-  document as unreadable, so the search can be retried. `Pipeline` gives every
-  concurrent scanner its own `Regex` copy: a shared instance allocates a runner
-  per line.
+  document as unreadable, so the search can be retried. `RegexPool` gives every
+  concurrent scanner its own `Regex` copy, because a shared instance allocates a
+  runner per line. Compiling a copy takes milliseconds, so all sources of one
+  search share the pool. The number of scanners is limited by the number of
+  blocks: starting one per core made a search over many small files slower than a
+  sequential one (`MergedSearchBenchmark`).
   Append-only growth queues a follow-up rebuild without cancelling the current
   one; source/schema/filter changes invalidate and cancel it. Only one rebuild
   runs at a time, so loading sources can publish intermediate snapshots.

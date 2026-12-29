@@ -291,7 +291,7 @@ powered by [BenchmarkDotNet](https://github.com/dotnet/BenchmarkDotNet). The
 suite covers line parsing (`LineParsingBenchmark`), stream loading
 (`LoaderBenchmark`), loading with indexing (`LoadPipelineBenchmark`), reading and
 paging of lines (`LineFetchBenchmark`, `IndexedLinesProviderBenchmark`), search
-(`SearchBenchmark`), JSON formatting (`StructuredTextBenchmark`), decoding and
+(`SearchBenchmark`, `MergedSearchBenchmark`), JSON formatting (`StructuredTextBenchmark`), decoding and
 value mapping (`ValueDecodingBenchmark`) and the merge core (`MergeBenchmark`:
 `MergedLineOrder.Build`, `MergedLineOrder.BuildTimeIndex`,
 `TimeIndex.FindLineRange`).

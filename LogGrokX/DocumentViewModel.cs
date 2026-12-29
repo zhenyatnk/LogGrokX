@@ -17,6 +17,7 @@ using LogGrokX.Diagnostics;
 using LogGrokX.Localization;
 using LogGrokX.Platform;
 using LogGrokX.Data.Index;
+using LogGrokX.Data.Search;
 using LogGrokX.Search;
 
 namespace LogGrokX
@@ -297,9 +298,9 @@ namespace LogGrokX
         }
 
         public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken) =>
-            FindMatchingLinesAsync(regex, LineCount, cancellationToken).GetAwaiter().GetResult();
+            FindMatchingLinesAsync(new RegexPool(regex), LineCount, cancellationToken).GetAwaiter().GetResult();
 
-        internal async Task<int[]> FindMatchingLinesAsync(Regex regex, int snapshotCount, CancellationToken cancellationToken)
+        internal async Task<int[]> FindMatchingLinesAsync(RegexPool regexPool, int snapshotCount, CancellationToken cancellationToken)
         {
             CancellationTokenSource linked;
             Task<int[]> search;
@@ -309,7 +310,7 @@ namespace LogGrokX
                     return [];
 
                 linked = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token, cancellationToken);
-                search = Data.Search.Search.FindMatchingLinesAsync(_logModelFacade, regex, snapshotCount, linked.Token);
+                search = Data.Search.Search.FindMatchingLinesAsync(_logModelFacade, regexPool, snapshotCount, linked.Token);
             }
 
             try

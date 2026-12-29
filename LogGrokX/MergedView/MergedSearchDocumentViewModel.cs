@@ -199,11 +199,12 @@ namespace LogGrokX.MergedView
                     if (matches == null || !ReferenceEquals(matches.Data, snapshot.Data) || !matches.Pattern.Equals(pattern))
                     {
                         var sourceMatches = new int[snapshot.Sources.Length][];
+                        var regexPool = new Data.Search.RegexPool(regex);
                         for (var i = 0; i < snapshot.Sources.Length; i++)
                         {
                             token.ThrowIfCancellationRequested();
                             sourceMatches[i] = await snapshot.Sources[i].Document.FindMatchingLinesAsync(
-                                regex, snapshot.Data.SourceLineCounts[i], token).ConfigureAwait(false);
+                                regexPool, snapshot.Data.SourceLineCounts[i], token).ConfigureAwait(false);
                         }
                         matches = new SearchMatches(snapshot.Data, pattern, sourceMatches);
                     }

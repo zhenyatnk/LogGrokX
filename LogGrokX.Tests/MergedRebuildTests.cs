@@ -389,7 +389,7 @@ public class MergedRebuildTests
             const int count = 5000;
             using var fixture = new Fixture(linesPerSource: count);
             var document = fixture.Main.Documents[0];
-            var pending = document.FindMatchingLinesAsync(new Regex("match"), count, CancellationToken.None);
+            var pending = document.FindMatchingLinesAsync(new Data.Search.RegexPool(new Regex("match")), count, CancellationToken.None);
             fixture.Main.Documents.Remove(document);
 
             var result = pending.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
