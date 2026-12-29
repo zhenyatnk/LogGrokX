@@ -78,8 +78,7 @@ internal static class TestHelpers
         var stringPool = new StringPool();
         var timeIndex = new TimeIndex();
         using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool, timeIndex);
-        var indexParser = new RegexBasedLineParser(meta, true);
-        var lineProcessor = new LineProcessor(logFile, meta, indexParser, parsedBufferConsumer, stringPool, timeIndex);
+        var lineProcessor = new LineProcessor(logFile, parsedBufferConsumer);
         var loaderImpl = new LoaderImpl(bufferSize, lineProcessor);
 
         var encoding = logFile.Encoding;

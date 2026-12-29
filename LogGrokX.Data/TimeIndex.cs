@@ -70,7 +70,7 @@ namespace LogGrokX.Data
             }
         }
 
-        // Keeps the first lines only and ignores later additions: the parser may still be running when indexing fails.
+        // Keeps only the completely indexed lines after a publication failure.
         // The pages are left untouched because captured prefixes share them.
         internal void Truncate(int count)
         {

@@ -7,7 +7,7 @@ namespace LogGrokX.Data
     public class StringPool
     {
         private const int MaxPooledPerBucket = 64;
-        private const int MaxPooledStringSize = 1024 * 1024;
+        internal const int MaxPooledStringSize = 1024 * 1024;
         private class StringPoolBucket
         {
             private readonly int _stringSize;

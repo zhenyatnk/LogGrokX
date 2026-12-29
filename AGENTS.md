@@ -57,7 +57,7 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
 loading (`LoaderBenchmark`), loading with parsing and indexing
-(`LoadPipelineBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`),
+(`LoadPipelineBenchmark`; `ParallelLoadBenchmark`: one and four workers for usual lines of 100 to 1000 characters, very short and huge ones), filtered paging (`IndexedLinesProviderBenchmark`),
 line reading and `VirtualList` paging (`LineFetchBenchmark`), search
 (`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`),
 JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
@@ -219,7 +219,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
 - **Load failures**: `ILineDataConsumer.CompleteAdding` carries the loader error to
   `LineIndex.Finish`; an indexing failure calls `LineIndex.Abort`, which drops
   the last, incompletely indexed line, after `TimeIndex.Truncate` has cut the time
-  index to the same lines. The index is always finished, otherwise
+  index to the same lines. A parsing failure keeps the lines before it.
+  The index is always finished, otherwise
   loading and searches wait forever. `LogModelFacade.LoadError` backs
   `DocumentViewModel.HasLoadError` / `LoadErrorMessage` (document banner and
   merged source icon). `Loader` skips the encoding preamble, so line offsets of a
@@ -237,11 +238,22 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   the rest live as long as the view holds them. Fetching can reenter the list, so a
   cached page is taken out of the cache while it is being extended; otherwise
   eviction disposes a page in use. `LineProcessor` starts a new
-  string buffer when an offset no longer fits into `int` relative to the buffer
+  `LineBatch` when an offset no longer fits into `int` relative to the batch
   start. `LineIndex` keeps full offsets and caps a record length at
   `int.MaxValue`. `LineProvider.Fetch` and the search read at most
   `LineProvider.MaxLineLength` (64 MB) of a record, so the rest of a longer record
   is not shown or searched, and split larger line ranges into parts.
+- **Parallel loading**: `LoaderImpl` finds the lines on one thread, `LineProcessor`
+  copies them into batches of up to 256 KB, and up to 4 workers of
+  `ParsedBufferConsumer` decode and parse the batches, each with its own parser.
+  The batches are published in file order by one consumer, which alone fills
+  `LineIndex`, `TimeIndex` and `Indexer`: `TimeIndex` depends on the order, and the
+  time of a line must be added before the next line makes it visible. Lines are
+  parsed independently, because a line that is not a record only extends the
+  previous one. A batch whose text does not fit into `StringPool` (very long lines)
+  waits until the previous one is published and reuses its buffer; otherwise the
+  queue would hold tens of megabytes per batch. `ParsedBufferConsumer.Dispose` cancels the queued batches, so wait
+  for `LineIndex.IsFinished` first when the whole file is needed.
 - **Indexed lines**: an indexer holds every line number from 0 without gaps, so
   `IndexerBase.GetIndexedLinesProvider` returns `AllLinesProvider` (position equals
   line number) when nothing is excluded and never touches the per-key indexes.

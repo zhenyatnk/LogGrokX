@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="LogGrokX.Data.Tests" />
+    <InternalsVisibleTo Include="LogGrokX.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

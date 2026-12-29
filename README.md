@@ -289,7 +289,7 @@ dotnet test LogGrokX.sln
 Benchmarks for the core data layer and text processing live in `LogGrokX.Benchmarks` and are
 powered by [BenchmarkDotNet](https://github.com/dotnet/BenchmarkDotNet). The
 suite covers line parsing (`LineParsingBenchmark`), stream loading
-(`LoaderBenchmark`), loading with indexing (`LoadPipelineBenchmark`), reading and
+(`LoaderBenchmark`), loading with indexing (`LoadPipelineBenchmark`, `ParallelLoadBenchmark`), reading and
 paging of lines (`LineFetchBenchmark`, `IndexedLinesProviderBenchmark`), search
 (`SearchBenchmark`), JSON formatting (`StructuredTextBenchmark`), decoding and
 value mapping (`ValueDecodingBenchmark`) and the merge core (`MergeBenchmark`:

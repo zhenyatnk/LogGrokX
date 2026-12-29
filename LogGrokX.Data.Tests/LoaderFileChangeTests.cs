@@ -142,8 +142,7 @@ public class LoaderFileChangeTests
             var meta = TestHelpers.CreateMeta("^(?<Level>INFO) (?<Message>.*)$", ["Level"]);
             var pool = new StringPool();
             _consumer = new ParsedBufferConsumer(LineIndex, new Indexer(), meta, pool, TimeIndex);
-            var processor = new LineProcessor(file, meta, new RegexBasedLineParser(meta, true), _consumer, pool,
-                TimeIndex);
+            var processor = new LineProcessor(file, _consumer);
             _loader = new Loader(file, new ChangingConsumer(processor, changeAfterFirstRead), NullLogger.Instance);
             LineProvider = new LineProvider(LineIndex, file);
             Assert.IsTrue(SpinWait.SpinUntil(() => LineIndex.IsFinished, TimeSpan.FromSeconds(10)),

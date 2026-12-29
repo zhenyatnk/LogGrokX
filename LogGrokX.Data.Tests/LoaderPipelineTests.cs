@@ -355,8 +355,7 @@ public class LoaderPipelineTests
             var stringPool = new StringPool();
             var timeIndex = new TimeIndex();
             using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool, timeIndex);
-            var parser = new RegexBasedLineParser(meta, true);
-            var lineProcessor = new LineProcessor(logFile, meta, parser, parsedBufferConsumer, stringPool, timeIndex);
+            var lineProcessor = new LineProcessor(logFile, parsedBufferConsumer);
 
             var loader = new Loader(logFile, lineProcessor, NullLogger.Instance);
             var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
@@ -388,8 +387,7 @@ public class LoaderPipelineTests
             var stringPool = new StringPool();
             var timeIndex = new TimeIndex();
             using var parsedBufferConsumer = new ParsedBufferConsumer(lineIndex, indexer, meta, stringPool, timeIndex);
-            var parser = new RegexBasedLineParser(meta, true);
-            var lineProcessor = new LineProcessor(logFile, meta, parser, parsedBufferConsumer, stringPool, timeIndex);
+            var lineProcessor = new LineProcessor(logFile, parsedBufferConsumer);
 
             var loader = new Loader(logFile, lineProcessor, NullLogger.Instance);
             loader.Dispose();

@@ -81,13 +81,13 @@ public class HugeInputTests
             var pool = new StringPool();
             using (var consumer = new ParsedBufferConsumer(lineIndex, indexer, meta, pool, timeIndex))
             {
-                var processor = new LineProcessor(new LogFile(path, 0), meta, new RegexBasedLineParser(meta, true),
-                    consumer, pool, timeIndex);
+                var processor = new LineProcessor(new LogFile(path, 0), consumer);
                 processor.AddLineData(0, Encoding.UTF8.GetBytes(startsWithUnparsedLine ? "garbage" : "INFO first"));
                 processor.AddLineData(10, "garbage"u8.ToArray());
                 processor.AddLineData(3 * Gigabyte, "INFO second"u8.ToArray());
                 processor.AddLineData(3 * Gigabyte + 12, "INFO third"u8.ToArray());
                 processor.CompleteAdding(9 * Gigabyte);
+                Assert.IsTrue(SpinWait.SpinUntil(() => lineIndex.IsFinished, TimeSpan.FromSeconds(10)));
             }
 
             var offsets = Enumerable.Range(0, lineIndex.Count).Select(line => lineIndex.GetLine(line).offset).ToArray();
