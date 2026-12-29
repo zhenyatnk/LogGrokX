@@ -263,6 +263,14 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   it, so neighbouring pages do not visit all keys. `IndexerBase.LineCount` is
   published after the line is in its key index; the provider reads it first and
   ignores later lines, so every counted line can be fetched while loading.
+- **Search prefilter**: for a pattern without regex syntax `BlockSearchFilter` takes
+  the longest ASCII fragment and `Pipeline` skips a block of lines whose decoded text
+  does not contain it. It may only reject blocks: matches are always found by the
+  regex. When the case is ignored, the fragment has no `i` and `k`, because `Regex`
+  equates them with characters that `OrdinalIgnoreCase` does not. Other patterns,
+  stateful encodings and blocks from 8 MB are searched without the filter.
+  After 8 blocks in a row with the text the filter is off until the end of the search.
+  `SearchFilterBenchmark` shows the gain and the price when every block has a match.
 - **AvalonDock 5**: the XML layout serializer lives in the separate package
   `Dirkster.AvalonDock.Serializer.Xml`; its namespace is
   `AvalonDock.Serializer.Xml` (not `AvalonDock.Layout.Serialization`).
