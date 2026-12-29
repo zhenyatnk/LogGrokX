@@ -235,9 +235,129 @@ public class ParallelLoadingTests
         Assert.IsTrue(batch.IsDisposed);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void HugeLinesDoNotFillTheQueueWithTheirBuffers(bool hasLineBreaks)
+    {
+        // Every line needs a 32 MB buffer, 384 MB in total. Two source blocks and one text buffer are enough.
+        const int lineCount = 12;
+        const int lineSize = 7 * 1024 * 1024;
+        const long maxAllocated = 144L * 1024 * 1024;
+        var path = TestHelpers.WriteTempFile(string.Empty);
+        try
+        {
+            using (var writer = new StreamWriter(path))
+            {
+                var line = "INFO " + new string('x', lineSize) + (hasLineBreaks ? "\n" : string.Empty);
+                for (var i = 0; i < lineCount; i++)
+                    writer.Write(line);
+            }
+
+            var meta = hasLineBreaks
+                ? TestHelpers.CreateMeta("^(?<Level>INFO) (?<Message>.*)", ["Level"])
+                : LogMetaInformation.CreateTextFileMetaInformation();
+            var file = new LogFile(path, 0);
+            var lines = new LineIndex();
+            var before = GC.GetTotalAllocatedBytes(true);
+            using var consumer = new ParsedBufferConsumer(lines, new Indexer(), meta, new StringPool(), new TimeIndex(),
+                () => new RegexBasedLineParser(meta, true), 4);
+            using var loader = new Loader(file, new LineProcessor(file, consumer), NullLogger.Instance);
+            Assert.IsTrue(SpinWait.SpinUntil(() => lines.IsFinished, TimeSpan.FromSeconds(30)));
+
+            var allocated = GC.GetTotalAllocatedBytes(true) - before;
+            Assert.IsNull(lines.Error);
+            Assert.IsTrue(lines.Count > 1);
+            Assert.IsTrue(allocated < maxAllocated, $"Allocated {allocated >> 20} MB.");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public async Task LargeBatchesAreProcessedOneAtATimeInTheSameBuffer()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var meta = Format();
+        var lines = new LineIndex();
+        var indexer = new Indexer();
+        using var consumer = new ParsedBufferConsumer(lines, indexer, meta, new StringPool(), new TimeIndex(),
+            () => new InterceptParser(meta, _ =>
+            {
+                started.Set();
+                release.Wait();
+            }), 2);
+        var text = new string('x', StringPool.MaxPooledStringSize);
+        var first = Batch(0, $"23:59:59 INFO {text}\n");
+        var next = Batch(text.Length + 15, $"23:59:59 WARN {text}\n");
+        Assert.IsTrue(first.IsLarge && next.IsLarge);
+        Task adding;
+        try
+        {
+            consumer.Add(first);
+            Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
+            adding = Task.Run(() => consumer.Add(next));
+            Assert.IsFalse(adding.Wait(TimeSpan.FromMilliseconds(100)));
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await adding.WaitAsync(TimeSpan.FromSeconds(5));
+        consumer.CompleteAdding(2 * (text.Length + 15));
+        Assert.IsTrue(SpinWait.SpinUntil(() => lines.IsFinished, TimeSpan.FromSeconds(5)));
+        Assert.IsNull(lines.Error);
+        Assert.AreEqual(2, lines.Count);
+        Assert.IsTrue(indexer.IsLineComponentEqual(0, 0, "INFO"));
+        Assert.IsTrue(indexer.IsLineComponentEqual(1, 0, "WARN"));
+        Assert.AreSame(first.Buffer, next.Buffer);
+    }
+
+    [TestMethod]
+    public async Task CancelReleasesTheProducerWaitingWithALargeBatch()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var meta = Format();
+        var lines = new LineIndex();
+        using var consumer = new ParsedBufferConsumer(lines, new Indexer(), meta, new StringPool(), new TimeIndex(),
+            () => new InterceptParser(meta, _ =>
+            {
+                started.Set();
+                release.Wait();
+            }), 2);
+        var text = new string('x', StringPool.MaxPooledStringSize);
+        var first = Batch(0, $"23:59:59 INFO {text}\n");
+        var next = Batch(text.Length + 15, $"23:59:59 WARN {text}\n");
+        try
+        {
+            consumer.Add(first);
+            Assert.IsTrue(started.Wait(TimeSpan.FromSeconds(5)));
+            var adding = Task.Run(() => consumer.Add(next));
+            Assert.IsFalse(SpinWait.SpinUntil(() => adding.IsCompleted, TimeSpan.FromMilliseconds(100)));
+
+            consumer.Cancel();
+
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => adding.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.IsTrue(next.IsDisposed);
+        }
+        finally
+        {
+            release.Set();
+        }
+
+        await Task.Run(consumer.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsTrue(lines.IsFinished);
+        Assert.IsTrue(first.IsDisposed);
+    }
+
     private static LineBatch Batch(long offset, params string[] rows)
     {
-        var batch = new LineBatch(Encoding.UTF8, offset, 0, 1);
+        var batch = new LineBatch(Encoding.UTF8, offset, Encoding.UTF8.GetByteCount(rows[0]), 1);
         foreach (var row in rows)
         {
             var bytes = Encoding.UTF8.GetBytes(row);

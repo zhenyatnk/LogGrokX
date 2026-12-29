@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using LogGrokX.Data;
@@ -17,15 +18,22 @@ internal sealed class SampleLog : IDisposable
 
     private static readonly string[] Levels = ["INFO", "DEBUG", "WARN", "ERROR"];
 
-    public SampleLog(int lineCount)
+    private const string Details = " user=alice session=1f3a9c role=admin region=eu-west cache=hit retries=0";
+
+    // Usual logs have lines of 60 to 1000 characters. Shorter lines are padded to the given length.
+    public SampleLog(int lineCount, int lineLength = 0)
     {
+        var padding = string.Concat(Enumerable.Repeat(Details, lineLength / Details.Length + 1));
         FilePath = Path.Combine(Path.GetTempPath(), $"loggrokx-benchmark-{Guid.NewGuid():N}.log");
         using var writer = new StreamWriter(FilePath, false, new UTF8Encoding(false));
         var time = new DateTime(2024, 1, 15, 8, 0, 0);
         for (var i = 0; i < lineCount; i++)
         {
-            writer.Write($"{time.AddMilliseconds(i):yyyy-MM-dd HH:mm:ss.fff} [{Levels[i % Levels.Length]}] {i % 32} ");
-            writer.Write($"Request {i} completed in {i % 977} ms for /api/orders/{i % 5000}\r\n");
+            var line = $"{time.AddMilliseconds(i):yyyy-MM-dd HH:mm:ss.fff} [{Levels[i % Levels.Length]}] {i % 32} " +
+                       $"Request {i} completed in {i % 977} ms for /api/orders/{i % 5000}";
+            writer.Write(line);
+            writer.Write(padding.AsSpan(0, Math.Max(0, lineLength - line.Length)));
+            writer.Write("\r\n");
         }
     }
 

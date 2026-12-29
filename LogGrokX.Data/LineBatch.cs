@@ -23,6 +23,8 @@ internal sealed class LineBatch(Encoding encoding, long startOffset, int firstLi
     public int ParsedCount { get; private set; }
     public bool IsDisposed { get; private set; }
     public Exception? Error { get; set; }
+    public bool IsLarge => _charCount > StringPool.MaxPooledStringSize;
+    public SemaphoreSlim? LargeBatchSlot { get; set; }
     public long GetTicks(int index) => _ticks![index];
 
     public bool TryAppend(long offset, ReadOnlySpan<byte> data)
@@ -40,10 +42,10 @@ internal sealed class LineBatch(Encoding encoding, long startOffset, int firstLi
         return true;
     }
 
-    public unsafe void Parse(ILineParser parser, StringPool pool, CancellationToken token)
+    public unsafe void Parse(ILineParser parser, StringPool pool, CancellationToken token, string? largeBuffer = null)
     {
         _ticks = ArrayPool<long>.Shared.Rent(_lines.Count);
-        Buffer = pool.Rent(_charCount);
+        Buffer = largeBuffer?.Length >= _charCount ? largeBuffer : pool.Rent(_charCount);
         _pool = pool;
 
         var byteStart = 0;
@@ -82,5 +84,6 @@ internal sealed class LineBatch(Encoding encoding, long startOffset, int firstLi
         if (_ticks != null)
             ArrayPool<long>.Shared.Return(_ticks);
         _pool?.Return(Buffer);
+        LargeBatchSlot?.Release();
     }
 }

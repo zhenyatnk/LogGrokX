@@ -57,7 +57,7 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
 loading (`LoaderBenchmark`), loading with parsing and indexing
-(`LoadPipelineBenchmark`), filtered paging (`IndexedLinesProviderBenchmark`),
+(`LoadPipelineBenchmark`; `ParallelLoadBenchmark`: one and four workers for usual lines of 100 to 1000 characters, very short and huge ones), filtered paging (`IndexedLinesProviderBenchmark`),
 line reading and `VirtualList` paging (`LineFetchBenchmark`), search
 (`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`),
 JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
@@ -250,7 +250,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `LineIndex`, `TimeIndex` and `Indexer`: `TimeIndex` depends on the order, and the
   time of a line must be added before the next line makes it visible. Lines are
   parsed independently, because a line that is not a record only extends the
-  previous one. `ParsedBufferConsumer.Dispose` cancels the queued batches, so wait
+  previous one. A batch whose text does not fit into `StringPool` (very long lines)
+  waits until the previous one is published and reuses its buffer; otherwise the
+  queue would hold tens of megabytes per batch. `ParsedBufferConsumer.Dispose` cancels the queued batches, so wait
   for `LineIndex.IsFinished` first when the whole file is needed.
 - **Indexed lines**: an indexer holds every line number from 0 without gaps, so
   `IndexerBase.GetIndexedLinesProvider` returns `AllLinesProvider` (position equals

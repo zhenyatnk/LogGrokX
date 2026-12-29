@@ -19,6 +19,9 @@ public sealed class ParsedBufferConsumer : IDisposable
     private readonly ConcurrentBag<ILineParser> _parsers = new();
     private readonly TransformBlock<LineBatch, LineBatch> _queue;
     private readonly CancellationTokenSource _stop = new();
+    // Buffers for very long lines are too big for the pool. Such batches are processed one at a time in one buffer.
+    private readonly SemaphoreSlim _largeBatchSlot = new(1);
+    private string? _largeBuffer;
     private readonly Task _consumingTask;
     private long? _totalBytesRead;
     private Exception? _loadError;
@@ -66,12 +69,20 @@ public sealed class ParsedBufferConsumer : IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (batch.IsLarge)
+            {
+                _largeBatchSlot.Wait(_stop.Token);
+                batch.LargeBatchSlot = _largeBatchSlot;
+            }
+
             if (!_queue.SendAsync(batch).GetAwaiter().GetResult())
                 throw new InvalidOperationException("The indexing queue is closed.");
         }
-        catch
+        catch (Exception error)
         {
             batch.Dispose();
+            if (error is OperationCanceledException)
+                throw new InvalidOperationException("The indexing queue is closed.", error);
             throw;
         }
     }
@@ -115,7 +126,9 @@ public sealed class ParsedBufferConsumer : IDisposable
             if (!_parsers.TryTake(out var parser))
                 parser = _createParser();
 
-            batch.Parse(parser, _pool, _stop.Token);
+            batch.Parse(parser, _pool, _stop.Token, batch.IsLarge ? _largeBuffer : null);
+            if (batch.IsLarge)
+                _largeBuffer = batch.Buffer;
             _parsers.Add(parser);
         }
         catch (Exception error)
@@ -162,6 +175,7 @@ public sealed class ParsedBufferConsumer : IDisposable
         }
         finally
         {
+            _largeBuffer = null;
             if (_stop.IsCancellationRequested)
             {
                 await foreach (var pending in _queue.ReceiveAllAsync().ConfigureAwait(false))
