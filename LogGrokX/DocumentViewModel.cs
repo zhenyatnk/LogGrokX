@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using LogGrokX.Colors;
 using LogGrokX.Controls;
@@ -34,6 +35,7 @@ namespace LogGrokX
         private readonly LogModelFacade _logModelFacade;
         private readonly TimeIndex _timeIndex;
         private Stream _fileHolder;
+        private readonly CancellationTokenSource _closing = new();
         private volatile bool _isClosed;
         private int _lastPublishedLineCount;
         private Action? _restorePositionAfterLoading;
@@ -270,7 +272,7 @@ namespace LogGrokX
 
         internal bool TryGetTransformedLine(int lineNumber, Span<(int, string)> buffer, out string text)
         {
-            if (TryFetchLines(lineNumber, buffer[..1], forDisplay: true))
+            if (TryFetchLines(lineNumber, buffer[..1]))
             {
                 text = _transformationPerformer.Transform(buffer[0].Item2);
                 return true;
@@ -280,18 +282,14 @@ namespace LogGrokX
             return false;
         }
 
-        private bool TryFetchLines(int start, Span<(int, string)> lines, bool forDisplay)
+        private bool TryFetchLines(int start, Span<(int, string)> lines)
         {
             if (_isClosed)
                 return false;
 
             try
             {
-                if (forDisplay)
-                    return _lineProvider.TryFetchForDisplay(start, lines);
-
-                _lineProvider.Fetch(start, lines);
-                return true;
+                return _lineProvider.TryFetchForDisplay(start, lines);
             }
             catch (ObjectDisposedException) when (_isClosed)
             {
@@ -299,48 +297,34 @@ namespace LogGrokX
             }
         }
 
-        public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken)
+        public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken) =>
+            FindMatchingLinesAsync(new RegexPool(regex), LineCount, cancellationToken).GetAwaiter().GetResult();
+
+        internal async Task<int[]> FindMatchingLinesAsync(RegexPool regexPool, int snapshotCount, CancellationToken cancellationToken)
         {
-            const int chunkSize = 4096;
-            const long maxChunkBytes = 32 * 1024 * 1024;
-            var total = _lineProvider.Count;
-            var matches = new List<int>();
-            var buffer = new (int, string)[chunkSize];
-            var splitLine = string.Empty;
-            var count = 0;
-
-            for (var start = 0; start < total; start += count)
+            CancellationTokenSource linked;
+            Task<int[]> search;
+            lock (_closing)
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                if (_isClosed)
+                    return [];
 
-                count = Math.Min(chunkSize, total - start);
-                while (count > 1 && _lineProvider.GetSize(start, count) > maxChunkBytes)
-                    count /= 2;
-                if (!TryFetchLines(start, buffer.AsSpan(0, count), forDisplay: false))
-                    return Array.Empty<int>();
-
-                for (var i = 0; i < count; i++)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var line = buffer[i].Item2;
-                    if (splitLine.Length > 0)
-                    {
-                        var overlap = SplitLineSearch.GetOverlap(line);
-                        if (SplitLineSearch.IsMatch(regex, string.Concat(splitLine, overlap), splitLine.Length))
-                            matches.Add(start + i - 1);
-                        splitLine = string.Empty;
-                    }
-
-                    if (start + i < total - 1 && line.Length > 0 && !SplitLineSearch.IsTerminated(line) &&
-                        _lineProvider.GetSize(start + i, 1) <= LineProvider.MaxLineLength)
-                        splitLine = line;
-                    else if (regex.IsMatch(line.AsSpan().TrimEnd("\r\n")))
-                        matches.Add(start + i);
-                }
-                buffer.AsSpan(0, count).Clear();
+                linked = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token, cancellationToken);
+                search = Data.Search.Search.FindMatchingLinesAsync(_logModelFacade, regexPool, snapshotCount, linked.Token);
             }
 
-            return matches;
+            try
+            {
+                return await search.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (_isClosed && !cancellationToken.IsCancellationRequested)
+            {
+                return [];
+            }
+            finally
+            {
+                linked.Dispose();
+            }
         }
 
         public int GetFoldingComponentIndex(string transformedText)
@@ -371,10 +355,16 @@ namespace LogGrokX
 
         public void CloseFile()
         {
-            if (_isClosed)
-                return;
+            lock (_closing)
+            {
+                if (_isClosed)
+                    return;
 
-            _isClosed = true;
+                _isClosed = true;
+            }
+
+            _closing.Cancel();
+            _closing.Dispose();
             _lineProvider.ReadFailed -= OnReadFailed;
             LogViewModel.LoadingCompleted -= OnLoadingCompleted;
             if (_restorePositionAfterLoading != null)

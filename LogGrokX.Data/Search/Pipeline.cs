@@ -18,21 +18,39 @@ public class Pipeline
     private readonly (int StartLine, int EndLine)? _lineRange;
     private const int MaxSearchSizeLines = 1024;
     private readonly StringPool _stringPool = new();
+    private readonly int _maxOverlapBytes;
+    private readonly int? _snapshotCount;
+    private readonly RegexPool _regexPool;
 
     private uint? _id;
 
-    public Pipeline(Regex regex,
+    public Pipeline(RegexPool regexPool,
         LogModelFacade logModelFacade,
-        (int StartLine, int EndLine)? lineRange = null)
+        (int StartLine, int EndLine)? lineRange = null, int? snapshotCount = null)
     {
+        var regex = regexPool.Regex;
         _regex = regex;
         _blockFilter = BlockSearchFilter.Create(regex, logModelFacade.LogFile.Encoding);
         _logModelFacade = logModelFacade;
         _lineRange = lineRange;
+        _snapshotCount = snapshotCount;
+        _maxOverlapBytes = snapshotCount.HasValue
+            ? logModelFacade.LogFile.Encoding.GetMaxByteCount(SplitLineSearch.OverlapSize)
+            : SplitLineSearch.OverlapSize;
+        _regexPool = regexPool;
     }
+
+    // The merged view searches many files in turn, and idle scanners cost more than searching a small file.
+    internal int ScannerCount => _snapshotCount is { } count
+        ? Math.Clamp((count - 1) / MaxSearchSizeLines + 1, 1, Environment.ProcessorCount)
+        : Environment.ProcessorCount;
 
     private void Trace(string message)
     {
+        // A merged search runs a pipeline for every file.
+        if (_snapshotCount.HasValue)
+            return;
+
         unchecked
         {
             _id ??= (uint)GetHashCode();
@@ -41,10 +59,23 @@ public class Pipeline
         System.Diagnostics.Trace.TraceInformation($"Search({_regex}, {_id}): {message}");
     }
 
-    public async Task StartSearch(
-        SubIndexer searchIndexer,
-        SearchLineIndex lineIndex,
-        Search.Progress progress,
+    public Task StartSearch(SubIndexer searchIndexer, SearchLineIndex lineIndex, Search.Progress progress,
+        CancellationToken cancellationToken)
+    {
+        return StartSearch(Publish, progress, cancellationToken);
+
+        void Publish(PooledList<int> matches)
+        {
+            for (var i = 0; i < matches.Count; i++)
+            {
+                var index = matches[i];
+                var key = _logModelFacade.Indexer.GetIndexKeyNum(index);
+                searchIndexer.Add(key, lineIndex.Add(index));
+            }
+        }
+    }
+
+    internal async Task StartSearch(Action<PooledList<int>> publish, Search.Progress? progress,
         CancellationToken cancellationToken)
     {
         var timestamp = DateTime.Now;
@@ -53,7 +84,6 @@ public class Pipeline
 
         var encoding = _logModelFacade.LogFile.Encoding;
         var sourceLineIndex = _logModelFacade.LineIndex;
-        var sourceIndexer = _logModelFacade.Indexer;
 
         using var workersCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = workersCancellation.Token;
@@ -71,7 +101,8 @@ public class Pipeline
             new BoundedChannelOptions(Environment.ProcessorCount)
             {
                 FullMode = BoundedChannelFullMode.Wait,
-                AllowSynchronousContinuations = true,
+                // Keep the snapshot reader free to queue the next block while the current one is scanned.
+                AllowSynchronousContinuations = !_snapshotCount.HasValue,
                 SingleWriter = true,
                 SingleReader = false
             });
@@ -92,9 +123,9 @@ public class Pipeline
             }
         }), CancellationToken.None);
         var scanners = searchTasksChannel.StartConsumers(reader => RunWorkerAsync(
-            () => SearchInBufferWorker(_regex, sourceLineIndex, encoding, reader, token)), Environment.ProcessorCount);
+            () => SearchInBufferWorker(sourceLineIndex, encoding, reader, token)), ScannerCount);
         var resultsProcessor = Task.Run(() => RunWorkerAsync(() =>
-            ProcessSearchResultsWorker(lineIndex, sourceIndexer, searchIndexer, searchResultsChannel.Reader, token)), CancellationToken.None);
+            ProcessSearchResultsWorker(publish, searchResultsChannel.Reader, token)), CancellationToken.None);
 
         try
         {
@@ -139,7 +170,7 @@ public class Pipeline
         }
     }
 
-    private async Task LoadBuffersWorker(LogModelFacade logModelFacade, Search.Progress progress,
+    private async Task LoadBuffersWorker(LogModelFacade logModelFacade, Search.Progress? progress,
         ChannelWriter<ValueTask<PooledList<int>?>> resultChannelWriter,
         ChannelWriter<(IMemoryOwner<byte> memory, int size, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)> searchTasksChannelWriter,
         CancellationToken cancellationToken)
@@ -148,7 +179,7 @@ public class Pipeline
         var sourceLineIndex = logModelFacade.LineIndex;
         await using var stream = logModelFacade.LogFile.OpenForSequentialRead();
         await foreach (var (start, count) in
-                       sourceLineIndex.FetchRanges(cancellationToken))
+                       sourceLineIndex.FetchRanges(cancellationToken, _snapshotCount))
         {
             var segmentStart = start;
             var segmentEnd = start + count;
@@ -177,6 +208,12 @@ public class Pipeline
                     firstLineOffset));
                 var source = new ValueTaskSource<PooledList<int>?>();
                 var overlapSize = lastLineLength >= LoaderImpl.MinSplitLineSize ? SplitLineSearch.OverlapSize : 0;
+                if (overlapSize > 0 && _snapshotCount is { } limit)
+                {
+                    overlapSize = end + 1 < limit && lastLineLength <= LineProvider.MaxLineLength
+                        ? Math.Min(_maxOverlapBytes, sourceLineIndex.GetLine(end + 1).length)
+                        : 0;
+                }
                 var memoryOwner = MemoryPool<byte>.Shared.Rent(size + overlapSize);
                 try
                 {
@@ -194,10 +231,11 @@ public class Pipeline
                     throw;
                 }
 
-                var loadedCount = sourceLineIndex.Count;
-                var totalCountEstimate = loadedCount / logModelFacade.LoadProgress * 100.0;
-
-                progress.Value = current / totalCountEstimate;
+                if (progress != null)
+                {
+                    var totalCountEstimate = sourceLineIndex.Count / logModelFacade.LoadProgress * 100.0;
+                    progress.Value = current / totalCountEstimate;
+                }
                 current = end + 1;
             }
         }
@@ -205,7 +243,7 @@ public class Pipeline
         Trace("LoadBuffersWorker finished");
     }
 
-    private async Task SearchInBufferWorker(Regex regex, LineIndex lineIndex, Encoding encoding,
+    private async Task SearchInBufferWorker(LineIndex lineIndex, Encoding encoding,
         ChannelReader<(IMemoryOwner<byte> memory, int size, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)>
             searchTasksChannelReader,
         CancellationToken cancellationToken)
@@ -225,8 +263,10 @@ public class Pipeline
                     using (memory)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        var regex = _regexPool.Rent();
                         SearchInBufferRegex(regex, memory.Memory[..size], startLine, endLine, lineIndex, encoding,
                             ref stringBuffer, result, cancellationToken);
+                        _regexPool.Return(regex);
                     }
                 }
                 catch
@@ -268,7 +308,7 @@ public class Pipeline
         {
             var lineStart = (int)(currentLineOffset - firstLineOffset);
             var overlapSize = currentLineLength >= LoaderImpl.MinSplitLineSize
-                ? Math.Min(SplitLineSearch.OverlapSize, memorySpan.Length - lineStart - currentLineLength)
+                ? Math.Min(_maxOverlapBytes, memorySpan.Length - lineStart - currentLineLength)
                 : 0;
             var charCount = encoding.GetMaxCharCount(currentLineLength) + encoding.GetMaxCharCount(overlapSize);
 
@@ -315,9 +355,7 @@ public class Pipeline
         } while (!cancellationToken.IsCancellationRequested);
     }
 
-    private async Task ProcessSearchResultsWorker(SearchLineIndex lineIndex,
-        Indexer sourceIndexer,
-        SubIndexer searchIndexer,
+    private async Task ProcessSearchResultsWorker(Action<PooledList<int>> publish,
         ChannelReader<ValueTask<PooledList<int>?>> searchResultsChannelReader,
         CancellationToken cancellationToken)
     {
@@ -329,12 +367,7 @@ public class Pipeline
             if (result == null || cancellationToken.IsCancellationRequested)
                 continue;
 
-            foreach (var index in result)
-            {
-                var indexKeyNum = sourceIndexer.GetIndexKeyNum(index);
-                var currentSearchResultLineNumber = lineIndex.Add(index);
-                searchIndexer.Add(indexKeyNum, currentSearchResultLineNumber);
-            }
+            publish(result);
         }
 
         Trace("ProcessSearchResultsWorker finished");

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -52,6 +53,30 @@ public static class Search
         private double _lastReportedValue;
     }
 
+    public static Task<int[]> FindMatchingLinesAsync(LogModelFacade model, RegexPool regexPool, int snapshotCount,
+        CancellationToken cancellationToken)
+    {
+        var search = CollectAsync();
+        model.TrackSearch(WaitForCompletionAsync(search));
+        return search;
+
+        async Task<int[]> CollectAsync()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (snapshotCount == 0)
+                return [];
+
+            var matches = new List<int>();
+            var pipeline = new Pipeline(regexPool, model, snapshotCount: snapshotCount);
+            await pipeline.StartSearch(matches.AddRange, null, cancellationToken).ConfigureAwait(false);
+            return matches.ToArray();
+        }
+
+        // Closing the file only waits for completion. The caller observes errors and cancellation.
+        static async Task WaitForCompletionAsync(Task task) =>
+            await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
     public static (Progress, SubIndexer, SearchLineIndex) CreateSearchIndex(
         LogModelFacade logModelFacade,
         Regex regex,
@@ -63,7 +88,7 @@ public static class Search
         var searchIndexer = logModelFacade.Indexer.CreateSubIndexer(); // components -> searchResultLineNumber
         var progress = new Progress();
 
-        var pipeline = new Pipeline(regex, logModelFacade, lineRange);
+        var pipeline = new Pipeline(new RegexPool(regex), logModelFacade, lineRange);
         var search = Task.Run(async () =>
         {
             Exception? error = null;

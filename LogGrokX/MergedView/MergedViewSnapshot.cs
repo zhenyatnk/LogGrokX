@@ -6,9 +6,9 @@ using LogGrokX.Data;
 namespace LogGrokX.MergedView;
 
 internal sealed record MergedDataSnapshot(MergedLineRef[] Lines, MergedDocumentItem[] Sources,
-    TimeIndex TimeIndex, IReadOnlyList<TimelineSegment> TimelineSegments, bool AllSourcesHaveTime)
+    TimeIndex TimeIndex, IReadOnlyList<TimelineSegment> TimelineSegments, bool AllSourcesHaveTime, int[] SourceLineCounts)
 {
-    public static MergedDataSnapshot Empty { get; } = new([], [], new TimeIndex(), Array.Empty<TimelineSegment>(), false);
+    public static MergedDataSnapshot Empty { get; } = new([], [], new TimeIndex(), Array.Empty<TimelineSegment>(), false, []);
 }
 
 internal sealed record MergedViewSnapshot(MergedDataSnapshot Data, MergedLineRef[] Lines, int[]? FullIndexMap)

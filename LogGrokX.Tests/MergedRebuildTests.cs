@@ -31,6 +31,30 @@ namespace LogGrokX.Tests;
 public class MergedRebuildTests
 {
     [TestMethod]
+    public void FilteredMergedSearchSkipsHiddenMatchesAndReusesSourceArrays()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable();
+            var merged = fixture.Merged;
+            using var search = new MergedSearchDocumentViewModel(merged, new SearchPattern("match", false, true));
+            WaitFor(() => !search.IsSearching);
+            var original = merged.GetSearchSnapshot();
+            foreach (var source in original.Sources)
+                File.WriteAllText(source.Document.DocumentId, string.Empty);
+
+            fixture.Change(() => merged.TimeRangeFilter.LowerValue = original.Lines[5].Ticks);
+            WaitFor(() => !search.IsSearching);
+            Assert.IsNull(search.SearchError);
+            var rows = search.Lines.Cast<MergedLineViewModel>().ToArray();
+            CollectionAssert.AreEqual(Enumerable.Range(5, 7).ToArray(), rows.Select(line => line.MergedIndex).ToArray());
+            Assert.IsTrue(rows[0].IsReadUnavailable);
+            Assert.AreEqual(string.Empty, rows[0].GetFieldText(0));
+        });
+    }
+
+    [TestMethod]
     public void MergedMatchNavigationWrapsAndKeepsFullLineSelection()
     {
         RunOnSta(() =>
@@ -240,6 +264,21 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void SearchInTruncatedFileFailsWithoutMarkingTheDocumentUnreadable()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(linesPerSource: 1500);
+            var document = fixture.Main.Documents[0];
+            using (var stream = new FileStream(document.DocumentId, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                stream.SetLength(stream.Length - 1);
+
+            Assert.Throws<IOException>(() => document.FindMatchingLines(new Regex("match"), CancellationToken.None));
+            Assert.IsFalse(document.HasFileReadError);
+        });
+    }
+
+    [TestMethod]
     public void FileReadFailureClearsMergedSearchAndAllowsRetry()
     {
         RunOnSta(() =>
@@ -257,6 +296,7 @@ public class MergedRebuildTests
             search.SearchPattern = pattern;
             WaitFor(() => !search.IsSearching);
             Assert.AreEqual(Strings.Get("SearchFailed"), search.SearchError);
+            Assert.IsFalse(fixture.Main.Documents[0].HasFileReadError);
             Assert.AreEqual(0, search.Lines.Count);
             Assert.AreEqual(0.0, search.SearchProgress);
             Assert.IsFalse(search.IsIndeterminateProgress);
@@ -266,6 +306,8 @@ public class MergedRebuildTests
             WaitFor(() => !search.IsSearching);
             Assert.IsNull(search.SearchError);
             Assert.AreEqual(12, search.Lines.Count);
+            foreach (var line in search.Lines.Cast<MergedLineViewModel>())
+                StringAssert.Contains(line.ToString(), "match", StringComparison.Ordinal);
         });
     }
 
@@ -336,6 +378,24 @@ public class MergedRebuildTests
 
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 6 },
                 document.FindMatchingLines(new Regex("match"), CancellationToken.None).ToArray());
+        });
+    }
+
+    [TestMethod]
+    public void ClosingSourceDuringSnapshotSearchReleasesItsFile()
+    {
+        RunOnSta(() =>
+        {
+            const int count = 5000;
+            using var fixture = new Fixture(linesPerSource: count);
+            var document = fixture.Main.Documents[0];
+            var pending = document.FindMatchingLinesAsync(new Data.Search.RegexPool(new Regex("match")), count, CancellationToken.None);
+            fixture.Main.Documents.Remove(document);
+
+            var result = pending.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Assert.IsTrue(result.Length is 0 or count);
+            using var exclusive = File.Open(document.DocumentId, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Assert.IsTrue(exclusive.CanRead);
         });
     }
 
@@ -758,7 +818,8 @@ public class MergedRebuildTests
         CancellationToken token)
     {
         var lines = MergedLineOrder.Build(indexes, [], token).ToArray();
-        return new MergedDataSnapshot(lines, sources, MergedLineOrder.BuildTimeIndex(lines), [], indexes.All(index => index.HasTime));
+        return new MergedDataSnapshot(lines, sources, MergedLineOrder.BuildTimeIndex(lines), [],
+            indexes.All(index => index.HasTime), indexes.Select(index => index.LineCount).ToArray());
     }
 
     private sealed class Fixture : IDisposable
