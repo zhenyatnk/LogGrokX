@@ -296,17 +296,8 @@ namespace LogGrokX
             }
         }
 
-        public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken)
-        {
-            try
-            {
-                return FindMatchingLinesAsync(regex, LineCount, cancellationToken).GetAwaiter().GetResult();
-            }
-            catch (IOException)
-            {
-                return Array.Empty<int>();
-            }
-        }
+        public IReadOnlyList<int> FindMatchingLines(Regex regex, CancellationToken cancellationToken) =>
+            FindMatchingLinesAsync(regex, LineCount, cancellationToken).GetAwaiter().GetResult();
 
         internal async Task<int[]> FindMatchingLinesAsync(Regex regex, int snapshotCount, CancellationToken cancellationToken)
         {
@@ -328,11 +319,6 @@ namespace LogGrokX
             catch (OperationCanceledException) when (_isClosed && !cancellationToken.IsCancellationRequested)
             {
                 return [];
-            }
-            catch (IOException error)
-            {
-                _lineProvider.ReportReadError(error);
-                throw;
             }
             finally
             {

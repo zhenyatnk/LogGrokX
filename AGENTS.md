@@ -229,7 +229,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   without line breaks does not grow the read buffer. A record of a structured
   format still includes all its pieces, but in a plain-text log every piece is a
   separate row. `SplitLineSearch` therefore searches such a row together with the
-  first 64K characters of the next one (`Pipeline`, `DocumentViewModel.FindMatchingLines`):
+  first 64K characters of the next one (`Pipeline`):
   a match across the boundary belongs to the row where it starts, but is not
   highlighted, and one that needs text further than that is not found.
   `VirtualList` loads the rows of a page larger than 8 MB
@@ -304,6 +304,13 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   already-published prefix of the append-only source indexes. Never mutate a
   published snapshot: searches share its arrays and cache source matches by
   data snapshot and query, so filters do not reread the files.
+  The sources are searched one after another by `Search.FindMatchingLinesAsync`:
+  the same `Pipeline`, limited to `MergedDataSnapshot.SourceLineCounts`, because the
+  files may still be loading. It returns ascending line numbers, matched to the
+  snapshot in one pass. A read error fails only the search and must not mark the
+  document as unreadable, so the search can be retried. `Pipeline` gives every
+  concurrent scanner its own `Regex` copy: a shared instance allocates a runner
+  per line.
   Append-only growth queues a follow-up rebuild without cancelling the current
   one; source/schema/filter changes invalidate and cancel it. Only one rebuild
   runs at a time, so loading sources can publish intermediate snapshots.

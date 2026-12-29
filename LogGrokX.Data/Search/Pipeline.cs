@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -19,6 +20,8 @@ public class Pipeline
     private readonly StringPool _stringPool = new();
     private readonly int _maxOverlapBytes;
     private readonly int? _snapshotCount;
+    // A Regex caches a single runner, so concurrent matches on one instance allocate a new runner every time.
+    private readonly ConcurrentBag<Regex> _idleRegexes = new();
 
     private uint? _id;
 
@@ -33,6 +36,7 @@ public class Pipeline
         _maxOverlapBytes = snapshotCount.HasValue
             ? logModelFacade.LogFile.Encoding.GetMaxByteCount(SplitLineSearch.OverlapSize)
             : SplitLineSearch.OverlapSize;
+        _idleRegexes.Add(regex);
     }
 
     private void Trace(string message)
@@ -109,7 +113,7 @@ public class Pipeline
             }
         }), CancellationToken.None);
         var scanners = searchTasksChannel.StartConsumers(reader => RunWorkerAsync(
-            () => SearchInBufferWorker(_regex, sourceLineIndex, encoding, reader, token)), Environment.ProcessorCount);
+            () => SearchInBufferWorker(sourceLineIndex, encoding, reader, token)), Environment.ProcessorCount);
         var resultsProcessor = Task.Run(() => RunWorkerAsync(() =>
             ProcessSearchResultsWorker(publish, searchResultsChannel.Reader, token)), CancellationToken.None);
 
@@ -229,7 +233,7 @@ public class Pipeline
         Trace("LoadBuffersWorker finished");
     }
 
-    private async Task SearchInBufferWorker(Regex regex, LineIndex lineIndex, Encoding encoding,
+    private async Task SearchInBufferWorker(LineIndex lineIndex, Encoding encoding,
         ChannelReader<(IMemoryOwner<byte> memory, int size, int startLine, int endLine, ValueTaskSource<PooledList<int>?> result)>
             searchTasksChannelReader,
         CancellationToken cancellationToken)
@@ -249,8 +253,10 @@ public class Pipeline
                     using (memory)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        var regex = RentRegex();
                         SearchInBufferRegex(regex, memory.Memory[..size], startLine, endLine, lineIndex, encoding,
                             ref stringBuffer, result, cancellationToken);
+                        _idleRegexes.Add(regex);
                     }
                 }
                 catch
@@ -269,6 +275,16 @@ public class Pipeline
             _stringPool.Return(stringBuffer);
         }
         Trace($"SearchInBufferWorker finished, processed {counter} chunks of data");
+    }
+
+    private Regex RentRegex()
+    {
+        if (_idleRegexes.TryTake(out var regex))
+            return regex;
+
+        return _regex.GetType() == typeof(Regex)
+            ? new Regex(_regex.ToString(), _regex.Options, _regex.MatchTimeout)
+            : _regex;
     }
 
     private void SearchInBufferRegex(Regex regex, Memory<byte> memory, int start, int end,

@@ -264,7 +264,7 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
-    public void MatchingLinesDiscardsPartialResultsAndReportsTruncatedFile()
+    public void SearchInTruncatedFileFailsWithoutMarkingTheDocumentUnreadable()
     {
         RunOnSta(() =>
         {
@@ -273,8 +273,8 @@ public class MergedRebuildTests
             using (var stream = new FileStream(document.DocumentId, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
                 stream.SetLength(stream.Length - 1);
 
-            Assert.IsEmpty(document.FindMatchingLines(new Regex("match"), CancellationToken.None));
-            Assert.IsTrue(document.HasFileReadError);
+            Assert.Throws<IOException>(() => document.FindMatchingLines(new Regex("match"), CancellationToken.None));
+            Assert.IsFalse(document.HasFileReadError);
         });
     }
 
@@ -296,7 +296,7 @@ public class MergedRebuildTests
             search.SearchPattern = pattern;
             WaitFor(() => !search.IsSearching);
             Assert.AreEqual(Strings.Get("SearchFailed"), search.SearchError);
-            Assert.IsTrue(fixture.Main.Documents[0].HasFileReadError);
+            Assert.IsFalse(fixture.Main.Documents[0].HasFileReadError);
             Assert.AreEqual(0, search.Lines.Count);
             Assert.AreEqual(0.0, search.SearchProgress);
             Assert.IsFalse(search.IsIndeterminateProgress);
@@ -306,6 +306,8 @@ public class MergedRebuildTests
             WaitFor(() => !search.IsSearching);
             Assert.IsNull(search.SearchError);
             Assert.AreEqual(12, search.Lines.Count);
+            foreach (var line in search.Lines.Cast<MergedLineViewModel>())
+                StringAssert.Contains(line.ToString(), "match", StringComparison.Ordinal);
         });
     }
 
