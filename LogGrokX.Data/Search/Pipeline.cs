@@ -13,6 +13,7 @@ namespace LogGrokX.Data.Search;
 public class Pipeline
 {
     private readonly Regex _regex;
+    private readonly SearchValues<string>? _requiredText;
     private readonly LogModelFacade _logModelFacade;
     private readonly (int StartLine, int EndLine)? _lineRange;
     private const int MaxSearchSizeLines = 1024;
@@ -25,6 +26,7 @@ public class Pipeline
         (int StartLine, int EndLine)? lineRange = null)
     {
         _regex = regex;
+        _requiredText = BlockSearchFilter.Create(regex, logModelFacade.LogFile.Encoding);
         _logModelFacade = logModelFacade;
         _lineRange = lineRange;
     }
@@ -249,6 +251,9 @@ public class Pipeline
         LineIndex lineIndex, Encoding encoding, ref string stringBuffer, PooledList<int> result,
         CancellationToken cancellationToken)
     {
+        if (_requiredText != null && BlockSearchFilter.CanSkip(_requiredText, encoding, memory.Span))
+            return;
+
         var lineCount = end - start + 1;
         using var offsets = new PooledList<(long offset, int length)>(lineCount);
         lineIndex.Fetch(start, offsets.AllocateSpan(lineCount));

@@ -21,13 +21,17 @@ public class SearchBenchmark
     private OpenDocument _document = null!;
     private Regex _regex = null!;
 
-    [Params("/api/orders/4242", @"completed in 9\d\d ms")]
+    [Params("/api/orders/4242", "timeout", "Request", @"completed in 9\d\d ms")]
     public string Pattern { get; set; } = string.Empty;
+
+    [Params(false, true)]
+    public bool IgnoreCase { get; set; }
 
     [GlobalSetup]
     public void Setup()
     {
-        _regex = new Regex(Pattern, RegexOptions.Compiled, UserRegex.MatchTimeout);
+        _regex = new Regex(Pattern, RegexOptions.Compiled | (IgnoreCase ? RegexOptions.IgnoreCase : RegexOptions.None),
+            UserRegex.MatchTimeout);
         _log = new SampleLog(LineCount);
         _model = _log.Load(out _lines);
         _document = new OpenDocument(_log.FilePath);
