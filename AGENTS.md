@@ -257,6 +257,8 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   regex. When the case is ignored, the fragment has no `i` and `k`, because `Regex`
   equates them with characters that `OrdinalIgnoreCase` does not. Other patterns,
   stateful encodings and blocks from 8 MB are searched without the filter.
+  After 8 blocks in a row with the text the filter is off until the end of the search.
+  `SearchFilterBenchmark` shows the gain and the price when every block has a match.
 - **AvalonDock 5**: the XML layout serializer lives in the separate package
   `Dirkster.AvalonDock.Serializer.Xml`; its namespace is
   `AvalonDock.Serializer.Xml` (not `AvalonDock.Layout.Serialization`).

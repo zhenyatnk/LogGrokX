@@ -2,14 +2,28 @@ using System;
 using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace LogGrokX.Data.Search;
 
-internal static class BlockSearchFilter
+internal sealed class BlockSearchFilter
 {
+    // When the text is in every block, the filter only costs time, so it is turned off for the rest of the search.
+    internal const int MaxFailuresInRow = 8;
+
     private static readonly SearchValues<char> Metacharacters = SearchValues.Create(@"\.^$|?*+()[]{");
 
-    internal static SearchValues<string>? Create(Regex regex, Encoding encoding)
+    private readonly SearchValues<string> _fragment;
+    private readonly Encoding _encoding;
+    private int _failuresInRow;
+
+    private BlockSearchFilter(SearchValues<string> fragment, Encoding encoding)
+    {
+        _fragment = fragment;
+        _encoding = encoding;
+    }
+
+    internal static BlockSearchFilter? Create(Regex regex, Encoding encoding)
     {
         if (!encoding.IsSingleByte && encoding.CodePage is not (65001 or 1200 or 1201 or 12000 or 12001))
             return null;
@@ -21,7 +35,7 @@ internal static class BlockSearchFilter
         var comparison = regex.Options.HasFlag(RegexOptions.IgnoreCase)
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        return SearchValues.Create([fragment], comparison);
+        return new BlockSearchFilter(SearchValues.Create([fragment], comparison), encoding);
     }
 
     internal static string GetRequiredFragment(Regex regex)
@@ -64,17 +78,24 @@ internal static class BlockSearchFilter
         return best.ToString();
     }
 
-    internal static bool CanSkip(SearchValues<string> fragment, Encoding encoding, ReadOnlySpan<byte> bytes)
+    internal bool CanSkip(ReadOnlySpan<byte> bytes)
     {
         // This bounds scratch space and excludes every block that may need split-line overlap.
-        if (bytes.Length >= LoaderImpl.MinSplitLineSize)
+        if (bytes.Length >= LoaderImpl.MinSplitLineSize || Volatile.Read(ref _failuresInRow) >= MaxFailuresInRow)
             return false;
 
-        var buffer = ArrayPool<char>.Shared.Rent(encoding.GetMaxCharCount(bytes.Length));
+        var buffer = ArrayPool<char>.Shared.Rent(_encoding.GetMaxCharCount(bytes.Length));
         try
         {
-            var length = encoding.GetChars(bytes, buffer);
-            return !buffer.AsSpan(0, length).ContainsAny(fragment);
+            var length = _encoding.GetChars(bytes, buffer);
+            if (buffer.AsSpan(0, length).ContainsAny(_fragment))
+            {
+                Interlocked.Increment(ref _failuresInRow);
+                return false;
+            }
+
+            Volatile.Write(ref _failuresInRow, 0);
+            return true;
         }
         finally
         {

@@ -22,6 +22,7 @@ public class BlockSearchFilterTests
     [DataRow("a|longer", "")]
     [DataRow("a.*b", "")]
     [DataRow("a?", "")]
+    [DataRow("(?:timeout)", "")]
     [DataRow("(?i)match", "")]
     [DataRow("foo{0,2}", "")]
     [DataRow(@"foo\d", "")]
@@ -30,6 +31,68 @@ public class BlockSearchFilterTests
     public void UsesOnlyRequiredLiteralText(string pattern, string expected)
     {
         Assert.AreEqual(expected, BlockSearchFilter.GetRequiredFragment(new Regex(pattern, RegexOptions.IgnoreCase)));
+    }
+
+    [TestMethod]
+    [DataRow("first line\nsecond TIMEOUT\n", false)]
+    [DataRow("first line\nsecond line\n", true)]
+    [DataRow("", true)]
+    public void SkipsOnlyBlocksWithoutTheText(string block, bool expected)
+    {
+        foreach (var encoding in new[] { Encoding.UTF8, Encoding.Unicode, Encoding.UTF32 })
+        {
+            var filter = BlockSearchFilter.Create(new Regex("timeout", RegexOptions.IgnoreCase), encoding);
+            Assert.IsNotNull(filter);
+            Assert.AreEqual(expected, filter.CanSkip(encoding.GetBytes(block)));
+        }
+    }
+
+    [TestMethod]
+    public void FilterIsTurnedOffWhenNoBlockIsSkippedForLong()
+    {
+        var filter = BlockSearchFilter.Create(new Regex("timeout"), Encoding.UTF8);
+        Assert.IsNotNull(filter);
+
+        for (var i = 1; i < BlockSearchFilter.MaxFailuresInRow; i++)
+            Assert.IsFalse(filter.CanSkip("timeout"u8));
+        Assert.IsTrue(filter.CanSkip("other"u8), "A skipped block starts the count again.");
+
+        for (var i = 0; i < BlockSearchFilter.MaxFailuresInRow; i++)
+            Assert.IsFalse(filter.CanSkip("timeout"u8));
+        Assert.IsFalse(filter.CanSkip("other"u8), "The filter must be off.");
+    }
+
+    [TestMethod]
+    public async Task MatchesAreFoundAfterTheFilterIsTurnedOff()
+    {
+        const int blockSize = 1024;
+        const int lineCount = blockSize * 40;
+        var path = TestHelpers.WriteTempFile(string.Concat(Enumerable.Range(0, lineCount)
+            .Select(i => i < blockSize * 20 || i == lineCount - 1 ? "INFO timeout\n" : "INFO other\n")));
+        try
+        {
+            var model = TestHelpers.LoadFile(path, TestHelpers.CreateMeta("^(?<Level>INFO) (?<Message>.*)", ["Level"]));
+            using var provider = (LineProvider)model.LineProvider;
+            var (progress, _, matches) = Data.Search.Search.CreateSearchIndex(model, new Regex("timeout"), CancellationToken.None);
+            await progress.Completion.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.IsNull(progress.Error);
+            var actual = new int[matches.Count];
+            matches.Fetch(0, actual);
+            CollectionAssert.AreEqual(Enumerable.Range(0, blockSize * 20).Append(lineCount - 1).ToArray(), actual);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [TestMethod]
+    public void HugeBlockIsNeverSkipped()
+    {
+        var filter = BlockSearchFilter.Create(new Regex("timeout"), Encoding.UTF8);
+        Assert.IsNotNull(filter);
+        Assert.IsFalse(filter.CanSkip(new byte[LoaderImpl.MinSplitLineSize]));
     }
 
     [TestMethod]
