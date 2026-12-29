@@ -163,8 +163,7 @@ public class LoaderCompletionTests
             configure?.Invoke(Indexer);
             var pool = new StringPool();
             _consumer = new ParsedBufferConsumer(LineIndex, Indexer, meta, pool, TimeIndex);
-            var processor = new LineProcessor(_file, meta, new RegexBasedLineParser(meta, true), _consumer, pool,
-                TimeIndex);
+            var processor = new LineProcessor(_file, _consumer);
             _loader = new Loader(_file, processor, NullLogger.Instance);
         }
 

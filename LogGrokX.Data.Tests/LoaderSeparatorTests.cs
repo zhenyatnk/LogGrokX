@@ -147,7 +147,7 @@ public class LoaderSeparatorTests
             var pool = new StringPool();
             _consumer = new ParsedBufferConsumer(LineIndex, new Indexer(), meta, pool, TimeIndex);
             _loader = new Loader(file,
-                new LineProcessor(file, meta, new RegexBasedLineParser(meta, true), _consumer, pool, TimeIndex),
+                new LineProcessor(file, _consumer),
                 NullLogger.Instance);
             _lines = new LineProvider(LineIndex, file);
             Assert.IsTrue(SpinWait.SpinUntil(() => LineIndex.IsFinished, TimeSpan.FromSeconds(10)),

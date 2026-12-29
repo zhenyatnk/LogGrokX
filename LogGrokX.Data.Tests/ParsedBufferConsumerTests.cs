@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -13,43 +14,33 @@ namespace LogGrokX.Data.Tests;
 [TestClass]
 public class ParsedBufferConsumerTests
 {
+    private static LineBatch MakeBatch()
+    {
+        var batch = new LineBatch(Encoding.UTF8, 0, 10, 1);
+        Assert.IsTrue(batch.TryAppend(0, "INFO hello"u8));
+        return batch;
+    }
+
     [TestMethod]
-    public async Task InitializationFailureStopsProducerAndReturnsRejectedBuffer()
+    public void InitializationFailureStopsProducerAndReturnsRejectedBuffer()
     {
         var meta = TestHelpers.CreateMeta("^(?<Message>.*)$", ["Process"]);
-        var pool = new StringPool();
-        using var consumer = new ParsedBufferConsumer(new LineIndex(), new Indexer(), meta, pool, new TimeIndex());
-        var producer = Task.Run(() =>
-        {
-            for (var i = 0; i < 16; i++)
-                consumer.AddParsedBuffer(0, 0, pool.Rent(32));
-        });
-        try
-        {
-            await Assert.ThrowsExactlyAsync<InvalidOperationException>(
-                () => producer.WaitAsync(TimeSpan.FromSeconds(5)));
-            consumer.Dispose();
-            var pooled = pool.GetPooledCount(32);
-            Assert.IsTrue(pooled > 0);
-            var buffer = pool.Rent(32);
-            Assert.ThrowsExactly<ObjectDisposedException>(() => consumer.AddParsedBuffer(0, 0, buffer));
-            Assert.AreEqual(pooled, pool.GetPooledCount(32));
-        }
-        finally
-        {
-            if (!producer.IsCompleted)
-            {
-                consumer.CompleteAdding(0);
-                try { await producer.WaitAsync(TimeSpan.FromSeconds(5)); }
-                catch (InvalidOperationException) { }
-            }
-        }
+        var lines = new LineIndex();
+        using var consumer = new ParsedBufferConsumer(lines, new Indexer(), meta, new StringPool(), new TimeIndex());
+        var rejected = MakeBatch();
+        Assert.ThrowsExactly<InvalidOperationException>(() => consumer.Add(rejected));
+        Assert.IsTrue(rejected.IsDisposed);
+        Assert.IsTrue(lines.IsFinished);
+        Assert.IsInstanceOfType<ArgumentException>(lines.Error);
+        consumer.Dispose();
+        var afterDisposal = MakeBatch();
+        Assert.ThrowsExactly<ObjectDisposedException>(() => consumer.Add(afterDisposal));
+        Assert.IsTrue(afterDisposal.IsDisposed);
     }
 
     [TestMethod]
     public async Task IndexingFailureUnblocksFullQueueAndReturnsPendingBuffers()
     {
-        var path = TestHelpers.WriteTempFile("INFO hello");
         using var indexing = new ManualResetEventSlim();
         using var fail = new ManualResetEventSlim();
         var meta = TestHelpers.CreateMeta("^(?<Level>INFO) (?<Message>.*)$", ["Level"]);
@@ -61,37 +52,33 @@ public class ParsedBufferConsumerTests
             fail.Wait();
             throw new InvalidOperationException("Indexing failed in component subscriber");
         };
-        using var consumer = new ParsedBufferConsumer(new LineIndex(), indexer, meta, pool, new TimeIndex());
-        Task? producer = null;
+        var lines = new LineIndex();
+        using var consumer = new ParsedBufferConsumer(lines, indexer, meta, pool, new TimeIndex(),
+            () => new RegexBasedLineParser(meta, true), 2);
+        var batches = Enumerable.Range(0, 6).Select(_ => MakeBatch()).ToArray();
         try
         {
-            var processor = new LineProcessor(new LogFile(path, 0), meta,
-                new RegexBasedLineParser(meta, true), consumer, pool, new TimeIndex());
-            processor.AddLineData(0, Encoding.UTF8.GetBytes("INFO hello"));
-            processor.AddLineData(10, Encoding.UTF8.GetBytes("INFO " + new string('x', 128 * 1024)));
+            consumer.Add(batches[0]);
             Assert.IsTrue(indexing.Wait(TimeSpan.FromSeconds(5)));
-            for (var i = 0; i < 4; i++)
-                consumer.AddParsedBuffer(0, 0, pool.Rent(32));
-            var rejected = pool.Rent(32);
-            producer = Task.Run(() => consumer.AddParsedBuffer(0, 0, rejected));
+            for (var i = 1; i < 5; i++)
+                consumer.Add(batches[i]);
+            var producer = Task.Run(() => consumer.Add(batches[5]));
 
             fail.Set();
 
             await Assert.ThrowsExactlyAsync<InvalidOperationException>(
                 () => producer.WaitAsync(TimeSpan.FromSeconds(5)));
             await Task.Run(consumer.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.AreEqual(5, pool.GetPooledCount(32));
+            Assert.IsTrue(lines.IsFinished);
+            Assert.IsInstanceOfType<InvalidOperationException>(lines.Error);
+            Assert.IsTrue(batches.All(batch => batch.IsDisposed));
+            var rented = batches.Select(batch => batch.Buffer).Where(buffer => buffer.Length > 0)
+                .Distinct(ReferenceEqualityComparer.Instance).Count();
+            Assert.AreEqual(rented, pool.GetPooledCount(32));
         }
         finally
         {
             fail.Set();
-            consumer.Dispose();
-            if (producer != null)
-            {
-                try { await producer.WaitAsync(TimeSpan.FromSeconds(5)); }
-                catch (InvalidOperationException) { }
-            }
-            File.Delete(path);
         }
     }
 
@@ -109,8 +96,7 @@ public class ParsedBufferConsumerTests
         try
         {
             var file = new LogFile(path, 0);
-            var processor = new LineProcessor(file, meta, new RegexBasedLineParser(meta, true),
-                consumer, pool, new TimeIndex());
+            var processor = new LineProcessor(file, consumer);
             loader = new Loader(file, processor, NullLogger.Instance);
 
             Assert.IsTrue(await Task.Run(() => SpinWait.SpinUntil(() => !loader.IsLoading,

@@ -81,8 +81,7 @@ public class HugeInputTests
             var pool = new StringPool();
             using (var consumer = new ParsedBufferConsumer(lineIndex, indexer, meta, pool, timeIndex))
             {
-                var processor = new LineProcessor(new LogFile(path, 0), meta, new RegexBasedLineParser(meta, true),
-                    consumer, pool, timeIndex);
+                var processor = new LineProcessor(new LogFile(path, 0), consumer);
                 processor.AddLineData(0, Encoding.UTF8.GetBytes(startsWithUnparsedLine ? "garbage" : "INFO first"));
                 processor.AddLineData(10, "garbage"u8.ToArray());
                 processor.AddLineData(3 * Gigabyte, "INFO second"u8.ToArray());

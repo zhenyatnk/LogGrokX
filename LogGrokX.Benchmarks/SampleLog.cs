@@ -49,7 +49,7 @@ internal sealed class SampleLog : IDisposable
         var pool = new StringPool();
         using (var consumer = new ParsedBufferConsumer(lineIndex, indexer, meta, pool, timeIndex))
         {
-            var processor = new LineProcessor(file, meta, new RegexBasedLineParser(meta, true), consumer, pool, timeIndex);
+            var processor = new LineProcessor(file, consumer);
             using var loader = new Loader(file, processor, NullLogger.Instance);
             // Disposing the loader cancels it, so wait until the whole file is indexed.
             SpinWait.SpinUntil(() => lineIndex.IsFinished);

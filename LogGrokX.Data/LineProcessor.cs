@@ -1,108 +1,67 @@
 using System;
 using System.Text;
-using LogGrokX.Data.Monikers;
 
-namespace LogGrokX.Data
+namespace LogGrokX.Data;
+
+public class LineProcessor : ILineDataConsumer
 {
-    public class LineProcessor : ILineDataConsumer
+    private readonly Encoding _encoding;
+    private readonly ParsedBufferConsumer _consumer;
+    private LineBatch? _current;
+    private volatile bool _cancelled;
+
+    public LineProcessor(LogFile file, ParsedBufferConsumer consumer)
     {
-        private const int InitialBufferSize = 64 * 1024;
-        private readonly StringPool _stringPool;
+        _encoding = file.Encoding;
+        _consumer = consumer;
+    }
 
-        private string? _currentString;
+    public void AddLineData(long lineOffset, Span<byte> lineData)
+    {
+        if (_current != null && _current.TryAppend(lineOffset, lineData))
+            return;
 
-        private int _currentOffset;
-        private int _currentBufferLineCount;
-        private long _bufferOffset;
-        private readonly Encoding _encoding;
-        private readonly ILineParser _parser;
-        private readonly int _componentCount;
-        private readonly ParsedBufferConsumer _parsedBufferConsumer;
-        private readonly TimeIndex _timeIndex;
+        Flush();
+        _current = new LineBatch(_encoding, lineOffset, lineData.Length, _consumer.ComponentCount);
+        _current.TryAppend(lineOffset, lineData);
+    }
 
-        public LineProcessor(LogFile logFile,
-            LogMetaInformation metaInformation,
-            ILineParser parser,
-            ParsedBufferConsumer parsedBufferConsumer,
-            StringPool stringPool,
-            TimeIndex timeIndex)
+    public void CompleteAdding(long totalBytesRead, Exception? error = null)
+    {
+        try
         {
-            _encoding = logFile.Encoding;
-            _componentCount = metaInformation.IndexedFieldNumbers.Length;
-            _parsedBufferConsumer = parsedBufferConsumer;
-            _stringPool = stringPool;
-            _timeIndex = timeIndex;
+            Flush();
+        }
+        finally
+        {
+            _consumer.CompleteAdding(totalBytesRead, error);
+        }
+    }
 
-            _parser = parser;
+    public void Cancel()
+    {
+        _cancelled = true;
+        _consumer.Cancel();
+    }
+
+    private void Flush()
+    {
+        if (_current is not { } batch)
+            return;
+
+        _current = null;
+        if (_cancelled)
+        {
+            batch.Dispose();
+            return;
         }
 
-        public void CompleteAdding(long totalBytesRead, Exception? error = null)
+        try
         {
-            try
-            {
-                if (_currentString != null)
-                {
-                    _parsedBufferConsumer.AddParsedBuffer(_bufferOffset, _currentBufferLineCount, _currentString);
-                    _currentString = null;
-                }
-            }
-            finally
-            {
-                _parsedBufferConsumer.CompleteAdding(totalBytesRead, error);
-            }
+            _consumer.Add(batch);
         }
-
-        public unsafe void AddLineData(long lineOffset, Span<byte> lineData)
+        catch (InvalidOperationException) when (_cancelled)
         {
-            var metaSizeChars =
-                LineMetaInformation.GetSizeChars(_componentCount);
-
-            var necessarySpaceChars = metaSizeChars + _encoding.GetMaxCharCount(lineData.Length);
-
-            if (_currentString == null)
-            {
-                _currentString = SwitchToNewBuffer(necessarySpaceChars, lineOffset);
-            }
-            else if (_currentString.Length - _currentOffset < necessarySpaceChars ||
-                     lineOffset - _bufferOffset > int.MaxValue)
-            {
-                _parsedBufferConsumer.AddParsedBuffer(_bufferOffset, _currentBufferLineCount, _currentString);
-                _currentString = SwitchToNewBuffer(necessarySpaceChars, lineOffset);
-            }
-
-            fixed (char* stringPointer = _currentString.AsSpan(_currentOffset))
-            {
-                var decodedStringSpan =
-                    new Span<char>(stringPointer + metaSizeChars, _currentString.Length - _currentOffset);
-                var stringLength = _encoding.GetChars(lineData, decodedStringSpan);
-                var stringFrom = _currentOffset + metaSizeChars;
-
-                var lineMetaInformation =
-                    LineMetaInformation.Get(stringPointer, _componentCount);
-
-                if (_parser.TryParse(_currentString, stringFrom, stringLength,
-                    lineMetaInformation.ParsedLineComponents, out var timeTicks))
-                {
-                    lineMetaInformation.LineOffsetFromBufferStart = checked((int)(lineOffset - _bufferOffset));
-                    _currentOffset += lineMetaInformation.TotalSizeWithPayloadCharsAligned;
-                    _currentBufferLineCount++;
-                    _timeIndex.Add(timeTicks);
-                    return;
-                }
-
-                if (_currentOffset == 0)
-                {
-                    _bufferOffset += lineData.Length;
-                }
-            }
-
-            string SwitchToNewBuffer(int minimumBufferSizeChars, long currentLineOffset)
-            {
-                _currentOffset = 0;
-                _bufferOffset = currentLineOffset;
-                _currentBufferLineCount = 0;
-                return _stringPool.Rent((minimumBufferSizeChars / InitialBufferSize + 1) * InitialBufferSize);
-            }
         }
     }
 }

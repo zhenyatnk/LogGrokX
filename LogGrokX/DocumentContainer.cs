@@ -16,12 +16,6 @@ namespace LogGrokX
 {
     public sealed class DocumentContainer : IDisposable
     {
-        private enum ParserType
-        {
-            Full,
-            OnlyIndexed
-        }
-
         private enum GridViewType
         {
             FilteringGirdViewType,
@@ -57,11 +51,9 @@ namespace LogGrokX
                 r => (file, profile) => new DocumentContainer(r, file, profile), Reuse.Singleton);
 
             root.Register<StringPool>(Reuse.Scoped);
-            root.Register<LogModelFacade>(Reuse.Scoped,
-                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.Full));
+            root.Register<LogModelFacade>(Reuse.Scoped);
             root.Register<Loader>(Reuse.Scoped);
-            root.Register<ILineDataConsumer, LineProcessor>(Reuse.Scoped,
-                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.OnlyIndexed));
+            root.Register<ILineDataConsumer, LineProcessor>(Reuse.Scoped);
             root.Register<ParsedBufferConsumer>(Reuse.Scoped);
             root.RegisterDelegate(c => new LogFile(c.Resolve<Source>().FileName,
                 c.Resolve<LogMetaInformation>().XorMask), Reuse.Scoped);
@@ -79,11 +71,8 @@ namespace LogGrokX
             root.Register<LineProvider>(Reuse.Scoped);
 
             root.RegisterDelegate<ILineParser>(
-                r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>(), true),
-                Reuse.Scoped, serviceKey: ParserType.OnlyIndexed);
-            root.RegisterDelegate<ILineParser>(
                 r => new RegexBasedLineParser(r.Resolve<LogMetaInformation>()),
-                Reuse.Scoped, serviceKey: ParserType.Full);
+                Reuse.Scoped);
 
             root.RegisterDelegate(c => new ColorRuleSet(
                 c.Resolve<Source>().Profile.ColorSettings ?? new Platform.Colors.Configuration.ColorSettings(),
@@ -91,12 +80,9 @@ namespace LogGrokX
             root.RegisterDelegate(c => c.Resolve<ApplicationSettings>()
                 .GetColumnSettings(c.Resolve<LogMetaInformation>().LineRegex), Reuse.Scoped);
             root.Register<LogViewModel>(Reuse.Scoped,
-                made: Parameters.Of
-                    .Type<ILineParser>(serviceKey: ParserType.Full)
-                    .Type<LogGridModel>(serviceKey: GridViewType.FilteringGirdViewType));
+                made: Parameters.Of.Type<LogGridModel>(serviceKey: GridViewType.FilteringGirdViewType));
             root.Register<LogHeaderCollection>(Reuse.Scoped);
-            root.Register<LineViewModelCollectionProvider>(Reuse.Scoped,
-                made: Parameters.Of.Type<ILineParser>(serviceKey: ParserType.Full));
+            root.Register<LineViewModelCollectionProvider>(Reuse.Scoped);
             root.Register<FilterSettings>(Reuse.Scoped);
             root.Register<TimeRangeFilterViewModel>(Reuse.Scoped);
             root.Register<TextViewSharedFoldingState>(Reuse.Scoped);

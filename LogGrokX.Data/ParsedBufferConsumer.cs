@@ -3,141 +3,195 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Threading.Tasks.Dataflow;
 using LogGrokX.Data.Index;
 using LogGrokX.Data.Monikers;
 
-namespace LogGrokX.Data
+namespace LogGrokX.Data;
+
+public sealed class ParsedBufferConsumer : IDisposable
 {
-    public sealed class ParsedBufferConsumer : IDisposable
+    private readonly LineIndex _lineIndex;
+    private readonly Indexer _indexer;
+    private readonly TimeIndex _timeIndex;
+    private readonly StringPool _pool;
+    private readonly Func<ILineParser> _createParser;
+    private readonly ConcurrentBag<ILineParser> _parsers = new();
+    private readonly TransformBlock<LineBatch, LineBatch> _queue;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _consumingTask;
+    private long? _totalBytesRead;
+    private Exception? _loadError;
+    private int _disposed;
+
+    public ParsedBufferConsumer(LineIndex lineIndex, Indexer indexer, LogMetaInformation meta, StringPool pool,
+        TimeIndex timeIndex)
+        : this(lineIndex, indexer, meta, pool, timeIndex, () => new RegexBasedLineParser(meta, true),
+            Math.Clamp(Environment.ProcessorCount - 2, 1, 4))
     {
-        private readonly BlockingCollection<(long startOffset, int lineCount, string buffer)> _queue
-            = new(4);
+    }
 
-        private readonly LineIndex _lineIndex;
-        private readonly Indexer _indexer;
-        private readonly LogMetaInformation _logMetaInformation;
-        private readonly StringPool _stringPool;
-        private readonly TimeIndex _timeIndex;
-        private readonly Task _consumingTask;
-        private long? _totalBytesRead;
-        private Exception? _loadError;
-        private int _disposed;
-
-        public ParsedBufferConsumer(
-            LineIndex lineIndex,
-            Indexer indexer,
-            LogMetaInformation logMetaInformation,
-            StringPool stringPool,
-            TimeIndex timeIndex)
+    internal ParsedBufferConsumer(LineIndex lineIndex, Indexer indexer, LogMetaInformation meta, StringPool pool,
+        TimeIndex timeIndex, Func<ILineParser> createParser, int workers)
+    {
+        _lineIndex = lineIndex;
+        _indexer = indexer;
+        _timeIndex = timeIndex;
+        _pool = pool;
+        _createParser = createParser;
+        _queue = new TransformBlock<LineBatch, LineBatch>(Parse, new ExecutionDataflowBlockOptions
         {
-            _lineIndex = lineIndex;
-            _indexer = indexer;
-            _logMetaInformation = logMetaInformation;
-            _stringPool = stringPool;
-            _timeIndex = timeIndex;
-            _consumingTask = Task.Factory.StartNew(ConsumeBuffers);
+            MaxDegreeOfParallelism = workers,
+            BoundedCapacity = workers + 2,
+            EnsureOrdered = true
+        });
+        try
+        {
+            ComponentCount = meta.IndexedFieldNumbers.Length;
+        }
+        catch (Exception error)
+        {
+            Abort(error);
+            _consumingTask = Task.CompletedTask;
+            return;
         }
 
-        public void AddParsedBuffer(long bufferStartOffset, int lineCount, string parsedBuffer)
+        _consumingTask = ConsumeAsync();
+    }
+
+    internal int ComponentCount { get; }
+
+    internal void Add(LineBatch batch)
+    {
+        try
         {
-            try
-            {
-                _queue.Add((bufferStartOffset, lineCount, parsedBuffer));
-            }
-            catch
-            {
-                _stringPool.Return(parsedBuffer);
-                throw;
-            }
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            if (!_queue.SendAsync(batch).GetAwaiter().GetResult())
+                throw new InvalidOperationException("The indexing queue is closed.");
+        }
+        catch
+        {
+            batch.Dispose();
+            throw;
+        }
+    }
+
+    public void CompleteAdding(long totalBytesRead, Exception? error = null)
+    {
+        _loadError = error;
+        _totalBytesRead = totalBytesRead;
+        _queue.Complete();
+    }
+
+    internal void Cancel()
+    {
+        _stop.Cancel();
+        _queue.Complete();
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        _queue.Complete();
+        try
+        {
+            _consumingTask.GetAwaiter().GetResult();
+        }
+        finally
+        {
+            _stop.Dispose();
+        }
+    }
+
+    private LineBatch Parse(LineBatch batch)
+    {
+        // Faulting the block would discard queued pooled buffers. Return failures in order instead.
+        try
+        {
+            _stop.Token.ThrowIfCancellationRequested();
+            if (!_parsers.TryTake(out var parser))
+                parser = _createParser();
+
+            batch.Parse(parser, _pool, _stop.Token);
+            _parsers.Add(parser);
+        }
+        catch (Exception error)
+        {
+            batch.Error = error;
         }
 
-        public void CompleteAdding(long totalBytesRead, Exception? error = null)
+        return batch;
+    }
+
+    private async Task ConsumeAsync()
+    {
+        long lastOffset = 0;
+        long parsedEnd = 0;
+        try
         {
-            _loadError = error;
-            _totalBytesRead = totalBytesRead;
-            _queue.CompleteAdding();
-        }
-
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
-                return;
-
-            _queue.CompleteAdding();
-            try
+            await foreach (var batch in _queue.ReceiveAllAsync().ConfigureAwait(false))
             {
-                _consumingTask.GetAwaiter().GetResult();
-            }
-            catch (Exception exception)
-            {
-                Trace.TraceError($"Indexing failed: {exception}");
-            }
-            finally
-            {
-                while (_queue.TryTake(out var pending))
-                    _stringPool.Return(pending.buffer);
-                _queue.Dispose();
-            }
-        }
-
-        private void ConsumeBuffers()
-        {
-            try
-            {
-                ConsumeBuffersCore();
-            }
-            catch (Exception exception)
-            {
-                _timeIndex.Truncate(_lineIndex.Count);
-                _lineIndex.Abort(exception);
-                throw;
-            }
-            finally
-            {
-                _queue.CompleteAdding();
-                while (_queue.TryTake(out var pending))
-                    _stringPool.Return(pending.buffer);
-            }
-        }
-
-        private unsafe void ConsumeBuffersCore()
-        {
-            long lineOffsetFromBufferStart = 0;
-
-            var componentsCount = _logMetaInformation.IndexedFieldNumbers.Length;
-
-#pragma warning disable CS8619
-            foreach (var (bufferStartOffset, lineCount, buffer) in _queue.GetConsumingEnumerable())
-#pragma warning restore CS8619
-            {
-                try
+                using (batch)
                 {
-                    var metaOffset = 0;
-                    fixed (char* start = buffer)
-                    {
-                        for (int idx = 0; idx < lineCount; idx++)
-                        {
-                            var lineMetaInformation = LineMetaInformation.Get(start + metaOffset, componentsCount);
-                            lineOffsetFromBufferStart = bufferStartOffset +
-                                                            lineMetaInformation.LineOffsetFromBufferStart;
-                            var lineNum = _lineIndex.Add(lineOffsetFromBufferStart);
+                    if (_stop.IsCancellationRequested)
+                        break;
 
-                            var indexKey = new IndexKey(buffer, metaOffset, componentsCount);
-                            _indexer.Add(indexKey, lineNum);
-                            metaOffset += lineMetaInformation.TotalSizeWithPayloadCharsAligned;
-                        }
+                    Publish(batch, ref lastOffset);
+                    parsedEnd = batch.ParsedEnd;
+                    if (batch.Error is { } error)
+                    {
+                        Cancel();
+                        _lineIndex.Finish(parsedEnd - lastOffset, error);
+                        Trace.TraceError($"Parsing failed: {error}");
+                        return;
                     }
                 }
-                finally
-                {
-                    _stringPool.Return(buffer);
-                }
             }
 
-            if (_totalBytesRead is { } fileSize)
+            if (!_stop.IsCancellationRequested && _totalBytesRead is { } size)
+                _lineIndex.Finish(size - lastOffset, _loadError);
+            else
+                _lineIndex.Finish(parsedEnd - lastOffset, new OperationCanceledException());
+        }
+        catch (Exception error)
+        {
+            Abort(error);
+        }
+        finally
+        {
+            if (_stop.IsCancellationRequested)
             {
-                _lineIndex.Finish(fileSize - lineOffsetFromBufferStart, _loadError);
+                await foreach (var pending in _queue.ReceiveAllAsync().ConfigureAwait(false))
+                    pending.Dispose();
             }
         }
+    }
+
+    private unsafe void Publish(LineBatch batch, ref long lastOffset)
+    {
+        var offset = 0;
+        fixed (char* buffer = batch.Buffer)
+        {
+            for (var i = 0; i < batch.ParsedCount; i++)
+            {
+                var meta = LineMetaInformation.Get(buffer + offset, ComponentCount);
+                lastOffset = batch.StartOffset + meta.LineOffsetFromBufferStart;
+                var lineNumber = _lineIndex.Add(lastOffset);
+                _timeIndex.Add(batch.GetTicks(i));
+                _indexer.Add(new IndexKey(batch.Buffer, offset, ComponentCount), lineNumber);
+                offset += meta.TotalSizeWithPayloadCharsAligned;
+            }
+        }
+    }
+
+    private void Abort(Exception error)
+    {
+        Cancel();
+        _timeIndex.Truncate(_lineIndex.Count);
+        _lineIndex.Abort(error);
+        if (error is not OperationCanceledException)
+            Trace.TraceError($"Indexing failed: {error}");
     }
 }

@@ -30,6 +30,7 @@ namespace LogGrokX.Data
             _loadingTask = Task.Run(() =>
             {
                 long bytesProcessed = 0;
+                using var registration = cancellationToken.Register(lineProcessor.Cancel);
                 Exception? error = null;
                 try
                 {
