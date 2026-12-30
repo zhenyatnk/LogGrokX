@@ -44,4 +44,6 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: LogGrokX-build-${{ github.run_number }}
-        path: ${{ github.workspace }}/bin/Release/**/*
+        path: |
+          ${{ github.workspace }}/bin/Release/**/*
+          !${{ github.workspace }}/bin/Release/Benchmarks/**
