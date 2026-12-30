@@ -52,6 +52,10 @@ namespace LogGrokX.Settings
                     SettingsTabs.SelectedItem = ViewTab;
                     FocusLater(() => FocusTextBox(BigLineSizeBox));
                     break;
+                case SettingsField.CollapseToLines:
+                    SettingsTabs.SelectedItem = ViewTab;
+                    FocusLater(() => FocusTextBox(CollapseToLinesBox));
+                    break;
                 case SettingsField.MaxDumpsCount:
                     SettingsTabs.SelectedItem = DebugTab;
                     FocusLater(() => FocusTextBox(MaxDumpsCountBox));

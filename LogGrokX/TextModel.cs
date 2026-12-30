@@ -12,7 +12,7 @@ namespace LogGrokX;
 
 public class TextModel : IReadOnlyList<StringRange>
 {
-    private const int CollapseToLines = 20;
+    private const int DefaultCollapseToLines = 20;
 
     private readonly List<StringRange>? _textLines;
     private readonly StringRange? _sourceText;
@@ -20,6 +20,7 @@ public class TextModel : IReadOnlyList<StringRange>
     // Only a reference is kept; lines are re-tokenized on demand to avoid extra memory.
     private readonly string? _plainSource;
     private readonly Dictionary<int, StringRange>? _substitutions;
+    private Dictionary<int, StringRange>? _previewSubstitutions;
     private readonly string? _originalStructuredSource;
     private string? _formattedStructuredText;
     private List<(int start, int length, StructuredTextKind kind)>? _originalStructuredRanges;
@@ -31,6 +32,8 @@ public class TextModel : IReadOnlyList<StringRange>
     private IReadOnlyList<(int start, int length, bool isWildcard)>? _originalHighlightRanges;
 
     public int UniqueId { get; }
+
+    internal int CollapseLimit { get; }
 
     public List<(int start, int length)>? CollapsibleRanges { get; }
 
@@ -87,6 +90,8 @@ public class TextModel : IReadOnlyList<StringRange>
         if (_textLines is not { } textLines || CollapsibleRanges is not { } collapsibleRanges)
             throw new InvalidOperationException();
 
+        if (_previewSubstitutions?.TryGetValue(index, out var previewSubstitution) ?? false)
+            return LimitPreview(previewSubstitution, maxLength);
         if (_substitutions?.TryGetValue(index, out var substitution) ?? false)
             return LimitPreview(substitution, maxLength);
         if (_collapsedTextCache?.TryGetValue(index, out var cached) ?? false)
@@ -124,7 +129,8 @@ public class TextModel : IReadOnlyList<StringRange>
         text = null;
         if (_originalStructuredSource == null || _formattedStructuredText == null ||
             _originalStructuredRanges == null || _formattedStructuredRanges == null || _textLines == null ||
-            start < 0 || length <= 0)
+            start < 0 || length <= 0 ||
+            isCollapsed && (_previewSubstitutions?.ContainsKey(lineIndex) ?? false))
             return false;
 
         int formattedStart;
@@ -194,7 +200,8 @@ public class TextModel : IReadOnlyList<StringRange>
     {
         if (_originalStructuredSource == null || _formattedStructuredText == null ||
             _originalStructuredRanges == null || _formattedStructuredRanges == null || _textLines == null ||
-            (uint)lineIndex >= (uint)_textLines.Count)
+            (uint)lineIndex >= (uint)_textLines.Count ||
+            isCollapsed && (_previewSubstitutions?.ContainsKey(lineIndex) ?? false))
             return Array.Empty<(int start, int length, bool isWildcard)>();
 
         if (!ReferenceEquals(regex, _highlightRegex))
@@ -384,13 +391,17 @@ public class TextModel : IReadOnlyList<StringRange>
 
     internal TextModel(int uniqueId, string source, bool enableOriginalTextSearch, TextOptions viewSettings)
     {
+        var collapseLimit = viewSettings.CollapseToLines > 0
+            ? viewSettings.CollapseToLines
+            : DefaultCollapseToLines;
+        CollapseLimit = collapseLimit;
         UniqueId = uniqueId;
         var structuredRanges = TextOperations.GetStructuredRanges(source);
         if (structuredRanges.Count != 0)
         {
             if (enableOriginalTextSearch)
                 _originalStructuredSource = source;
-            (_textLines, CollapsibleRanges) = GetStructuredProperties(source, structuredRanges);
+            (_textLines, CollapsibleRanges) = GetStructuredProperties(source, structuredRanges, collapseLimit);
             return;
         }
 
@@ -412,24 +423,28 @@ public class TextModel : IReadOnlyList<StringRange>
                 _textLines = textLines;
             }
 
-            if (sourceLineCount > CollapseToLines + 1)
+            if (sourceLineCount - 1 > collapseLimit)
             {
-                var linesToCollapse = textLines.Count - CollapseToLines;
-                CollapsibleRanges = new List<(int start, int length)>
+                var linesToCollapse = textLines.Count - collapseLimit;
+                if (linesToCollapse > 0)
                 {
-                    (CollapseToLines, linesToCollapse)
-                };
+                    CollapsibleRanges = new List<(int start, int length)>
+                    {
+                        (collapseLimit, linesToCollapse)
+                    };
 
-                _substitutions = new Dictionary<int, StringRange>()
-                {
-                    { CollapseToLines, StringRange.FromString(Localization.Strings.Format("MoreLines", linesToCollapse)) }
-                };
+                    _substitutions = new Dictionary<int, StringRange>()
+                    {
+                        { collapseLimit, StringRange.FromString(Localization.Strings.Format("MoreLines", linesToCollapse)) }
+                    };
+                }
             }
         }
     }
 
     private (List<StringRange> textLines, List<(int start, int length)> collapsibleRanges)
-        GetStructuredProperties(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges)
+        GetStructuredProperties(string source, List<(int start, int length, StructuredTextKind kind)> structuredRanges,
+            int collapseLimit)
     {
         var (text, formattedRanges) = TextOperations.FormatInlineStructured(source, structuredRanges,
             out var embeddedXmlRanges);
@@ -439,7 +454,95 @@ public class TextModel : IReadOnlyList<StringRange>
             _originalStructuredRanges = structuredRanges;
             _formattedStructuredRanges = formattedRanges;
         }
-        return GetCollapsibleRanges(text, formattedRanges, embeddedXmlRanges);
+        var (lines, ranges) = GetCollapsibleRanges(text, formattedRanges, embeddedXmlRanges);
+        if (structuredRanges.Count > 1)
+            AddStructuredTail(lines, formattedRanges, ranges, collapseLimit);
+        return (lines, ranges);
+    }
+
+    private void AddStructuredTail(List<StringRange> lines,
+        List<(int start, int length, StructuredTextKind kind)> formattedRanges,
+        List<(int start, int length)> ranges, int collapseLimit)
+    {
+        var lineCount = lines.Count;
+        if (lineCount - 1 <= collapseLimit)
+            return;
+
+        var hiddenIntervals = ranges
+            .Where(range => range.length > 1)
+            .Select(range => (start: range.start + 1, end: range.start + range.length - 1))
+            .OrderBy(interval => interval.start)
+            .ToList();
+        var mergedHidden = new List<(int start, int end)>();
+        foreach (var interval in hiddenIntervals)
+        {
+            if (mergedHidden.Count > 0 && interval.start <= mergedHidden[^1].end + 1)
+            {
+                var last = mergedHidden[^1];
+                mergedHidden[^1] = (last.start, Math.Max(last.end, interval.end));
+            }
+            else
+            {
+                mergedHidden.Add(interval);
+            }
+        }
+
+        var hiddenCount = mergedHidden.Sum(interval => interval.end - interval.start + 1);
+        var visibleCount = lineCount - hiddenCount;
+        if (visibleCount - 1 <= collapseLimit)
+            return;
+
+        int GetLineNumber(int position)
+        {
+            var found = lines.BinarySearch(position, static (range, p) => range.Start.CompareTo(p));
+            return found >= 0 ? found : ~found - 1;
+        }
+
+        var tailStart = -1;
+        var hiddenIndex = 0;
+        var hiddenBeforePrevious = 0;
+        foreach (var (start, _, _) in formattedRanges)
+        {
+            var startLine = GetLineNumber(start);
+            while (hiddenIndex < mergedHidden.Count && mergedHidden[hiddenIndex].end < startLine)
+            {
+                var (hiddenStart, hiddenEnd) = mergedHidden[hiddenIndex];
+                hiddenBeforePrevious += hiddenEnd - hiddenStart + 1;
+                hiddenIndex++;
+            }
+
+            var hiddenBefore = hiddenBeforePrevious;
+            if (hiddenIndex < mergedHidden.Count && mergedHidden[hiddenIndex].start < startLine)
+                hiddenBefore += Math.Min(startLine, mergedHidden[hiddenIndex].end + 1) -
+                                mergedHidden[hiddenIndex].start;
+            var visiblePosition = startLine - hiddenBefore;
+            if (visiblePosition >= collapseLimit)
+            {
+                tailStart = startLine;
+                break;
+            }
+        }
+
+        if (tailStart < 0)
+            return;
+        var tailLength = lineCount - tailStart;
+        if (tailLength < 2)
+            return;
+
+        var existingIndex = ranges.FindIndex(range => range.start == tailStart);
+        if (existingIndex >= 0)
+        {
+            if (ranges[existingIndex].length > tailLength)
+                return;
+            ranges[existingIndex] = (tailStart, tailLength);
+        }
+        else
+        {
+            ranges.Add((tailStart, tailLength));
+        }
+
+        _previewSubstitutions ??= new Dictionary<int, StringRange>();
+        _previewSubstitutions[tailStart] = StringRange.FromString(Localization.Strings.Format("MoreLines", tailLength));
     }
 
     private static readonly SearchValues<char> StructuredScanChars = SearchValues.Create("{}[]\"/");

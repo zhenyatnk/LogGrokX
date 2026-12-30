@@ -17,7 +17,7 @@
   `SettingsSnapshot` → `SettingsMonitor` → `DisplaySettingsMonitor` → `TextModel`) и
   применяется без переоткрытия файлов, включая горячую перезагрузку `appsettings.yaml`.
 - Поле на вкладке View окна настроек (рядом с настройками «большой строки»), с валидацией
-  (0 и отрицательные — ошибка), автофиксом к 20 и локализацией во всех 9 resx.
+  (0 и отрицательные — ошибка), автофиксом к 20 и локализацией во всех 8 resx.
 - Лимит применяется к plain-записям (порог по исходным строкам, как сейчас) и к
   JSONL-записям из нескольких JSON-значений (порог по строкам, видимым в свёрнутом
   по умолчанию виде): значения за пределами порога скрываются целиком за маркером
@@ -52,10 +52,11 @@
   `Settings/ViewSettingsViewModel.cs`, `Settings/SettingsProblem.cs`,
   `Settings/SettingsWindow.xaml` (+ `.xaml.cs`),
   `Settings/ProfileYamlConfigurationSource.cs`, бандл `appsettings.yaml`
-  (копируется как `appsettings.defaults.yaml`), `Localization/Strings*.resx` ×9.
-  `TextView`/`CollapsibleRegionsMachine`/`TextViewSharedFoldingState` правок не требуют:
-  хвост — обычный collapsible-диапазон, дефолт «всё свёрнуто» сворачивает его
-  автоматически.
+  (копируется как `appsettings.defaults.yaml`), `Localization/Strings*.resx` ×8.
+  `CollapsibleRegionsMachine` правок не требует: хвост — обычный collapsible-диапазон,
+  дефолт «всё свёрнуто» сворачивает его автоматически. `TextView` и
+  `TextViewSharedFoldingState` сбрасывают сохранённое состояние раскрытия при смене
+  порога, чтобы старое состояние не возвращалось при обратной смене значения.
 - Тесты (LogGrokX.Tests): `TextModelTests` (plain и JSONL-кейсы), `FoldingStateSharingTests`,
   `DecodedValuesTests`, `SettingsAutoFixTests`, `WindowTests`, `SettingsMonitorTests`,
   `ProfileSettingsTests`, `YamlSettingsFileTests`, `LocalizationTests`.

@@ -23,6 +23,8 @@ public class TextViewSharedFoldingState
 
     internal int StoredCount => _collapsedLineIndicesByUniqueId.Count;
 
+    internal void RemoveState(int id) => _collapsedLineIndicesByUniqueId.Remove(id);
+
     public void CollapseAll() => SetDefaultSettingsFactoryAndReset(CreateSettingsForAllCollapsed);
 
     public void ExpandAll() => SetDefaultSettingsFactoryAndReset(CreateSettingsForAllExpanded);

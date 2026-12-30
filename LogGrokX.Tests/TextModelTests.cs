@@ -636,5 +636,276 @@ namespace LogGrokX.Tests
             Assert.IsNull(model.CollapsibleRanges);
             Assert.AreEqual("List<int> a < b", model.GetDisplayedText(null));
         }
+
+        [TestMethod]
+        public void PlainTailUsesConfiguredLimit()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}"));
+            var model = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+
+            CollectionAssert.AreEqual(new List<(int start, int length)> { (5, 25) }, model.CollapsibleRanges);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", 25),
+                model.GetCollapsedTextPreview(5, 100).ToString());
+        }
+
+        [TestMethod]
+        public void PlainRecordWithLimitPlusOneSourceLinesDoesNotCollapse()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 6).Select(i => $"line {i}"));
+            var model = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+
+            Assert.IsNull(model.CollapsibleRanges);
+        }
+
+        [TestMethod]
+        [DataRow(int.MaxValue)]
+        [DataRow(50)]
+        public void PlainTailNeverCollapsesAtOrAboveRecordLength(int limit)
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 50).Select(i => $"line {i}"));
+            var model = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, limit));
+
+            Assert.IsNull(model.CollapsibleRanges);
+        }
+
+        [TestMethod]
+        public void DefaultTextOptionsCollapsesPlainTextAtTwenty()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}"));
+            var model = new TextModel(1, source, false, default(TextOptions));
+
+            CollectionAssert.AreEqual(new List<(int start, int length)> { (20, 10) }, model.CollapsibleRanges);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", 10),
+                model.GetCollapsedTextPreview(20, 100).ToString());
+        }
+
+        [TestMethod]
+        public void WrappedPlainTailCountsSourceLinesForThresholdAndVisualLinesForDisplay()
+        {
+            var options = new TextOptions(ViewSettings.ViewBigLine.Break, 10, 5);
+            var sixSourceLines = new string('x', 25) + "\n" + string.Join("\n", Enumerable.Range(0, 5).Select(i => $"line {i}"));
+            var noCollapse = new TextModel(1, sixSourceLines, false, options);
+            Assert.IsNull(noCollapse.CollapsibleRanges);
+            Assert.IsTrue(noCollapse.Count > 6);
+
+            var sevenSourceLines = sixSourceLines + "\nline 5";
+            var model = new TextModel(1, sevenSourceLines, false, options);
+            Assert.IsTrue(model.Count > 7);
+            var range = model.CollapsibleRanges!.Single();
+            Assert.AreEqual(5, range.start);
+            Assert.AreEqual(model.Count - 5, range.length);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", model.Count - 5),
+                model.GetCollapsedTextPreview(range.start, 100).ToString());
+        }
+
+        [TestMethod]
+        public void JsonlTailStartsAtValueBoundaryAndShowsLimitVisibleLines()
+        {
+            var source = Jsonl(50);
+            var options = new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 20);
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, options);
+            var expected = ExpectedTail(structural, 20);
+
+            Assert.AreEqual(20, expected.VisiblePosition);
+            var tail = model.CollapsibleRanges!.Where(range => range.start == expected.Start).ToList();
+            Assert.AreEqual(1, tail.Count);
+            Assert.AreEqual(model.Count - expected.Start, tail[0].length);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", model.Count - expected.Start),
+                model.GetCollapsedTextPreview(expected.Start, 100).ToString());
+            Assert.AreEqual(21, CountVisibleDefaultCollapsed(model));
+        }
+
+        [TestMethod]
+        public void JsonlTailSkipsToNextValueWhenLimitFallsOnPlainLine()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 10).Select(i =>
+                i == 0 ? "{\"v0\":0}" : $"plain {i - 1}\n{{\"v{i}\":{i}}}"));
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 1));
+            var expected = ExpectedTail(structural, 1);
+
+            Assert.IsTrue(expected.VisiblePosition > 1, $"{expected.VisiblePosition}");
+            Assert.AreEqual(FragmentStartLines(structural)[1], expected.Start);
+            var tail = model.CollapsibleRanges!.Where(range => range.start == expected.Start).ToList();
+            Assert.AreEqual(1, tail.Count);
+            Assert.AreEqual(model.Count - expected.Start, tail[0].length);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", model.Count - expected.Start),
+                model.GetCollapsedTextPreview(expected.Start, 100).ToString());
+            Assert.AreEqual(expected.VisiblePosition + 1, CountVisibleDefaultCollapsed(model));
+        }
+
+        [TestMethod]
+        public void JsonlRecordWithLimitPlusOneVisibleLinesHasNoTail()
+        {
+            var source = Jsonl(3);
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 2));
+
+            Assert.AreEqual(3, CountVisibleDefaultCollapsed(structural));
+            CollectionAssert.AreEquivalent(structural.CollapsibleRanges, model.CollapsibleRanges);
+        }
+
+        [TestMethod]
+        public void SingleLargeJsonDoesNotGetTailAndExpandsFully()
+        {
+            var source = "{" + string.Join(",", Enumerable.Range(0, 100).Select(i => $"\"k{i}\":{i}")) + "}";
+            var options = new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 1);
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, options);
+
+            Assert.IsTrue(model.Count > 100);
+            CollectionAssert.AreEquivalent(structural.CollapsibleRanges, model.CollapsibleRanges);
+            StringAssert.Contains(model.GetDisplayedText(null), "\"k99\": 99");
+            Assert.IsFalse(model.CollapsibleRanges!.Any(range =>
+                model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+        }
+
+        [TestMethod]
+        public void SingleMinifiedJsonDoesNotGetTailAndExpandsFully()
+        {
+            var source = "{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":1}}}},\"arr\":[1,2,3,4]}";
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 1));
+
+            CollectionAssert.AreEquivalent(structural.CollapsibleRanges, model.CollapsibleRanges);
+            var displayed = model.GetDisplayedText(null);
+            StringAssert.Contains(displayed, "\"e\": 1");
+            StringAssert.Contains(displayed, "4");
+            Assert.IsFalse(model.CollapsibleRanges!.Any(range =>
+                model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+        }
+
+        [TestMethod]
+        public void SingleXmlFragmentDoesNotGetTail()
+        {
+            var source = "<root>" + string.Concat(Enumerable.Range(0, 40).Select(i => $"<item>{i}</item>")) + "</root>";
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 1));
+
+            Assert.IsTrue(model.Count > 40);
+            CollectionAssert.AreEquivalent(structural.CollapsibleRanges, model.CollapsibleRanges);
+        }
+
+        [TestMethod]
+        public void JsonlCollapsedTailAndExpandedHiddenLinesDontMapMarkerToHiddenText()
+        {
+            var source = Jsonl(30);
+            var model = new TextModel(1, source, true, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+            var tailStart = model.CollapsibleRanges!.Single(range =>
+                range.start + range.length == model.Count &&
+                model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")).start;
+            var preview = model.GetCollapsedTextPreview(tailStart, 100).ToString();
+            Assert.IsFalse(model.TryGetOriginalText(tailStart, 0, preview.Length, true, out _));
+            Assert.IsEmpty(model.GetOriginalHighlightRanges(tailStart, true, new Regex(Regex.Escape("\"v29\":29"))));
+
+            var expandedLine = Enumerable.Range(0, model.Count).Single(i =>
+                model[i].ToString().Contains("\"v29\": 29", StringComparison.Ordinal));
+            var expandedText = model[expandedLine].ToString();
+            const string displayedTerm = "\"v29\": 29";
+            var start = expandedText.IndexOf(displayedTerm, StringComparison.Ordinal);
+            Assert.IsTrue(model.TryGetOriginalText(expandedLine, start, displayedTerm.Length, false, out var original));
+            Assert.AreEqual("\"v29\":29", original);
+            var highlights = model.GetOriginalHighlightRanges(expandedLine, false, new Regex(Regex.Escape("\"v29\":29")));
+            Assert.IsTrue(highlights.Any(range => range.start == start && range.length == displayedTerm.Length));
+        }
+
+        [TestMethod]
+        public void JsonlTailMarkerIsSetWhenBoundaryFragmentRangeMatchesTailLength()
+        {
+            var source = string.Join("\n",
+                "{\"a\":1}", "plain 1", "plain 2", "{\"b\":{\"c\":[1,2]}}");
+            var structural = new TextModel(1, source, false,
+                new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 1));
+            var tail = model.CollapsibleRanges!.Single(range =>
+                model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>"));
+            var structuralRange = structural.CollapsibleRanges!.Single(range => range.start == tail.start);
+            Assert.AreEqual(structural.Count - tail.start, structuralRange.length);
+            Assert.AreEqual(tail.length, structuralRange.length);
+            Assert.AreEqual(LogGrokX.Localization.Strings.Format("MoreLines", tail.length),
+                model.GetCollapsedTextPreview(tail.start, 100).ToString());
+            StringAssert.Contains(model.GetCollapsedTextSubstitution(tail.start).ToString(), "\"b\": {");
+        }
+
+        [TestMethod]
+        public void JsonlTailReplacesBoundaryValueOuterRangeAndKeepsInnerRanges()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 10).Select(i => $"{{\"items\":[{i}, {i + 1}]}}"));
+            var options = new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 2);
+            var structural = new TextModel(1, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+            var model = new TextModel(2, source, false, options);
+            var expected = ExpectedTail(structural, 2);
+            var boundaryStart = expected.Start;
+            var outer = structural.CollapsibleRanges!.Where(range => range.start == boundaryStart).ToList();
+            Assert.AreEqual(1, outer.Count);
+            Assert.IsTrue(outer[0].length < model.Count - boundaryStart);
+
+            var atStart = model.CollapsibleRanges!.Where(range => range.start == boundaryStart).ToList();
+            Assert.AreEqual(1, atStart.Count);
+            Assert.AreEqual(model.Count - boundaryStart, atStart[0].length);
+            var inner = model.CollapsibleRanges!
+                .Where(range => range.start > boundaryStart && range.start + range.length <= model.Count)
+                .OrderBy(range => range.start)
+                .ToList();
+            Assert.IsTrue(inner.Count > 0);
+            var innerRange = inner[0];
+            Assert.IsTrue(model.GetCollapsedTextPreview(innerRange.start, 100).Length > 0);
+            var expandedTail = model.GetDisplayedText(new HashSet<int> { innerRange.start });
+            StringAssert.Contains(expandedTail, "\"items\"");
+        }
+
+        [TestMethod]
+        public void CollapsedTailCopyContainsHiddenValuesWithoutMarkerForPlainAndJsonl()
+        {
+            var jsonlModel = new TextModel(1, Jsonl(20), false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 3));
+            var jsonlCollapsed = jsonlModel.CollapsibleRanges!.Select(range => range.start).ToHashSet();
+            var jsonlDisplayed = jsonlModel.GetDisplayedText(jsonlCollapsed);
+            StringAssert.Contains(jsonlDisplayed, "\"v19\": 19");
+            Assert.IsFalse(jsonlDisplayed.Contains(">>>"), jsonlDisplayed);
+            Assert.IsFalse(jsonlDisplayed.Contains(LogGrokX.Localization.Strings.Get("MoreLines").Split('{')[0].Trim()),
+                jsonlDisplayed);
+
+            var plainModel = new TextModel(2, string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}")),
+                false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+            var plainCollapsed = plainModel.CollapsibleRanges!.Select(range => range.start).ToHashSet();
+            var plainDisplayed = plainModel.GetDisplayedText(plainCollapsed);
+            StringAssert.Contains(plainDisplayed, "line 29");
+            Assert.IsFalse(plainDisplayed.Contains(">>>"), plainDisplayed);
+        }
+
+        private static string Jsonl(int count) =>
+            string.Join("\n", Enumerable.Range(0, count).Select(i => $"{{\"v{i}\":{i}}}"));
+
+        private static int[] FragmentStartLines(TextModel model) =>
+            Enumerable.Range(0, model.Count)
+                .Where(i => model[i].ToString().TrimStart().StartsWith('{'))
+                .ToArray();
+
+        private static (int Start, int VisiblePosition) ExpectedTail(TextModel structural, int limit)
+        {
+            var hidden = new bool[structural.Count];
+            foreach (var (start, length) in structural.CollapsibleRanges ?? new List<(int start, int length)>())
+                for (var i = start + 1; i < Math.Min(start + length, structural.Count); i++)
+                    hidden[i] = true;
+            var visiblePositions = new Dictionary<int, int>();
+            var position = 0;
+            for (var line = 0; line < structural.Count; line++)
+                if (!hidden[line])
+                    visiblePositions[line] = position++;
+            foreach (var start in FragmentStartLines(structural))
+                if (visiblePositions[start] >= limit)
+                    return (start, visiblePositions[start]);
+            return (-1, -1);
+        }
+
+        private static int CountVisibleDefaultCollapsed(TextModel model)
+        {
+            var hidden = new bool[model.Count];
+            foreach (var (start, length) in model.CollapsibleRanges ?? new List<(int start, int length)>())
+                for (var i = start + 1; i < Math.Min(start + length, model.Count); i++)
+                    hidden[i] = true;
+            return hidden.Count(isHidden => !isHidden);
+        }
     }
 }

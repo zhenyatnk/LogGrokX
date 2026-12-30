@@ -87,7 +87,7 @@
    (= XAML `Tag` = switch фокуса), `SettingsWindow.xaml` (новая строка Grid
    после BigLineSize), бандл `LogGrokX/appsettings.yaml`, ключи
    `CollapseToLines` / `CollapseToLinesInvalid` / `FixCollapseToLines`
-   в 9 resx. Альтернативы: «только YAML без UI» — настройка недоступна
+   в 8 resx. Альтернативы: «только YAML без UI» — настройка недоступна
    пользователю; «порог в `LogFormat`» — новый канал прокидки, больше правок.
 
 2. **Позиционный параметр `TextOptions` с default 20 в конструкторе.**
@@ -151,11 +151,14 @@
     `CollapsibleRanges`, поэтому дефолтный фолдинг сворачивает его вместе с
     остальными; `CollapseAll`/`ExpandAll`/`ResetAllToDefault` и общее
     состояние фолдинга по `UniqueId` работают без правок
-    `TextView`/`CollapsibleRegionsMachine`/`TextViewSharedFoldingState`.
+    `CollapsibleRegionsMachine`. `TextView` при смене порога удаляет старую
+    запись из `TextViewSharedFoldingState`, поэтому состояние не возвращается
+    и при смене порога обратно.
 
 11. **Состояние фолдинга при смене порога не переносится (risk-accept).**
     Запись фолдинга привязана к номеру строки; смена порога сдвигает
-    `tailStart` — запись отображается свёрнутой по новому порогу.
+    `tailStart` — запись отображается свёрнутой по новому порогу, а старое
+    состояние для прежнего порога удаляется.
 
 12. **UI: новая строка Grid на вкладке View после `BigLineSize`** со сдвигом
     последующих строк; фокус на бокс по `SettingsField.CollapseToLines`.
@@ -191,7 +194,7 @@
   порог 50 000); при неприемлемой высоте — принять.
 - [Сдвиг Grid-строк в `SettingsWindow.xaml`] → ручная проверка всех полей
   вкладки после сдвига.
-- [Забытые переводы в 8 локализованных resx] → `LocalizationTests`.
+- [Забытые переводы в 7 локализованных resx] → `LocalizationTests`.
 
 ## Migration Plan
 
@@ -213,3 +216,22 @@
   принять или вынести оптимизацию отдельно — не блокирует задачу.
 - Режим «не сворачивать» (явная семантика вместо `int.MaxValue`): возможное
   отдельное изменение.
+
+## Verification results
+
+Spike (50 000-line records, `ViewSettings.ViewBigLine = Break`, `BigLineSize = 9728`, threshold 50 000, Release):
+
+- plain: `TextModel` build 81 ms, `Count = 50 000`, no tail; `TextView` measure/arrange 1.88 s, desired height 563 086 DIP, 133 MB allocated.
+- single JSON array (`[...50 000 numbers...]`): build 33 ms, `Count = 50 002`, only structural ranges, no tail; layout 0.33 s, desired height 563 108 DIP, 103 MB.
+- JSONL (50 000 values): build 266 ms, `Count = 150 000`, 50 000 structural ranges, no tail at threshold 50 000; layout 0.93 s, desired height 1 689 258 DIP.
+
+Accepted limitation: with a very large threshold a single grid cell can become hundreds of thousands of DIP tall and its first layout takes ~1–2 s; this is inherent to showing that many lines in one record and is acceptable for the opt-in extreme case (`int.MaxValue` means never collapse). Default 20 keeps rows bounded.
+
+`StructuredTextBenchmark` (`ShortRun`, same machine, baseline `HEAD` vs change): allocations are identical within noise (e.g. `CreateTextModel` ItemCount=5000: 11 971 172 B vs 11 972 069 B); means are dominated by short-run noise (17.0 ms vs 22.8 ms for ItemCount=5000, 298 µs vs 276 µs for ItemCount=100). No regression observed: for a single fragment `AddStructuredTail` is skipped, and its only change on that path is one branch plus `UniqueId` normalization.
+
+Manual/automated scenario check:
+- threshold change reaches an already-open `LinePartViewModel` and rebuilds its `TextModel` (`LiveSettingsRefreshTests.PartFollowsCollapseToLinesChangesWithoutReopening`); settings save/hot reload and invalid-value fallback are covered by `ProfileSettingsTests`, `YamlSettingsFileTests`, `SettingsMonitorTests`;
+- JSONL tail/default folding/collapse-all/expand-all/reset-all are covered by `FoldingStateSharingTests` and `TextModelTests`; single JSON/XML independence by `TextModelTests`/`DecodedValuesTests`;
+- copy of collapsed tail contains hidden text without `More lines` for plain, JSONL and value-mapped cells (`TextModelTests`, `ValueMappingTests`);
+- collapsed JSONL tail shows the marker line; `TryGetOriginalText` / `GetOriginalHighlightRanges` do not map marker offsets to hidden text (same observable search behavior as a plain tail: matches in the hidden tail are highlighted after expansion), while expanded hidden lines map original text and highlights (`TextModelTests.JsonlCollapsedTailAndExpandedHiddenLinesDontMapMarkerToHiddenText`);
+- decoded Base64/HEX JSONL gets the tail after BIN toggle (`DecodedValuesTests`); View tab rows 0–14 are sequential after the Grid shift and focus navigation is covered by `WindowTests`.

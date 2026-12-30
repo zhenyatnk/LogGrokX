@@ -200,6 +200,65 @@ namespace LogGrokX.Tests
             });
         }
 
+        [TestMethod]
+        public void JsonlTailIsPartOfSharedFoldingState()
+        {
+            RunOnSta(() =>
+            {
+                var source = string.Join("\n", Enumerable.Range(0, 8).Select(i => $"{{\"v{i}\":{i}}}"));
+                var model = new TextModel(42, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 2));
+                var tail = model.CollapsibleRanges!.Last(range => range.start + range.length == model.Count);
+                var state = new TextViewSharedFoldingState();
+                var view = new TextView();
+                TextView.SetSharedFoldingState(view, state);
+                view.TextModel = model;
+
+                var defaults = state.GetDefaultSettings(model.CollapsibleRanges!, model.Count);
+                Assert.IsTrue(defaults.Contains(tail.start));
+                Assert.IsTrue(view.FoldingManager!.ExpandAllCommand!.CanExecute(null));
+
+                view.FoldingManager.ExpandAllCommand.Execute(null);
+                Assert.IsFalse(state.GetDefaultSettings(model.CollapsibleRanges!, model.Count).Contains(tail.start));
+
+                view.FoldingManager.CollapseAllCommand!.Execute(null);
+                Assert.IsTrue(state.GetDefaultSettings(model.CollapsibleRanges!, model.Count).Contains(tail.start));
+
+                view.FoldingManager.ResetAllToDefaultCommand!.Execute(null);
+                Assert.IsTrue(state.GetDefaultSettings(model.CollapsibleRanges!, model.Count).Contains(tail.start));
+                Assert.IsFalse(view.FoldingManager.CollapseRecursivelyCommand!.CanExecute(null));
+            });
+        }
+
+        [TestMethod]
+        public void ChangingCollapseLimitDoesNotCarryExpansionState()
+        {
+            RunOnSta(() =>
+            {
+                var source = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}"));
+                var state = new TextViewSharedFoldingState();
+                var view = new TextView();
+                TextView.SetSharedFoldingState(view, state);
+                var oldModel = new TextModel(42, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 20));
+                view.TextModel = oldModel;
+                view.FoldingManager!.ExpandRecursivelyCommand!.Execute(null);
+                Assert.IsFalse(view.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+
+                var newModel = new TextModel(42, source, false, new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+                view.TextModel = newModel;
+
+                Assert.IsNull(state[newModel.UniqueId]);
+                Assert.IsFalse(view.FoldingManager.CollapseRecursivelyCommand!.CanExecute(null));
+                Assert.IsTrue(view.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+
+                var restoredLimitModel = new TextModel(42, source, false,
+                    new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 20));
+                view.TextModel = restoredLimitModel;
+                Assert.IsNull(state[restoredLimitModel.UniqueId]);
+                Assert.IsFalse(view.FoldingManager.CollapseRecursivelyCommand.CanExecute(null));
+                Assert.IsTrue(view.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+            });
+        }
+
         private const string Json = "{\"a\":{\"b\":1,\"c\":2}}";
 
         private static TextView CreateView(TextViewSharedFoldingState state, int id)

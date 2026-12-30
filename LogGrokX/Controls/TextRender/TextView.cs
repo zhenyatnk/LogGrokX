@@ -150,6 +150,11 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         if (d is not TextView textView)
             return;
 
+        if (e.OldValue is TextModel oldModel && e.NewValue is TextModel newModel &&
+            oldModel.UniqueId == newModel.UniqueId && oldModel.CollapseLimit != newModel.CollapseLimit &&
+            textView.SharedFoldingState is { } sharedFoldingState)
+            sharedFoldingState.RemoveState(newModel.UniqueId);
+
         textView.ResetText();
 
         textView.SetCollapsibleRanges(textView.TextModel?.CollapsibleRanges);

@@ -144,6 +144,24 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void ValueMappedJsonlTailUsesLimitAndCopiesMappedTextWithoutMarker()
+        {
+            var source = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"{{\"v{i}\":{i},\"code\":\"0x00001\"}}"));
+            var part = new LinePartViewModel(1, source, TestServices.DisplaySettings,
+                valueMapper: Mapper(("0x00001", "type 1")));
+            var model = part.TextModel;
+            var tail = model.CollapsibleRanges!.Single(range =>
+                range.start + range.length == model.Count &&
+                model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>"));
+
+            Assert.IsTrue(model.GetCollapsedTextPreview(tail.start, 100).ToString().Contains(">>>"));
+            var copy = model.GetDisplayedText(model.CollapsibleRanges!.Select(range => range.start).ToHashSet());
+            StringAssert.Contains(copy, "\"v29\": 29");
+            StringAssert.Contains(copy, "0x00001(type 1)");
+            Assert.IsFalse(copy.Contains(">>>"), copy);
+        }
+
+        [TestMethod]
         public void LinePartWithoutMapperIsUnchanged()
         {
             var part = new LinePartViewModel(1, "status 0x00001", TestServices.DisplaySettings);

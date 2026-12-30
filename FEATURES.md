@@ -35,6 +35,7 @@ and shows the relevant configuration or core API with a ready-to-adapt snippet.
 - [🏷️ Value mappings](#️-value-mappings)
 - [🔐 XOR-masked logs](#-xor-masked-logs)
 - [🧱 Big lines](#-big-lines)
+- [📏 Multiline record limit](#-multiline-record-limit)
 - [📑 Files and documents](#-files-and-documents)
 - [🧭 Grid behaviour](#-grid-behaviour)
 - [⚙️ Settings](#️-settings)
@@ -777,6 +778,49 @@ Two modes are configured in **Settings → View** (`ViewSettings.BigLine`):
 
 The original, untruncated text is still kept for **Copy**.
 
+## 📏 Multiline record limit
+
+**Business value.** A single multiline record — a stack trace, an embedded
+payload or a JSONL dump of many values — can be hundreds of lines high and fill
+the whole grid. LogGrokX keeps the beginning of a long record visible and folds
+its tail into one expandable line, so surrounding records stay reachable.
+
+The limit is configured in **Settings → View → Lines before collapse**
+(`ViewSettings.CollapseToLines`, default 20) and can also be edited in
+`appsettings.yaml`; it is hot-reloaded and applies to already-open documents
+without reopening files:
+
+```yaml
+Settings:
+  ViewSettings:
+    CollapseToLines: 20   # int >= 1; int.MaxValue disables collapsing
+```
+
+- **Plain records** — the first `N` lines are shown and the rest is folded behind
+  `More lines: M`. The threshold counts source lines (before wrapping in
+  `BigLine: break` mode), while the display and hidden count use visual lines.
+- **JSONL records** — when a record contains several JSON values, the limit
+  counts visible lines in the default collapsed view (each collapsed value is one
+  preview line, plain text lines count one each). Values beyond the limit are
+  hidden together behind a single tail that starts on a value boundary; shown
+  values are never split.
+- **Single JSON/XML fragments** — records with one structured fragment are not
+  affected by the limit: they are folded to one line by default and expand to all
+  their lines, including minified JSON.
+- **Copy and search** — copying a collapsed plain or JSONL record includes all
+  hidden text and never includes the `More lines` marker; decoded (Base64/HEX)
+  and value-mapped cells follow the same limit. Matches inside a collapsed tail
+  are found by search and map to the original text after the record is expanded.
+- **Folding state** — the tail is a normal collapsible range: `CollapseAll`,
+  `ExpandAll` and `ResetAllToDefault` include it. Changing the limit re-creates
+  the view with the new threshold and does not carry old expansion state over,
+  even if the limit is changed back.
+
+Invalid values (`0`, negative or non-numeric) are rejected by the settings window
+with a validation message and an auto-fix back to 20; in `appsettings.yaml` they
+fall back to the last valid value or 20. `int.MaxValue` is valid and means
+"never collapse".
+
 ## 📑 Files and documents
 
 **Business value.** Real investigations compare several logs at once. LogGrokX
@@ -856,7 +900,7 @@ The Settings window is organised into tabs:
 
 | Tab | Contents |
 | --- | --- |
-| **View** | Interface language, accent color, text size, thread grouping and separators, timeline placement and visibility, merged view, Message folding gutter, binary detection, big lines, update mode and title-bar update indicator. |
+| **View** | Interface language, accent color, text size, thread grouping and separators, timeline placement and visibility, merged view, Message folding gutter, binary detection, big lines, multiline record limit, update mode and title-bar update indicator. |
 | **Profiles → Colors** | Named profiles and their foreground/background color rules. |
 | **Profiles → Log formats** | Each profile's regular expressions, indexed fields, transformations, time parsing and XOR mask. |
 | **Value mappings** | The mapping lists and their JSON import/export. |
@@ -872,7 +916,7 @@ Open it from the **settings** button in the title bar; changes take effect after
 
 If **Save** finds problems, the window lists them and, when some of them can be
 repaired, offers **Fix and save** with a description of every change (#91):
-invalid line length threshold or dump count are reset to their defaults, empty
+invalid line length threshold, multiline record limit or dump count are reset to their defaults, empty
 or duplicate profile names get unique names, indexed fields are matched to the
 regex group with the same name ignoring case or removed, invalid transformations
 and XOR masks are dropped, an invalid color rule regex is escaped to plain text,
