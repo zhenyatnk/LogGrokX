@@ -12,27 +12,20 @@ namespace LogGrokX.MergedView
         private readonly bool _readUnavailable;
         private ParseResult? _parseResult;
         private LinePartViewModel?[]? _parts;
+        private LinePartViewModel? _text;
         private readonly DecodedPartsState? _decodedParts;
 
-        public MergedLineViewModel(MergedDocumentItem source, int lineNumber, long ticks, int mergedIndex = -1,
+        public MergedLineViewModel(MergedDocumentItem source, MergedLineRef line, string? text, int mergedIndex = -1,
             DecodedPartsState? decodedParts = null)
-            : base(lineNumber, source.Document.MarkedLines, source.Document.DisplaySettings)
+            : base(line.LineNumber, source.Document.MarkedLines, source.Document.DisplaySettings)
         {
             Source = source;
             _decodedParts = decodedParts;
             MergedIndex = mergedIndex;
 
-            _readUnavailable = !source.Document.TryGetTransformedLine(lineNumber, new (int, string)[1], out _transformedText);
-            var componentIndex = _readUnavailable ? 0 : source.Document.GetFoldingComponentIndex(_transformedText);
-            var uniqueId = HashCode.Combine(
-                lineNumber,
-                source.Document.DocumentId.GetHashCode(StringComparison.Ordinal),
-                source.ColorIndex,
-                componentIndex);
-
-            Text = new LinePartViewModel(uniqueId, _transformedText, DisplaySettings,
-                valueMapperResolver: mapper => mapper.ForField(null));
-            TimeText = ticks >= 0 ? TimestampParser.Format(ticks) : string.Empty;
+            _readUnavailable = text == null;
+            _transformedText = text ?? string.Empty;
+            TimeText = line.Ticks >= 0 ? TimestampParser.Format(line.Ticks) : string.Empty;
         }
 
         public MergedDocumentItem Source { get; }
@@ -43,7 +36,8 @@ namespace LogGrokX.MergedView
 
         public string BackgroundColor => Source.RowColor;
 
-        public LinePartViewModel Text { get; }
+        // The grid shows the fields. The whole line is only copied, so it is not formatted for every row.
+        public LinePartViewModel Text => _text ??= CreateText();
 
         public string TimeText { get; }
         internal override bool IsReadUnavailable => _readUnavailable || Source.Document.HasFileReadError;
@@ -84,7 +78,7 @@ namespace LogGrokX.MergedView
                 .SequenceEqual(otherLine.GetComponentSpan(threadFieldIndex));
         }
 
-        public override string ToString() => Text.OriginalText ?? string.Empty;
+        public override string ToString() => _transformedText;
 
         public override string GetDisplayText(TextViewSharedFoldingState? foldingState)
         {
@@ -97,6 +91,19 @@ namespace LogGrokX.MergedView
                                  ?? state.GetDefaultSettings(textModel.CollapsibleRanges, textModel.Count);
 
             return textModel.GetDisplayedText(collapsedLines);
+        }
+
+        private LinePartViewModel CreateText()
+        {
+            var componentIndex = _readUnavailable ? 0 : DocumentViewModel.GetFoldingComponentIndex(_transformedText, Parse());
+            var uniqueId = HashCode.Combine(
+                Index,
+                Source.Document.DocumentId.GetHashCode(StringComparison.Ordinal),
+                Source.ColorIndex,
+                componentIndex);
+
+            return new LinePartViewModel(uniqueId, _transformedText, DisplaySettings,
+                valueMapperResolver: mapper => mapper.ForField(null));
         }
 
         private ParseResult Parse() => _parseResult ??= Source.Document.LineParser.Parse(_transformedText);

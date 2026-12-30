@@ -26,22 +26,27 @@ public class IndexedLinesProviderBenchmark
     [GlobalSetup]
     public void Setup()
     {
-        var meta = new LogMetaInformation(new LogFormat
-        {
-            Regex = @"^(?'Level'\w+) (?'Thread'\w+)$",
-            IndexedFields = ["Level", "Thread"]
-        });
-        var parser = new RegexBasedLineParser(meta, true);
-        var keys = Enumerable.Range(0, KeyCount)
-            .Select(i => CreateKey(parser, $"{(i % 2 == 0 ? "info" : "error")} {i}"))
-            .ToArray();
-
+        var keys = CreateKeys(KeyCount);
         var indexer = new Indexer();
         for (var line = 0; line < LineCount; line++)
             indexer.Add(keys[line * 7L % KeyCount], line);
 
         _all = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>>());
         _filtered = indexer.GetIndexedLinesProvider(new Dictionary<int, IEnumerable<string>> { [0] = ["info"] });
+    }
+
+    // Every second key has the level "info".
+    internal static IndexKey[] CreateKeys(int count)
+    {
+        var meta = new LogMetaInformation(new LogFormat
+        {
+            Regex = @"^(?'Level'\w+) (?'Thread'\w+)$",
+            IndexedFields = ["Level", "Thread"]
+        });
+        var parser = new RegexBasedLineParser(meta, true);
+        return Enumerable.Range(0, count)
+            .Select(i => CreateKey(parser, $"{(i % 2 == 0 ? "info" : "error")} {i}"))
+            .ToArray();
     }
 
     private static IndexKey CreateKey(RegexBasedLineParser parser, string line)

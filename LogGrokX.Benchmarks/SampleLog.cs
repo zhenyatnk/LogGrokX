@@ -21,7 +21,7 @@ internal sealed class SampleLog : IDisposable
     private const string Details = " user=alice session=1f3a9c role=admin region=eu-west cache=hit retries=0";
 
     // Usual logs have lines of 60 to 1000 characters. Shorter lines are padded to the given length.
-    public SampleLog(int lineCount, int lineLength = 0)
+    public SampleLog(int lineCount, int lineLength = 0, string suffix = "")
     {
         var padding = string.Concat(Enumerable.Repeat(Details, lineLength / Details.Length + 1));
         FilePath = Path.Combine(Path.GetTempPath(), $"loggrokx-benchmark-{Guid.NewGuid():N}.log");
@@ -33,6 +33,7 @@ internal sealed class SampleLog : IDisposable
                        $"Request {i} completed in {i % 977} ms for /api/orders/{i % 5000}";
             writer.Write(line);
             writer.Write(padding.AsSpan(0, Math.Max(0, lineLength - line.Length)));
+            writer.Write(suffix);
             writer.Write("\r\n");
         }
     }

@@ -1,5 +1,4 @@
 using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -32,6 +31,7 @@ namespace LogGrokX.Search
 
         private readonly object _cancellationTokenSourceLock = new();
         private CancellationTokenSource? _currentSearchCancellationTokenSource;
+        private CancellationTokenSource? _bucketsCancellation;
         private readonly FilterSettings _filterSettings;
 
         private SubIndexer? _currentSearchIndexer;
@@ -189,6 +189,7 @@ namespace LogGrokX.Search
         public BulkOperationService BulkOperations { get; }
 
         internal Task SearchUpdateTask { get; private set; } = Task.CompletedTask;
+        internal Task BucketsUpdateTask { get; private set; } = Task.CompletedTask;
 
         public int CurrentMatchLine
         {
@@ -210,6 +211,7 @@ namespace LogGrokX.Search
         public void Dispose()
         {
             BulkOperations.Cancel(this);
+            CancelBuckets();
             _filterSettings.ExclusionsChanged -= UpdateLines;
             _filterSettings.TimeRangeChanged -= StartSearch;
             _filterSettings.LineRangeChanged -= StartSearch;
@@ -261,6 +263,8 @@ namespace LogGrokX.Search
                 _currentSearchCancellationTokenSource = newCancellationTokenSource;
             }
 
+            // The buckets of the previous search must not stay while the filtered ones are being built.
+            MatchBuckets = Array.Empty<bool>();
             UpdateLines();
             SearchUpdateTask = UpdateDocumentWhileLoadingAsync(progress, newCancellationTokenSource.Token);
             InvokePropertyChanged(nameof(Title));
@@ -360,7 +364,7 @@ namespace LogGrokX.Search
 
                     Lines.UpdateCount();
                     SearchProgress = progress.Value * 100.0;
-                    MatchBuckets = BuildBuckets();
+                    UpdateBuckets();
                     InvokePropertyChanged(nameof(Title));
                     InvokePropertyChanged(nameof(MatchCounterText));
                 }
@@ -390,6 +394,7 @@ namespace LogGrokX.Search
         private void ShowSearchFailure(Exception error)
         {
             SearchError = Strings.Get(error is RegexMatchTimeoutException ? "SearchTimedOut" : "SearchFailed");
+            CancelBuckets();
             _currentSearchIndexer = null;
             _currentSearchLineIndex = null;
             _currentFilteredResults = null;
@@ -420,7 +425,7 @@ namespace LogGrokX.Search
                 _currentSearchIndexer, _currentSearchLineIndex, _filterSettings.Exclusions);
 
             Lines.Reset(new List<ItemViewModel>(), foundLines);
-            MatchBuckets = BuildBuckets();
+            UpdateBuckets();
             InvokePropertyChanged(nameof(MatchCounterText));
             InvokePropertyChanged(nameof(CurrentMatchLine));
 
@@ -433,41 +438,48 @@ namespace LogGrokX.Search
                 NavigateToLineRequest.Raise(nearestIndex);
         }
 
-        private bool[] BuildBuckets()
+        private void UpdateBuckets()
         {
-            var buckets = new bool[MatchBucketCount];
-            var totalLines = _logModelFacade.LineCount;
-            if (_currentSearchIndexer == null || _currentSearchLineIndex == null
-                || totalLines <= 0 || _currentSearchLineIndex.Count == 0)
-                return buckets;
+            CancelBuckets();
+            if (_currentSearchIndexer == null || _currentSearchLineIndex == null)
+                return;
 
-            var filteredSearchResults =
-                _currentSearchIndexer.GetIndexedLinesProvider(_filterSettings.Exclusions);
-            var originalLineNumbers = new ItemProviderMapper<int>(filteredSearchResults, _currentSearchLineIndex);
-            var matchCount = originalLineNumbers.Count;
-            if (matchCount == 0)
-                return buckets;
+            if (!_filterSettings.HaveExclusions || _currentSearchLineIndex.Count == 0)
+            {
+                MatchBuckets = Search.MatchBuckets.Build(_currentSearchLineIndex, _logModelFacade.LineCount);
+                return;
+            }
 
-            const int chunkSize = 8192;
-            var buffer = ArrayPool<int>.Shared.Rent(Math.Min(chunkSize, matchCount));
+            _bucketsCancellation = new CancellationTokenSource();
+            BucketsUpdateTask = UpdateFilteredBucketsAsync(
+                _currentSearchIndexer.GetIndexedLinesProvider(_filterSettings.Exclusions),
+                _currentSearchLineIndex, _logModelFacade.LineCount, _bucketsCancellation.Token);
+        }
+
+        private async Task UpdateFilteredBucketsAsync(IIndexedLinesProvider filteredMatches, SearchLineIndex matches,
+            int totalLines, CancellationToken cancellationToken)
+        {
             try
             {
-                for (var start = 0; start < matchCount; start += chunkSize)
-                {
-                    var count = Math.Min(chunkSize, matchCount - start);
-                    originalLineNumbers.Fetch(start, buffer.AsSpan(0, count));
-                    for (var i = 0; i < count; i++)
-                    {
-                        buckets[Bucket(buffer[i], totalLines)] = true;
-                    }
-                }
+                var buckets = await Task.Run(
+                    () => Search.MatchBuckets.Build(filteredMatches, matches, totalLines, cancellationToken), cancellationToken);
+                if (!cancellationToken.IsCancellationRequested)
+                    MatchBuckets = buckets;
             }
-            finally
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                ArrayPool<int>.Shared.Return(buffer);
             }
+            catch (Exception exception)
+            {
+                Trace.TraceError($"Search timeline update failed: {exception}");
+            }
+        }
 
-            return buckets;
+        private void CancelBuckets()
+        {
+            _bucketsCancellation?.Cancel();
+            _bucketsCancellation?.Dispose();
+            _bucketsCancellation = null;
         }
     }
 }

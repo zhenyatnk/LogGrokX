@@ -76,6 +76,7 @@ public class SearchDocumentViewModelTests
         log.Filter[(0, "WARN")] = false;
         await log.AssertMatchesAsync(search, 0, 3);
         Assert.AreEqual(0, resultIndex);
+        await search.BucketsUpdateTask;
         CollectionAssert.AreEqual(new[] { 0, 600 }, EnabledBuckets(search));
         search.FindPrevious(0);
         Assert.AreEqual((3, 1), (originalLine, resultIndex));
@@ -94,9 +95,40 @@ public class SearchDocumentViewModelTests
         await log.AssertMatchesAsync(search);
         Assert.AreEqual(-1, search.CurrentMatchLine);
         Assert.AreEqual(string.Empty, search.MatchCounterText);
+        await search.BucketsUpdateTask;
         Assert.AreEqual(0, EnabledBuckets(search).Length);
         search.FindPrevious();
         Assert.AreEqual(0, originalLine);
+    }
+
+    [STATestMethod(UseSTASynchronizationContext = true)]
+    public async Task OutdatedFilteredBucketsAreNotPublished()
+    {
+        using var log = new SearchLog("INFO needle", "WARN needle", "INFO other", "INFO needle", "WARN needle");
+        log.Finish();
+        var search = log.StartSearch();
+        await log.AssertMatchesAsync(search, 0, 1, 3, 4);
+
+        log.Filter[(0, "WARN")] = false;
+        var outdated = search.BucketsUpdateTask;
+        log.Filter.ClearAllExclusions();
+        await outdated;
+        CollectionAssert.AreEqual(new[] { 0, 200, 600, 800 }, EnabledBuckets(search));
+
+        log.Filter[(0, "WARN")] = false;
+        outdated = search.BucketsUpdateTask;
+        search.SearchPattern = new SearchPattern("other", false, false);
+        Assert.AreEqual(0, EnabledBuckets(search).Length);
+        await outdated;
+        await log.AssertMatchesAsync(search, 2);
+        await search.BucketsUpdateTask;
+        CollectionAssert.AreEqual(new[] { 400 }, EnabledBuckets(search));
+
+        log.Filter[(0, "INFO")] = false;
+        outdated = search.BucketsUpdateTask;
+        log.SearchTabs.CloseDocumentCommand.Execute(search);
+        await outdated;
+        CollectionAssert.AreEqual(new[] { 400 }, EnabledBuckets(search));
     }
 
     [STATestMethod(UseSTASynchronizationContext = true)]

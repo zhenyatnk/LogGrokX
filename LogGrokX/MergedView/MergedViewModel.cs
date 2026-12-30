@@ -558,8 +558,8 @@ namespace LogGrokX.MergedView
                 TotalLineCount = data.Lines.Length;
                 TimelineSegments = data.TimelineSegments;
                 Lines.Reset(Array.Empty<ItemViewModel>(),
-                    new VirtualList<MergedLineRef, ItemViewModel>(new ListItemProvider<MergedLineRef>(snapshot.Lines),
-                        line => new MergedLineViewModel(snapshot.Sources[line.SourceIndex], line.LineNumber, line.Ticks,
+                    new VirtualList<MergedLine, ItemViewModel>(new MergedLineProvider(snapshot),
+                        row => new MergedLineViewModel(snapshot.Sources[row.Line.SourceIndex], row.Line, row.Text,
                             decodedParts: _decodedParts)));
                 if (schemaChanged)
                 {

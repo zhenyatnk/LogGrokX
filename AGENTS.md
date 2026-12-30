@@ -58,7 +58,8 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
 loading (`LoaderBenchmark`), loading with parsing and indexing
 (`LoadPipelineBenchmark`; `ParallelLoadBenchmark`: one and four workers for usual lines of 100 to 1000 characters, very short and huge ones), filtered paging (`IndexedLinesProviderBenchmark`),
-line reading and `VirtualList` paging (`LineFetchBenchmark`), search
+line reading and `VirtualList` paging (`LineFetchBenchmark`), merged rows
+(`MergedRowsBenchmark`), timeline marks (`MatchBucketsBenchmark`), search
 (`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`;
 `MergedSearchBenchmark`: sequential and parallel search over large, small and tiny files),
 JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
@@ -150,7 +151,7 @@ filtering, timeline and navigation; `MergedDocumentItem` holds one document's
 parsed lines; `MergedSchema`/`MergedComponentIndexer` align columns across
 formats; `MergedSearchDocumentViewModel` and `MergedTimeRangeFilterViewModel`
 mirror the single-log search and time-range panes; `MergedViewPalette` supplies
-per-source colors; `MergedLineViewModel`/`ListItemProvider` adapt merged rows to
+per-source colors; `MergedLineViewModel`/`MergedLineProvider` adapt merged rows to
 the grid. The view is toggled by `MergedFilesViewService` (title-bar View menu / Settings,
 enabled only for the current session) and rendered by
 `Styles/MergedViewTemplate.xaml`. Cross-format rules: identical column names are
@@ -344,6 +345,15 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   have independent field maps; compare their identity by `Document`/`ColorIndex`,
   not adapter reference. Rebuild failures keep the previous view and expose
   `RebuildError` with a retry command.
+- **Merged rows**: `MergedLineProvider` reads a page of the grid or of the search
+  results from every source in ranges of adjacent lines, and reports the page size,
+  so `VirtualList` loads huge lines one by one. `MergedLineViewModel.Text` (the whole
+  line as a `TextModel`) is created on first use, by copying: creating it for every row
+  formats all JSON of the page on the UI thread (`MergedRowsBenchmark`).
+- **Search timeline**: `MatchBuckets` marks the buckets of the timeline that have
+  matches. Without exclusions it jumps from bucket to bucket on the UI thread. With
+  exclusions all matches are read on a worker, because positioning in many keys is
+  slower; `SearchDocumentViewModel` cancels an outdated update (`BucketsUpdateTask`).
 - **Merged timeline range**: derive the timeline axis (`Minimum`/`Maximum`,
   `TotalLineCount`, `TimelineSegments`, `TimeRangeFilter.Refresh`) from the full
   `MergedDataSnapshot`, while the grid/search use `MergedViewSnapshot.Lines`
