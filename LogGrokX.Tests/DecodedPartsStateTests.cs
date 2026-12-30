@@ -6,7 +6,6 @@ using System.Text;
 using LogGrokX.Controls;
 using LogGrokX.Data;
 using LogGrokX.Data.Virtualization;
-using LogGrokX.MergedView;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace LogGrokX.Tests;

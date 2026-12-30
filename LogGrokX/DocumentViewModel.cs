@@ -282,6 +282,18 @@ namespace LogGrokX
             return false;
         }
 
+        internal bool TryGetTransformedLines(int start, Span<(int, string)> lines)
+        {
+            if (!TryFetchLines(start, lines))
+                return false;
+
+            foreach (ref var line in lines)
+                line.Item2 = _transformationPerformer.Transform(line.Item2);
+            return true;
+        }
+
+        internal long GetLinesSize(int start, int count) => _isClosed ? 0 : _lineProvider.GetSize(start, count);
+
         private bool TryFetchLines(int start, Span<(int, string)> lines)
         {
             if (_isClosed)
@@ -327,9 +339,11 @@ namespace LogGrokX
             }
         }
 
-        public int GetFoldingComponentIndex(string transformedText)
+        public int GetFoldingComponentIndex(string transformedText) =>
+            GetFoldingComponentIndex(transformedText, _lineParser.Parse(transformedText));
+
+        internal static int GetFoldingComponentIndex(string transformedText, ParseResult parseResult)
         {
-            var parseResult = _lineParser.Parse(transformedText);
             var lineMeta = parseResult.Get().ParsedLineComponents;
             for (var i = 0; i < parseResult.ComponentCount; i++)
             {

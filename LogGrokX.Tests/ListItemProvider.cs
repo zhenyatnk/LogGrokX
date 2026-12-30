@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using LogGrokX.Data.Virtualization;
 
-namespace LogGrokX.MergedView
+namespace LogGrokX.Tests
 {
     internal sealed class ListItemProvider<T> : IItemProvider<T>
     {
