@@ -472,6 +472,8 @@ namespace LogGrokX.Search
             catch (Exception exception)
             {
                 Trace.TraceError($"Search timeline update failed: {exception}");
+                if (!cancellationToken.IsCancellationRequested)
+                    MatchBuckets = Array.Empty<bool>();
             }
         }
 
