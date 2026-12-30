@@ -227,7 +227,7 @@ Spike (50 000-line records, `ViewSettings.ViewBigLine = Break`, `BigLineSize = 9
 
 Accepted limitation: with a very large threshold a single grid cell can become hundreds of thousands of DIP tall and its first layout takes ~1–2 s; this is inherent to showing that many lines in one record and is acceptable for the opt-in extreme case (`int.MaxValue` means never collapse). Default 20 keeps rows bounded.
 
-`StructuredTextBenchmark` (`ShortRun`, same machine, baseline `HEAD` vs change): allocations are identical within noise (e.g. `CreateTextModel` ItemCount=5000: 11 971 172 B vs 11 972 069 B); means are dominated by short-run noise (17.0 ms vs 22.8 ms for ItemCount=5000, 298 µs vs 276 µs for ItemCount=100). No regression observed: for a single fragment `AddStructuredTail` is skipped, and its only change on that path is one branch plus `UniqueId` normalization.
+`StructuredTextBenchmark` (`ShortRun`, same machine, baseline `HEAD` vs change): allocations are identical within noise (e.g. `CreateTextModel` ItemCount=5000: 11 971 172 B vs 11 972 069 B); means are dominated by short-run noise (17.0 ms vs 22.8 ms for ItemCount=5000, 298 µs vs 276 µs for ItemCount=100). No regression observed: for a single fragment `AddStructuredTail` is skipped, and its only change on that path is one extra branch.
 
 Manual/automated scenario check:
 - threshold change reaches an already-open `LinePartViewModel` and rebuilds its `TextModel` (`LiveSettingsRefreshTests.PartFollowsCollapseToLinesChangesWithoutReopening`); settings save/hot reload and invalid-value fallback are covered by `ProfileSettingsTests`, `YamlSettingsFileTests`, `SettingsMonitorTests`;

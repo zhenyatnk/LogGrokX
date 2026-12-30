@@ -862,6 +862,7 @@ namespace LogGrokX.Tests
             var jsonlCollapsed = jsonlModel.CollapsibleRanges!.Select(range => range.start).ToHashSet();
             var jsonlDisplayed = jsonlModel.GetDisplayedText(jsonlCollapsed);
             StringAssert.Contains(jsonlDisplayed, "\"v19\": 19");
+            StringAssert.Contains(jsonlDisplayed, "}" + Environment.NewLine + "{");
             Assert.IsFalse(jsonlDisplayed.Contains(">>>"), jsonlDisplayed);
             Assert.IsFalse(jsonlDisplayed.Contains(LogGrokX.Localization.Strings.Get("MoreLines").Split('{')[0].Trim()),
                 jsonlDisplayed);

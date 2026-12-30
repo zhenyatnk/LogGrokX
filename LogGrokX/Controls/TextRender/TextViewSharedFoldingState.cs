@@ -25,6 +25,12 @@ public class TextViewSharedFoldingState
 
     internal void RemoveState(int id) => _collapsedLineIndicesByUniqueId.Remove(id);
 
+    internal void ClearStoredStates()
+    {
+        _collapsedLineIndicesByUniqueId.Clear();
+        ResetAllExistingTextViews();
+    }
+
     public void CollapseAll() => SetDefaultSettingsFactoryAndReset(CreateSettingsForAllCollapsed);
 
     public void ExpandAll() => SetDefaultSettingsFactoryAndReset(CreateSettingsForAllExpanded);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using LogGrokX.Controls.TextRender;
@@ -256,6 +257,27 @@ namespace LogGrokX.Tests
                 Assert.IsNull(state[restoredLimitModel.UniqueId]);
                 Assert.IsFalse(view.FoldingManager.CollapseRecursivelyCommand.CanExecute(null));
                 Assert.IsTrue(view.FoldingManager.ExpandRecursivelyCommand.CanExecute(null));
+            });
+        }
+
+        [TestMethod]
+        public void ChangingCollapseLimitClearsStoredStateWithoutLiveTextView()
+        {
+            RunOnSta(() =>
+            {
+                using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
+                var state = new TextViewSharedFoldingState();
+                monitor.RegisterFoldingState(state);
+                var source = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}"));
+                var model = new TextModel(42, source, false,
+                    new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 20));
+                var defaults = state.GetDefaultSettings(model.CollapsibleRanges!, model.Count);
+                state.SetCollapsedLines(model.UniqueId, new HashSet<int>(), defaults);
+                Assert.IsNotNull(state[model.UniqueId]);
+
+                monitor.Settings.Publish(text: new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+
+                Assert.IsNull(state[model.UniqueId]);
             });
         }
 

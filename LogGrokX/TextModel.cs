@@ -57,6 +57,7 @@ public class TextModel : IReadOnlyList<StringRange>
         _indexedCollapsibleRanges ??= collapsibleRanges.ToDictionary(
             static kv => kv.start, static kv => kv);
 
+        var isTail = _previewSubstitutions?.ContainsKey(index) ?? false;
         var (start, length) = _indexedCollapsibleRanges[index];
         var end = Math.Min(start + length, textLines.Count);
         var builder = new StringBuilder();
@@ -69,7 +70,9 @@ public class TextModel : IReadOnlyList<StringRange>
             var trimmed = i == start ? line.TrimEnd() : line.Trim();
             var leadingLength = i == start ? 0 : line.Length - line.TrimStart().Length;
             segments?.Add((builder.Length, lineRange.Start + leadingLength, trimmed.Length));
-            builder.Append(trimmed);
+            if (isTail && i > start)
+                builder.Append(Environment.NewLine);
+            builder.Append(isTail ? line.TrimEnd() : trimmed);
         }
 
         var collapsedText = StringRange.FromString(builder.ToString());
