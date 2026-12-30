@@ -114,6 +114,12 @@ namespace LogGrokX.Settings
                 fixes.Add(new(new(Strings.Format("FixBigLineSize", value), SettingsField.BigLineSize), () => View.BigLineSizeText = value));
             }
 
+            if (!int.TryParse(View.CollapseToLinesText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var collapseToLines) || collapseToLines <= 0)
+            {
+                var value = new ViewSettings().CollapseToLines.ToString(CultureInfo.InvariantCulture);
+                fixes.Add(new(new(Strings.Format("FixCollapseToLines", value), SettingsField.CollapseToLines), () => View.CollapseToLinesText = value));
+            }
+
             if (!int.TryParse(Debug.MaxDumpsCountText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxDumpsCount) || maxDumpsCount <= 0)
             {
                 var value = new DebugSettings().MaxDumpsCount.ToString(CultureInfo.InvariantCulture);

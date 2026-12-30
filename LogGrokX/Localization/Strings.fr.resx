@@ -78,6 +78,12 @@
   <data xml:space="preserve" name="BigLineSizeInvalid">
     <value>Le seuil des longues lignes doit être un entier positif.</value>
   </data>
+  <data xml:space="preserve" name="CollapseToLines">
+    <value>Lignes avant repliage</value>
+  </data>
+  <data xml:space="preserve" name="CollapseToLinesInvalid">
+    <value>Le nombre de lignes avant repliage doit être un entier positif.</value>
+  </data>
   <data xml:space="preserve" name="BinaryDataDetection">
     <value>Détection des données binaires</value>
   </data>
@@ -887,6 +893,9 @@
   </data>
   <data name="FixBigLineSize" xml:space="preserve">
     <value>Le seuil de longueur de ligne sera réinitialisé à la valeur par défaut ({0}).</value>
+  </data>
+  <data name="FixCollapseToLines" xml:space="preserve">
+    <value>Le seuil des enregistrements multilignes sera réinitialisé à la valeur par défaut ({0}).</value>
   </data>
   <data name="FixMaxDumps" xml:space="preserve">
     <value>Le nombre maximal de dumps sera réinitialisé à la valeur par défaut ({0}).</value>

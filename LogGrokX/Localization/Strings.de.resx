@@ -78,6 +78,12 @@
   <data xml:space="preserve" name="BigLineSizeInvalid">
     <value>Die Zeilengrößengrenze muss eine positive ganze Zahl sein.</value>
   </data>
+  <data xml:space="preserve" name="CollapseToLines">
+    <value>Zeilen bis zum Einklappen</value>
+  </data>
+  <data xml:space="preserve" name="CollapseToLinesInvalid">
+    <value>Die Anzahl der Zeilen bis zum Einklappen muss eine positive ganze Zahl sein.</value>
+  </data>
   <data xml:space="preserve" name="BinaryDataDetection">
     <value>Binärdatenerkennung</value>
   </data>
@@ -887,6 +893,9 @@
   </data>
   <data name="FixBigLineSize" xml:space="preserve">
     <value>Der Schwellenwert für die Zeilenlänge wird auf den Standardwert ({0}) zurückgesetzt.</value>
+  </data>
+  <data name="FixCollapseToLines" xml:space="preserve">
+    <value>Der Schwellenwert für mehrzeilige Einträge wird auf den Standardwert ({0}) zurückgesetzt.</value>
   </data>
   <data name="FixMaxDumps" xml:space="preserve">
     <value>Die maximale Anzahl der Dumps wird auf den Standardwert ({0}) zurückgesetzt.</value>

@@ -203,6 +203,37 @@ public sealed class DecodedValuesTests
     }
 
     [TestMethod]
+    public void DecodedJsonlGetsTailAfterTogglingDecode()
+    {
+        var jsonl = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"{{\"v{i}\":{i}}}"));
+
+        var base64 = new LinePartViewModel(1, Encode(jsonl), TestServices.DisplaySettings,
+            detection: BinaryDetectionOptions.All);
+        Assert.IsTrue(base64.IsBase64);
+        base64.IsBase64Decoded = true;
+        AssertHasMoreLinesTail(base64.TextModel);
+
+        var hex = new LinePartViewModel(2, Convert.ToHexString(Encoding.UTF8.GetBytes(jsonl)),
+            TestServices.DisplaySettings, detection: BinaryDetectionOptions.All);
+        Assert.IsTrue(hex.IsHex);
+        hex.IsHexDecoded = true;
+        AssertHasMoreLinesTail(hex.TextModel);
+
+        var singleJson = "{" + string.Join(",", Enumerable.Range(0, 100).Select(i => $"\"k{i}\":{i}")) + "}";
+        var single = new LinePartViewModel(3, Encode(singleJson), TestServices.DisplaySettings,
+            detection: BinaryDetectionOptions.All);
+        Assert.IsTrue(single.IsBase64);
+        single.IsBase64Decoded = true;
+        Assert.IsTrue(single.TextModel.Count > 100);
+        Assert.IsFalse(single.TextModel.CollapsibleRanges!.Any(range =>
+            single.TextModel.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+    }
+
+    private static void AssertHasMoreLinesTail(TextModel model) =>
+        Assert.IsTrue(model.CollapsibleRanges!.Any(range =>
+            model.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+
+    [TestMethod]
     [DataRow("")]
     [DataRow("SGVsbG8===")]
     [DataRow("-----BEGIN CERTIFICATE-----\nMIIB*AAA\n-----END CERTIFICATE-----")]

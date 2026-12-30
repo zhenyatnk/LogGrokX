@@ -78,6 +78,12 @@
   <data xml:space="preserve" name="BigLineSizeInvalid">
     <value>Порог длины строки должен быть положительным целым числом.</value>
   </data>
+  <data xml:space="preserve" name="CollapseToLines">
+    <value>Строк до сворачивания</value>
+  </data>
+  <data xml:space="preserve" name="CollapseToLinesInvalid">
+    <value>Порог строк до сворачивания должен быть положительным целым числом.</value>
+  </data>
   <data xml:space="preserve" name="BinaryDataDetection">
     <value>Распознавание двоичных данных</value>
   </data>
@@ -887,6 +893,9 @@
   </data>
   <data name="FixBigLineSize" xml:space="preserve">
     <value>Порог длины строки будет сброшен на значение по умолчанию ({0}).</value>
+  </data>
+  <data name="FixCollapseToLines" xml:space="preserve">
+    <value>Порог строк многострочной записи будет сброшен на значение по умолчанию ({0}).</value>
   </data>
   <data name="FixMaxDumps" xml:space="preserve">
     <value>Максимальное число дампов будет сброшено на значение по умолчанию ({0}).</value>

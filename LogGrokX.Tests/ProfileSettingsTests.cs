@@ -75,6 +75,62 @@ public class ProfileSettingsTests
     }
 
     [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    [DataRow("2147483648")]
+    public void InvalidInitialCollapseToLinesUsesDefaultAndAppliesOtherSettings(string size)
+    {
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    CollapseToLines: {size}\n    DetectBinary: false\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path);
+
+        Assert.AreEqual(new ViewSettings().CollapseToLines, settings.ViewSettings.CollapseToLines);
+        Assert.IsFalse(settings.ViewSettings.DetectBinary);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("invalid")]
+    public async Task InvalidReloadKeepsLastCollapseToLinesAndAcceptsNextValidSize(string size)
+    {
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    CollapseToLines: 5\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path, reloadOnChange: true);
+        var invalid = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var corrected = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.ProfilesChanged += () =>
+        {
+            if (!settings.ViewSettings.DetectBinary)
+                invalid.TrySetResult(settings.ViewSettings.CollapseToLines);
+            if (settings.ViewSettings.CollapseToLines == 7)
+                corrected.TrySetResult(settings.ViewSettings.CollapseToLines);
+        };
+
+        File.WriteAllText(_path, $"Settings:\n  ViewSettings:\n    CollapseToLines: {size}\n    DetectBinary: false\n");
+        Assert.AreEqual(5, await invalid.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsFalse(settings.ViewSettings.DetectBinary);
+
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    CollapseToLines: 7\n    DetectBinary: true\n");
+        Assert.AreEqual(7, await corrected.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.IsTrue(settings.ViewSettings.DetectBinary);
+    }
+
+    [TestMethod]
+    public void ValidCollapseToLinesLoadsAndRoundTrips()
+    {
+        File.WriteAllText(_path, "Settings:\n  ViewSettings:\n    CollapseToLines: 5\n");
+        using var settings = ApplicationSettings.LoadFromFile(_path);
+        Assert.AreEqual(5, settings.ViewSettings.CollapseToLines);
+        Assert.AreEqual(5, settings.Monitor.Current.Text.CollapseToLines);
+
+        var editor = CreateEditor(settings);
+        editor.View.CollapseToLinesText = "12";
+        Assert.IsTrue(editor.Save(), editor.ValidationMessage);
+        StringAssert.Contains(File.ReadAllText(_path), "CollapseToLines: 12");
+        Assert.AreEqual(12, ApplicationSettings.LoadFromFile(_path).ViewSettings.CollapseToLines);
+    }
+
+    [TestMethod]
     public void LegacyConfigurationBecomesDefaultProfile()
     {
         File.WriteAllText(_path, "Settings:\n  ColorSettings:\n    Rules:\n      - RegexString: error\n  LogFormats:\n    - Regex: ^(?<Message>.*)\n");

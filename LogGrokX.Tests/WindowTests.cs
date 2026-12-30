@@ -42,6 +42,7 @@ public sealed class WindowTests
         settings.AddValueMappingCommand.Execute(null);
         settings.SelectedValueMapping!.Items.Add(new ValueMappingItemViewModel { Mapping = "no value" });
         settings.View.BigLineSizeText = "0";
+        settings.View.CollapseToLinesText = "0";
         settings.Debug.MaxDumpsCountText = "x";
         profile.Name = string.Empty;
         WpfTest.Click(FindButton(window, Strings.Get("Save")));
@@ -58,11 +59,12 @@ public sealed class WindowTests
 
         CollectionAssert.IsSubsetOf(new[]
         {
-            SettingsField.BigLineSize, SettingsField.MaxDumpsCount, SettingsField.ProfileName, SettingsField.LogFormatRegex,
-            SettingsField.IndexedFields, SettingsField.Transformations, SettingsField.XorMask, SettingsField.ColorRegex,
-            SettingsField.ForegroundColor, SettingsField.BackgroundColor, SettingsField.MappingValue
+            SettingsField.BigLineSize, SettingsField.CollapseToLines, SettingsField.MaxDumpsCount, SettingsField.ProfileName,
+            SettingsField.LogFormatRegex, SettingsField.IndexedFields, SettingsField.Transformations, SettingsField.XorMask,
+            SettingsField.ColorRegex, SettingsField.ForegroundColor, SettingsField.BackgroundColor, SettingsField.MappingValue
         }, focused.Keys);
         Assert.AreSame(window.BigLineSizeBox, focused[SettingsField.BigLineSize]);
+        Assert.AreSame(window.CollapseToLinesBox, focused[SettingsField.CollapseToLines]);
         Assert.AreSame(window.MaxDumpsCountBox, focused[SettingsField.MaxDumpsCount]);
         Assert.AreSame(window.ProfileNameBox, focused[SettingsField.ProfileName]);
         foreach (var field in new[] { SettingsField.LogFormatRegex, SettingsField.IndexedFields, SettingsField.Transformations, SettingsField.XorMask })

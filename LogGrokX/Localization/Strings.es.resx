@@ -78,6 +78,12 @@
   <data xml:space="preserve" name="BigLineSizeInvalid">
     <value>El umbral de líneas largas debe ser un entero positivo.</value>
   </data>
+  <data xml:space="preserve" name="CollapseToLines">
+    <value>Líneas antes de contraer</value>
+  </data>
+  <data xml:space="preserve" name="CollapseToLinesInvalid">
+    <value>El número de líneas antes de contraer debe ser un entero positivo.</value>
+  </data>
   <data xml:space="preserve" name="BinaryDataDetection">
     <value>Detección de datos binarios</value>
   </data>
@@ -887,6 +893,9 @@
   </data>
   <data name="FixBigLineSize" xml:space="preserve">
     <value>El umbral de longitud de línea se restablecerá al valor predeterminado ({0}).</value>
+  </data>
+  <data name="FixCollapseToLines" xml:space="preserve">
+    <value>El límite de líneas de registros multilínea se restablecerá al valor predeterminado ({0}).</value>
   </data>
   <data name="FixMaxDumps" xml:space="preserve">
     <value>El número máximo de volcados se restablecerá al valor predeterminado ({0}).</value>

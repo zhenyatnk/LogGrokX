@@ -376,6 +376,7 @@ namespace LogGrokX.Settings
             PublishValidation(Array.Empty<SettingsProblem>());
 
             var bigLineSize = int.Parse(View.BigLineSizeText.Trim(), CultureInfo.InvariantCulture);
+            var collapseToLines = int.Parse(View.CollapseToLinesText.Trim(), CultureInfo.InvariantCulture);
             var maxDumpsCount = int.Parse(Debug.MaxDumpsCountText.Trim(), CultureInfo.InvariantCulture);
 
             _applicationSettings.ViewSettings.Language = View.Language;
@@ -409,6 +410,7 @@ namespace LogGrokX.Settings
             {
                 BigLine = View.BigLine,
                 BigLineSize = bigLineSize,
+                CollapseToLines = collapseToLines,
                 DetectBinary = View.DetectBinary,
                 DetectPem = View.DetectPem,
                 DetectBase64 = View.DetectBase64,
@@ -430,6 +432,7 @@ namespace LogGrokX.Settings
             file.SetScalar("ViewSettings", "BigLine", View.BigLine == ViewSettings.ViewBigLine.Prune ? "prune" : "break");
             file.SetScalar("ViewSettings", "Language", View.Language);
             file.SetScalar("ViewSettings", "BigLineSize", bigLineSize.ToString(CultureInfo.InvariantCulture));
+            file.SetScalar("ViewSettings", "CollapseToLines", collapseToLines.ToString(CultureInfo.InvariantCulture));
             file.SetScalar("ViewSettings", "AccentColor", View.AccentColor.ToString().ToLowerInvariant());
             file.SetScalar("ViewSettings", "TimelineAtTop", View.TimelineAtTop ? "true" : "false");
             file.SetScalar("ViewSettings", "TimelineVisible", View.TimelineVisible ? "true" : "false");
@@ -532,6 +535,9 @@ namespace LogGrokX.Settings
 
             if (!int.TryParse(View.BigLineSizeText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var bigLineSize) || bigLineSize <= 0)
                 problems.Add(new(Strings.Get("BigLineSizeInvalid"), SettingsField.BigLineSize));
+
+            if (!int.TryParse(View.CollapseToLinesText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var collapseToLines) || collapseToLines <= 0)
+                problems.Add(new(Strings.Get("CollapseToLinesInvalid"), SettingsField.CollapseToLines));
 
             if (!int.TryParse(Debug.MaxDumpsCountText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxDumpsCount) || maxDumpsCount <= 0)
                 problems.Add(new(Strings.Get("MaxDumpsInvalid"), SettingsField.MaxDumpsCount));

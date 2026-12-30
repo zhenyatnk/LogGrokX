@@ -85,7 +85,12 @@ namespace LogGrokX
             root.Register<LineViewModelCollectionProvider>(Reuse.Scoped);
             root.Register<FilterSettings>(Reuse.Scoped);
             root.Register<TimeRangeFilterViewModel>(Reuse.Scoped);
-            root.Register<TextViewSharedFoldingState>(Reuse.Scoped);
+            root.RegisterDelegate(r =>
+            {
+                var state = new TextViewSharedFoldingState();
+                r.Resolve<DisplaySettingsMonitor>().RegisterFoldingState(state);
+                return state;
+            }, Reuse.Scoped);
             root.Register<DocumentViewModel>(Reuse.Scoped);
             root.Register<SearchViewModel>(Reuse.Scoped);
             root.Register<Selection>(Reuse.Scoped);

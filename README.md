@@ -82,6 +82,15 @@ LogGrokX.exe C:\logs\app.log C:\logs\worker.log
 - **Big lines** — oversized lines are pruned (truncated with an ellipsis) or
   wrapped into fixed-size chunks (`BigLine` / `BigLineSize`), so a single
   malformed record cannot stall the grid or bury everything around it.
+- **Multiline record display limit** — long plain-text records and JSONL records
+  (multiple JSON values in one record) show the first `CollapseToLines` lines
+  (default 20) and collapse the tail behind `More lines: M`; JSONL tails start
+  on a value boundary and hidden values are copied in full without the marker.
+  Single JSON/XML fragments are not limited: they are folded to one line by
+  default and expand completely. Configure **Settings → View → Lines before
+  collapse** or `ViewSettings.CollapseToLines`; changes apply to open documents
+  without reopening them, `int.MaxValue` disables the limit, and invalid values
+  fall back to 20 (with validation and auto-fix in the settings window).
 - **Column / field indexing** — fields declared under `IndexedFields` are
   available as filterable columns and as search facets.
 - **Search** — regex search with match-case and regex toggles, a progress
@@ -236,6 +245,7 @@ snippets for every feature live in [FEATURES.md](./FEATURES.md):
 - [🏷️ Value mappings](./FEATURES.md#️-value-mappings)
 - [🔐 XOR-masked logs](./FEATURES.md#-xor-masked-logs)
 - [🧱 Big lines](./FEATURES.md#-big-lines)
+- [📏 Multiline record limit](./FEATURES.md#-multiline-record-limit)
 - [📑 Files and documents](./FEATURES.md#-files-and-documents)
 - [🧭 Grid behaviour](./FEATURES.md#-grid-behaviour)
 - [⚙️ Settings](./FEATURES.md#️-settings)
@@ -375,6 +385,8 @@ Settings:
     # BigLine: prune|break
     BigLine: prune
     BigLineSize: 4096
+    # Lines shown before a multiline record tail collapses (plain text and JSONL)
+    CollapseToLines: 20
     # Log text size in points; adjustable from the UI (Ctrl+wheel / Ctrl+0)
     LogFontSize: 12
     # Group consecutive lines that share the same Thread field

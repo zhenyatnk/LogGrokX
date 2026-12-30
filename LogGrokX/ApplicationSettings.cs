@@ -179,6 +179,7 @@ namespace LogGrokX
         {
             ViewSettings.BigLine = view.BigLine;
             ViewSettings.BigLineSize = view.BigLineSize;
+            ViewSettings.CollapseToLines = view.CollapseToLines;
             ViewSettings.DetectBinary = view.DetectBinary;
             ViewSettings.DetectPem = view.DetectPem;
             ViewSettings.DetectBase64 = view.DetectBase64;
@@ -288,7 +289,8 @@ namespace LogGrokX
                 lock (settings._settingsLock)
                 {
                     if (settings._disposed) return;
-                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
+                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize,
+                        settings.ViewSettings.CollapseToLines);
                     settings.ColorSettings = next.ColorSettings;
                     settings.LogFormats = next.LogFormats;
                     settings.Profiles = next.Profiles;
@@ -322,13 +324,16 @@ namespace LogGrokX
             GC.SuppressFinalize(this);
         }
 
-        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName, int? previousBigLineSize = null)
+        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName,
+            int? previousBigLineSize = null, int? previousCollapseToLines = null)
         {
             var settings = new ApplicationSettings(fileName);
             var section = configuration.GetSection("Settings");
             section.Bind(settings);
             if (settings.ViewSettings.BigLineSize <= 0)
                 settings.ViewSettings.BigLineSize = previousBigLineSize ?? new ViewSettings().BigLineSize;
+            if (settings.ViewSettings.CollapseToLines <= 0)
+                settings.ViewSettings.CollapseToLines = previousCollapseToLines ?? new ViewSettings().CollapseToLines;
             settings.Profiles = section.GetSection(nameof(Profiles)).GetChildren().Select(profileSection =>
             {
                 var profile = profileSection.Get<ProfileSettings>() ?? new ProfileSettings();

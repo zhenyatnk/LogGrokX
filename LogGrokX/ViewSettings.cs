@@ -14,6 +14,7 @@ namespace LogGrokX
 
         public ViewBigLine BigLine { get; set; } = ViewBigLine.Break;
         public int BigLineSize { get; set; } = 9728;
+        public int CollapseToLines { get; set; } = 20;
 
         public AccentColorKind AccentColor { get; set; } = AccentColorKind.Blue;
 

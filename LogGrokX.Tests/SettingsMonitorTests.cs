@@ -30,6 +30,24 @@ public class SettingsMonitorTests
     }
 
     [TestMethod]
+    public void ChangingOnlyCollapseToLinesPublishesNewSnapshot()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        using var settings = ApplicationSettings.LoadFromConfiguration(configuration,
+            TestEnvironment.NewPath("appsettings.yaml"));
+        var initial = settings.Monitor.Current;
+        SettingsSnapshot? published = null;
+        settings.Monitor.Changed += () => published = settings.Monitor.Current;
+
+        settings.ApplyDisplaySettings(new ViewSettings { CollapseToLines = 5 }, new SymbolSettings(), null);
+
+        Assert.IsNotNull(published);
+        Assert.AreEqual(initial.Version + 1, published.Version);
+        Assert.AreEqual(5, published.Text.CollapseToLines);
+        Assert.AreNotEqual(initial.Text, published.Text);
+    }
+
+    [TestMethod]
     public void SaveAndReloadReleaseSettingsLockBeforeNotifyingSubscribers()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection().Build();
