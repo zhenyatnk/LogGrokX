@@ -56,6 +56,29 @@ public sealed class SettingsSaveErrorTests
     });
 
     [TestMethod]
+    public void SavingOnlyLanguageInSettingsWindowRestoresSaveErrorReporting() => WpfTest.Run(() =>
+    {
+        var settings = ApplicationSettings.LoadFromFile(_path);
+        using var app = new TestServices.TestApp(settings);
+        var errors = new List<Exception>();
+        settings.SaveFailed += errors.Add;
+
+        using (LockFile())
+            app.Main.IsTimelineAtTop = !app.Main.IsTimelineAtTop;
+        Assert.HasCount(1, errors);
+
+        var dialog = app.Resolve<SettingsViewModel>();
+        dialog.View.Language = "ru";
+        Assert.IsTrue(dialog.Save());
+        using var saved = ApplicationSettings.LoadFromFile(_path);
+        Assert.AreEqual("ru", saved.ViewSettings.Language);
+
+        using (LockFile())
+            app.Main.IsTimelineAtTop = !app.Main.IsTimelineAtTop;
+        Assert.HasCount(2, errors);
+    });
+
+    [TestMethod]
     public void SettingsWindowShowsTheErrorOnlyInItself() => WpfTest.Run(() =>
     {
         var settings = ApplicationSettings.LoadFromFile(_path);

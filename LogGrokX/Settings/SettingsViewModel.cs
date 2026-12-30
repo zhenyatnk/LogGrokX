@@ -463,7 +463,7 @@ namespace LogGrokX.Settings
             }
             try
             {
-                file.Save();
+                _applicationSettings.SaveFile(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

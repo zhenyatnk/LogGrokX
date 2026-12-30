@@ -203,6 +203,12 @@ namespace LogGrokX
 
         private void SaveViewSettingValue(string key, string value) => SaveValue("ViewSettings", key, value);
 
+        internal void SaveFile(YamlSettingsFile file)
+        {
+            file.Save();
+            _saveErrorReported = false;
+        }
+
         private void SaveValue(string section, string key, string value)
         {
             if (_fileName == null) return;
@@ -210,8 +216,7 @@ namespace LogGrokX
             {
                 var file = new YamlSettingsFile(_fileName);
                 file.SetScalar(section, key, value);
-                file.Save();
-                _saveErrorReported = false;
+                SaveFile(file);
             }
             catch (Exception e)
             {
