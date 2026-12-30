@@ -26,6 +26,68 @@ namespace LogGrokX.Tests;
 public class GridProfileTransitionTests
 {
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void OnlyManuallySizedColumnsAreRestoredBetweenSessions(bool remember)
+    {
+        RunOnSta(() =>
+        {
+            const string regex = @"^(?<Time>\S+) (?<Level>\S+) (?<Message>.*)";
+            var path = TestEnvironment.NewPath("ColumnWidths.json");
+            using (var first = new ApplicationSettings())
+            {
+                first.ViewSettings.RememberColumnWidths = remember;
+                var columns = first.GetColumnSettings(regex);
+                var list = CreateList();
+                list.ColumnSettings = columns;
+                list.IsLoading = true;
+                list.ItemsSource = new[] { "row" };
+                var view = CreateView(regex, settings: columns);
+                list.View = view;
+                WithWindow(list, window =>
+                {
+                    Assert.IsEmpty(columns.ManualWidths);
+                    view.Columns[1].Width = 12;
+                    list.IsLoading = false;
+                    WaitForContentFit(window);
+                    Assert.AreEqual(12, view.Columns[1].ActualWidth, 0.01);
+                    view.Columns[3].Width = 325.5;
+                    columns.SetColumnHidden("Level", true);
+                    Flush(window);
+                    Assert.HasCount(2, columns.ManualWidths);
+                });
+                first.SaveColumnWidths(path);
+            }
+
+            using var next = new ApplicationSettings();
+            next.ViewSettings.RememberColumnWidths = remember;
+            next.LoadColumnWidths(path);
+            var restored = next.GetColumnSettings(regex);
+            var reopened = CreateList();
+            reopened.ColumnSettings = restored;
+            reopened.ItemsSource = new[] { "row" };
+            var grid = CreateView(regex, settings: restored);
+            reopened.View = grid;
+            WithWindow(reopened, window =>
+            {
+                WaitForContentFit(window);
+                Assert.HasCount(4, grid.Columns);
+                Assert.IsGreaterThan(12.0, grid.Columns[2].ActualWidth);
+                if (remember)
+                {
+                    Assert.AreEqual(12, grid.Columns[1].ActualWidth, 0.01);
+                    Assert.AreEqual(325.5, grid.Columns[3].ActualWidth, 0.01);
+                }
+                else
+                {
+                    Assert.IsGreaterThan(12.0, grid.Columns[1].ActualWidth);
+                    Assert.IsLessThan(325.5, grid.Columns[3].ActualWidth);
+                }
+            });
+        });
+    }
+
+    [TestMethod]
     [DataRow(false, false)]
     [DataRow(true, false)]
     [DataRow(false, true)]
@@ -167,7 +229,7 @@ public class GridProfileTransitionTests
             new TransformationPerformer(Array.Empty<string>()), TestServices.DisplaySettings)).ToArray();
     }
 
-    private static GridView CreateView(string regex, bool bindCells = false)
+    private static GridView CreateView(string regex, bool bindCells = false, ColumnSettings? settings = null)
     {
         var format = new LogFormat { Regex = regex };
         var unindexed = new LogMetaInformation(format);
@@ -176,7 +238,7 @@ public class GridProfileTransitionTests
         var indexer = new EmptyIndexer();
         var filters = new FilterSettings(indexer, meta);
         var dispatcher = new Platform.WpfUiDispatcher(Dispatcher.CurrentDispatcher);
-        var model = new LogGridModel(meta, new ColumnSettings(),
+        var model = new LogGridModel(meta, settings ?? new ColumnSettings(),
             field => new FilterViewModel(field, filters, indexer, meta, dispatcher));
         var view = (GridView)GridViewFactory.CreateView(model, null);
         view.Columns.RemoveAt(0);

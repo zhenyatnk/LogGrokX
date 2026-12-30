@@ -132,8 +132,12 @@ and pin columns are not. Hidden state lives in `ColumnSettings.HiddenColumns`
 with `IsColumnHidden`/`SetColumnHidden`/`ShowAllColumns` and the
 `HiddenColumnsChanged` event; `ListView` keeps the full ordered set in
 `_allColumns`, removes hidden columns and re-inserts them at their original
-position on restore. Like column widths it is per-view and in-memory (not
-persisted in `appsettings.yaml`). Menu labels are the `Strings` keys
+position on restore. Hidden state and the full auto-fit width array stay in memory.
+`ViewSettings.RememberColumnWidths` (default off) saves only manual widths in
+`Data/ColumnWidths.json`, keyed by log format and column name. Enabling it saves
+current manual widths without resizing open grids. Later changes are saved after
+350 ms of inactivity and flushed on exit. The merged view uses its own key across
+schema changes. Menu labels are the `Strings` keys
 `HideColumn`/`Columns`/`ShowAllColumns`.
 
 The timeline/minimap strip is `Controls/LogMinimapControl.cs` (a

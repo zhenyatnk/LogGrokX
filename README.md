@@ -183,7 +183,11 @@ LogGrokX.exe C:\logs\app.log C:\logs\worker.log
   field columns from the header context menu (**Hide column**, the checkable
   **Columns** submenu and **Show all columns**; the line-number and pin columns
   are not hideable), and copy-as-displayed / copy-as-native for whole rows or
-  single cells. Large
+  single cells. Enable **Settings → View → Remember column widths between sessions**
+  to restore manually resized columns for each log format and the merged view.
+  Enabling it keeps open grids unchanged and saves current and future manual
+  widths automatically. Other columns still fit their content. This option is off
+  by default. Large
   selections, including `Ctrl+A`, are stored as compact ranges and processed in
   cancellable batches; operations longer than one second show a floating,
   non-focusable progress card with localized operation titles and Cancel (also

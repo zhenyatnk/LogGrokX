@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using LogGrokX.Platform;
 using LogGrokX.Platform.Colors.Configuration;
 using LogGrokX.Controls.ListControls;
@@ -107,15 +108,110 @@ namespace LogGrokX
         }
 
         private readonly Dictionary<string, ColumnSettings> _columnSettingsMap = new();
+        private IUiTimer? _columnWidthSaveTimer;
+        private Action? _saveColumnWidths;
+
         public ColumnSettings GetColumnSettings(string logFormat)
         {
             if (!_columnSettingsMap.TryGetValue(logFormat, out var columnSettings))
             {
                 columnSettings = new ColumnSettings();
+                columnSettings.ManualWidthsChanged += ScheduleColumnWidthSave;
                 _columnSettingsMap[logFormat] = columnSettings;
             }
 
             return columnSettings;
+        }
+
+        internal void StartColumnWidthPersistence(string path, IUiDispatcher dispatcher)
+        {
+            LoadColumnWidths(path);
+            _columnWidthSaveTimer = dispatcher.CreateTimer(TimeSpan.FromMilliseconds(350), Save, UiTimerPriority.Background);
+            _saveColumnWidths = () =>
+            {
+                if (dispatcher.CheckAccess())
+                    Save();
+                else
+                    _ = dispatcher.Post(Save);
+            };
+
+            void Save()
+            {
+                if (_disposed) return;
+                _columnWidthSaveTimer?.Stop();
+                SaveColumnWidths(path);
+            }
+        }
+
+        private void ScheduleColumnWidthSave()
+        {
+            if (!ViewSettings.RememberColumnWidths || _columnWidthSaveTimer == null)
+                return;
+
+            _columnWidthSaveTimer.Stop();
+            _columnWidthSaveTimer.Start();
+        }
+
+        internal void SetRememberColumnWidths(bool remember)
+        {
+            UpdateRememberColumnWidths(remember)?.Invoke();
+        }
+
+        private Action? UpdateRememberColumnWidths(bool remember)
+        {
+            if (ViewSettings.RememberColumnWidths == remember)
+                return null;
+
+            ViewSettings.RememberColumnWidths = remember;
+            return _saveColumnWidths;
+        }
+
+        internal void LoadColumnWidths(string path)
+        {
+            if (!ViewSettings.RememberColumnWidths || !File.Exists(path))
+                return;
+
+            try
+            {
+                using var stream = File.OpenRead(path);
+                var saved = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, double>?>>(stream);
+                if (saved == null)
+                    return;
+
+                foreach (var (format, widths) in saved)
+                {
+                    if (widths == null)
+                        continue;
+
+                    var settings = GetColumnSettings(format);
+                    foreach (var (column, width) in widths)
+                        settings.SetManualWidth(column, width);
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                Logger.Error("Cannot load column widths from '{0}': {1}", path, e);
+            }
+        }
+
+        internal void SaveColumnWidths(string path)
+        {
+            try
+            {
+                var saved = _columnSettingsMap.Where(pair => pair.Value.ManualWidths.Count > 0)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value.ManualWidths);
+                if (!ViewSettings.RememberColumnWidths || saved.Count == 0)
+                {
+                    File.Delete(path);
+                    return;
+                }
+
+                AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, saved), overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Logger.Error("Cannot save column widths to '{0}': {1}", path, e);
+            }
         }
 
         public void SetTimelineAtTop(bool isAtTop)
@@ -288,6 +384,7 @@ namespace LogGrokX
                     settings.SelectedProfile = next.SelectedProfile;
                     settings.ViewSettings.UseMessageFoldingGutter = next.ViewSettings.UseMessageFoldingGutter;
                     notify = settings.Monitor.FoldingLayout.UpdateMessageGutter(next.ViewSettings.UseMessageFoldingGutter);
+                    notify += settings.UpdateRememberColumnWidths(next.ViewSettings.RememberColumnWidths);
                     notify += settings.UpdateDisplaySettings(next.ViewSettings, next.SymbolSettings, next.ValueMappings);
                     notify += settings.ProfilesChanged;
                 }
@@ -310,6 +407,9 @@ namespace LogGrokX
             }
             _reloadSubscription?.Dispose();
             _reloadSubscription = null;
+            _columnWidthSaveTimer?.Dispose();
+            _columnWidthSaveTimer = null;
+            _saveColumnWidths = null;
             _configuration?.Dispose();
             _configuration = null;
             GC.SuppressFinalize(this);

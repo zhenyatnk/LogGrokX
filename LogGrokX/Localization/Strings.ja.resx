@@ -582,6 +582,9 @@
   <data xml:space="preserve" name="ShowOriginal">
     <value>元の内容を表示</value>
   </data>
+  <data xml:space="preserve" name="RememberColumnWidths">
+    <value>次回起動時に列幅を復元する</value>
+  </data>
   <data xml:space="preserve" name="UseMessageFoldingGutter">
     <value>Message に固定の折りたたみ余白を表示</value>
   </data>

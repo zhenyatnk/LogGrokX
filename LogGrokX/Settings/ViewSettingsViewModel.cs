@@ -17,6 +17,7 @@ namespace LogGrokX.Settings
         private bool _timelineAtTop;
         private bool _timelineVisible;
         private double _logFontSize;
+        private bool _rememberColumnWidths;
         private bool _groupByThread;
         private bool _showThreadGroupSeparators;
         private bool _useMessageFoldingGutter;
@@ -37,6 +38,7 @@ namespace LogGrokX.Settings
             _timelineAtTop = settings.TimelineAtTop;
             _timelineVisible = settings.TimelineVisible;
             _logFontSize = settings.LogFontSize;
+            _rememberColumnWidths = settings.RememberColumnWidths;
             _groupByThread = settings.GroupByThread;
             _showThreadGroupSeparators = settings.ShowThreadGroupSeparators;
             _useMessageFoldingGutter = settings.UseMessageFoldingGutter;
@@ -150,6 +152,18 @@ namespace LogGrokX.Settings
         }
 
         public string LogFontSizeText => _logFontSize.ToString("0.#", CultureInfo.InvariantCulture);
+
+        public bool RememberColumnWidths
+        {
+            get => _rememberColumnWidths;
+            set
+            {
+                if (_rememberColumnWidths == value)
+                    return;
+                _rememberColumnWidths = value;
+                InvokePropertyChanged();
+            }
+        }
 
         public bool GroupByThread
         {

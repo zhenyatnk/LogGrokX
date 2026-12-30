@@ -582,6 +582,9 @@
   <data xml:space="preserve" name="ShowOriginal">
     <value>Afficher l’original</value>
   </data>
+  <data xml:space="preserve" name="RememberColumnWidths">
+    <value>Mémoriser la largeur des colonnes entre les sessions</value>
+  </data>
   <data xml:space="preserve" name="UseMessageFoldingGutter">
     <value>Marge de pliage fixe dans Message</value>
   </data>

@@ -582,6 +582,9 @@
   <data xml:space="preserve" name="ShowOriginal">
     <value>Show original</value>
   </data>
+  <data xml:space="preserve" name="RememberColumnWidths">
+    <value>Remember column widths between sessions</value>
+  </data>
   <data xml:space="preserve" name="UseMessageFoldingGutter">
     <value>Fixed folding gutter in Message</value>
   </data>

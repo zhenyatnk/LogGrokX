@@ -416,6 +416,7 @@ namespace LogGrokX.Settings
             file.SetScalar("ViewSettings", "TimelineAtTop", View.TimelineAtTop ? "true" : "false");
             file.SetScalar("ViewSettings", "TimelineVisible", View.TimelineVisible ? "true" : "false");
             file.SetScalar("ViewSettings", "LogFontSize", View.LogFontSize.ToString(CultureInfo.InvariantCulture));
+            file.SetScalar("ViewSettings", "RememberColumnWidths", View.RememberColumnWidths ? "true" : "false");
             file.SetScalar("ViewSettings", "GroupByThread", View.GroupByThread ? "true" : "false");
             file.SetScalar("ViewSettings", "ShowThreadGroupSeparators", View.ShowThreadGroupSeparators ? "true" : "false");
             file.SetScalar("ViewSettings", "UseMessageFoldingGutter", View.UseMessageFoldingGutter ? "true" : "false");
@@ -452,6 +453,7 @@ namespace LogGrokX.Settings
                 ValidationMessage = Strings.Format("SaveSettingsFailed", e.Message);
                 return false;
             }
+            _applicationSettings.SetRememberColumnWidths(View.RememberColumnWidths);
             _savedProfiles = profiles;
             if (profilesChanged)
                 _applicationSettings.UpdateProfiles(Profiles.Select(profile => profile.ToSettings()).ToArray(),

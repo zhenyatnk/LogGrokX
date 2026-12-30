@@ -582,6 +582,9 @@
   <data xml:space="preserve" name="ShowOriginal">
     <value>Original anzeigen</value>
   </data>
+  <data xml:space="preserve" name="RememberColumnWidths">
+    <value>Spaltenbreiten zwischen Sitzungen speichern</value>
+  </data>
   <data xml:space="preserve" name="UseMessageFoldingGutter">
     <value>Fester Folding-Rand in Message</value>
   </data>

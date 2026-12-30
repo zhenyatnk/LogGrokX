@@ -23,6 +23,8 @@ namespace LogGrokX
 
         public double LogFontSize { get; set; } = 12;
 
+        public bool RememberColumnWidths { get; set; }
+
         public bool GroupByThread { get; set; }
 
         public bool ShowThreadGroupSeparators { get; set; } = true;

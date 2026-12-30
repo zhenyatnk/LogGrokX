@@ -582,6 +582,9 @@
   <data xml:space="preserve" name="ShowOriginal">
     <value>Показать оригинал</value>
   </data>
+  <data xml:space="preserve" name="RememberColumnWidths">
+    <value>Сохранять размеры колонок между запусками</value>
+  </data>
   <data xml:space="preserve" name="UseMessageFoldingGutter">
     <value>Фиксированный отступ folding в Message</value>
   </data>

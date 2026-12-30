@@ -159,6 +159,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,12,10"
@@ -288,12 +289,19 @@
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.UseMessageFoldingGutter, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="10"
+                            <TextBlock Grid.Row="10" Grid.Column="0" Margin="0,0,12,10"
+                                       VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Text="{loc:Loc RememberColumnWidths}" />
+                            <CheckBox Grid.Row="10" Grid.Column="1" Margin="0,0,0,10"
+                                      VerticalAlignment="Center"
+                                      IsChecked="{Binding View.RememberColumnWidths, Mode=TwoWay}" />
+
+                            <TextBlock Grid.Row="11"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Top"
                                        Text="{loc:Loc BinaryDataDetection}" />
-                            <StackPanel Grid.Row="10"
+                            <StackPanel Grid.Row="11"
                                         Grid.Column="1"
                                         Margin="0,0,0,10">
                                 <CheckBox Content="{loc:Loc DetectBinary}"
@@ -311,12 +319,12 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <TextBlock Grid.Row="11"
+                            <TextBlock Grid.Row="12"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc AutomaticUpdates}" />
-                            <ComboBox Grid.Row="11"
+                            <ComboBox Grid.Row="12"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       ItemsSource="{Binding View.UpdateModeOptions}"
@@ -324,18 +332,18 @@
                                       SelectedValuePath="Value"
                                       SelectedValue="{Binding View.UpdateMode, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="12"
+                            <TextBlock Grid.Row="13"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc ShowUpdateIndicator}" />
-                            <CheckBox Grid.Row="12"
+                            <CheckBox Grid.Row="13"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.ShowUpdateIndicator, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="13"
+                            <TextBlock Grid.Row="14"
                                        Grid.Column="0"
                                        Grid.ColumnSpan="2"
                                        Margin="0,6,0,0"

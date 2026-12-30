@@ -22,12 +22,15 @@ namespace LogGrokX.Bootstrap
         internal const string SymbolClientKey = "Symbols";
 
         private readonly ApplicationSettings _settings;
+        private readonly string _columnWidthsPath = HomeDirectoryPathProvider.GetDataFileFullPath("ColumnWidths.json");
         private readonly Container _container;
         private readonly UnhandledExceptionHandler _unhandledExceptions;
 
         public App(ApplicationSettings settings)
         {
             _settings = settings;
+            var dispatcher = new WpfUiDispatcher(Dispatcher);
+            _settings.StartColumnWidthPersistence(_columnWidthsPath, dispatcher);
             LocalizationService.Initialize(settings.ViewSettings.Language);
             TracesLogger.Initialize();
             ExceptionsLogger.Initialize();
@@ -41,7 +44,7 @@ namespace LogGrokX.Bootstrap
 
             Trace.TraceInformation($"Git info: {ThisAssembly.Git.Branch}:{ThisAssembly.Git.Commit}");
 
-            RegisterDependencies(_container, settings, new WpfUiDispatcher(Dispatcher), new WindowsDesktopService());
+            RegisterDependencies(_container, settings, dispatcher, new WindowsDesktopService());
             Trace.TraceInformation("Initialization complete.");
 
             InitializeComponent();
@@ -104,6 +107,7 @@ namespace LogGrokX.Bootstrap
             updates.Dispose();
             _container.Resolve<SearchAutocompleteCache>().Save();
             _container.Resolve<SavedSearchPatternStore>().Save();
+            _settings.SaveColumnWidths(_columnWidthsPath);
             _container.Dispose();
             _unhandledExceptions.Dispose();
         }

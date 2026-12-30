@@ -7,8 +7,29 @@ namespace LogGrokX.Controls.ListControls;
 public class ColumnSettings
 {
     private readonly List<string> _hiddenColumns = new();
+    private readonly Dictionary<string, double> _manualWidths = new(StringComparer.OrdinalIgnoreCase);
 
     public double[]? ColumnWidths { get; set; }
+
+    internal IReadOnlyDictionary<string, double> ManualWidths => _manualWidths;
+    internal event Action? ManualWidthsChanged;
+
+    internal bool SetManualWidth(string column, double width)
+    {
+        if (double.IsFinite(width) && width > 0)
+        {
+            if (!_manualWidths.TryGetValue(column, out var previous) || previous != width)
+            {
+                _manualWidths[column] = width;
+                ManualWidthsChanged?.Invoke();
+            }
+            return true;
+        }
+
+        if (_manualWidths.Remove(column))
+            ManualWidthsChanged?.Invoke();
+        return false;
+    }
 
     public IReadOnlyList<string> HiddenColumns => _hiddenColumns;
 
