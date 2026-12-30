@@ -385,13 +385,22 @@ namespace LogGrokX.Settings
             _applicationSettings.DebugSettings.EnableCrashDumps = Debug.EnableCrashDumps;
             _applicationSettings.DebugSettings.MaxDumpsCount = maxDumpsCount;
 
-            _timelinePlacementService.SetPlacement(View.TimelineAtTop, View.TimelineVisible);
-            _threadGroupingService.SetEnabled(View.GroupByThread);
-            _threadGroupingService.SetShowSeparators(View.ShowThreadGroupSeparators);
-            _mergedFilesViewService.SetEnabled(View.MergedFilesView);
-            _updateIndicatorService.SetVisible(View.ShowUpdateIndicator);
-            _textZoomService.SetFontSize(View.LogFontSize);
-            _applicationSettings.SetUseMessageFoldingGutter(View.UseMessageFoldingGutter);
+            // These values are saved again below with all the others, and the window shows the error itself.
+            _applicationSettings.ReportSaveErrors = false;
+            try
+            {
+                _timelinePlacementService.SetPlacement(View.TimelineAtTop, View.TimelineVisible);
+                _threadGroupingService.SetEnabled(View.GroupByThread);
+                _threadGroupingService.SetShowSeparators(View.ShowThreadGroupSeparators);
+                _mergedFilesViewService.SetEnabled(View.MergedFilesView);
+                _updateIndicatorService.SetVisible(View.ShowUpdateIndicator);
+                _textZoomService.SetFontSize(View.LogFontSize);
+                _applicationSettings.SetUseMessageFoldingGutter(View.UseMessageFoldingGutter);
+            }
+            finally
+            {
+                _applicationSettings.ReportSaveErrors = true;
+            }
 
             var valueMappings = GetValueMappingsData();
             var valueMappingsSignature = GetValueMappingsSignature(valueMappings);
@@ -406,7 +415,16 @@ namespace LogGrokX.Settings
                 DetectHex = View.DetectHex
             }, symbols, valueMappingsSignature != _savedValueMappings ? valueMappings.ToArray() : null);
 
-            var file = new YamlSettingsFile(SettingsFileName);
+            YamlSettingsFile file;
+            try
+            {
+                file = new YamlSettingsFile(SettingsFileName);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                ValidationMessage = Strings.Format("SaveSettingsFailed", e.Message);
+                return false;
+            }
             file.SetScalar("DebugSettings", "EnableCrashDumps", Debug.EnableCrashDumps ? "true" : "false");
             file.SetScalar("DebugSettings", "MaxDumpsCount", maxDumpsCount.ToString(CultureInfo.InvariantCulture));
             file.SetScalar("ViewSettings", "BigLine", View.BigLine == ViewSettings.ViewBigLine.Prune ? "prune" : "break");

@@ -758,6 +758,11 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `ProfileSelectorSync.ApplySelection`, which sets the item back to the profile
   that is really applied (matched by reference, else by name): a two-way binding
   leaves the `ComboBox` on the rejected item when the setter reverts.
+- **Settings save errors**: `ApplicationSettings.SaveFailed` reports a failed save of a
+  single value, and `MainWindowViewModel` shows it. The change still applies until the
+  app is closed. The event is raised once until a save succeeds, because zooming saves
+  on every step. The settings window shows the error in itself, so
+  `SettingsViewModel.Save` turns the event off (`ReportSaveErrors`).
 - **Build version** is injected by the `GenerateBuildInfo` / `GenerateAppManifest`
   targets in `LogGrokX.csproj`: they write `BuildInfo.g.cs`, `VersionInfo.g.cs`
   and a version-stamped `LogGrokX.generated.manifest`. The manifest is fed to

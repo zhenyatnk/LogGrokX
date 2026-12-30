@@ -106,6 +106,7 @@ namespace LogGrokX
             MarkedLinesViewModel = markedLinesViewModelFactory(Documents);
             MergedViewModel = new MergedViewModel(Documents, _searchAutocompleteCache, _savedSearchPatternStore, _applicationSettings, _threadGroupingService, _timelinePlacementService, _colorValidator, _dispatcher, _dialogs, BulkOperations) { IsActive = _mergedFilesViewService.IsEnabled };
             _applicationSettings.ProfilesChanged += OnProfilesChanged;
+            _applicationSettings.SaveFailed += OnSettingsSaveFailed;
             OpenFileCommand = new DelegateCommand(OpenFile);
             OnDocumentCloseCommand = DelegateCommand.Create((DocumentViewModel document) => document.CloseFile());
             DropCommand = new DelegateCommand(obj => OpenFiles((IEnumerable<string>)obj), o => o is IEnumerable<string>);
@@ -171,6 +172,13 @@ namespace LogGrokX
                 InvokePropertyChanged();
             }
         }
+
+        // The message opens after the command that changed the setting has finished.
+        private void OnSettingsSaveFailed(Exception error) => _dispatcher.Post(() =>
+        {
+            if (!_disposed)
+                _dialogs.ShowWarning(Strings.Format("SaveSettingsFailed", error.Message), Strings.Get("Settings"));
+        });
 
         private void OnProfilesChanged()
         {
@@ -587,6 +595,7 @@ namespace LogGrokX
 
             _disposed = true;
             _applicationSettings.ProfilesChanged -= OnProfilesChanged;
+            _applicationSettings.SaveFailed -= OnSettingsSaveFailed;
             _updateIndicatorService.Changed -= OnUpdateIndicatorChanged;
             _updates.StatusChanged -= OnUpdateStatusChanged;
             _timelinePlacementService.Changed -= OnTimelinePlacementChanged;

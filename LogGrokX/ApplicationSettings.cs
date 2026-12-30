@@ -27,6 +27,7 @@ namespace LogGrokX
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
         private volatile bool _disposed;
+        private bool _saveErrorReported;
 
         public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
@@ -49,6 +50,10 @@ namespace LogGrokX
         public ProfileSettings[] Profiles { get; set; } = Array.Empty<ProfileSettings>();
         public string SelectedProfile { get; set; } = LegacyProfileName;
         public event Action? ProfilesChanged;
+
+        // Raised once until the settings are saved again: zooming saves the font size on every step.
+        public event Action<Exception>? SaveFailed;
+        internal bool ReportSaveErrors { get; set; } = true;
         internal string FileName => _fileName ?? throw new InvalidOperationException("Settings have no backing file.");
 
         public IReadOnlyList<ProfileSettings> GetProfiles()
@@ -86,17 +91,7 @@ namespace LogGrokX
         public void SetSelectedProfile(string name)
         {
             SelectedProfile = name;
-            if (_fileName == null) return;
-            try
-            {
-                var file = new YamlSettingsFile(_fileName);
-                file.SetScalar("Settings", "SelectedProfile", SettingsYamlRenderer.FormatScalar(name));
-                file.Save();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Logger.Error("Cannot save selected profile to '{0}': {1}", _fileName, e);
-            }
+            SaveValue("Settings", "SelectedProfile", SettingsYamlRenderer.FormatScalar(name));
         }
 
         internal void UpdateProfiles(ProfileSettings[] profiles, string selectedProfile)
@@ -206,18 +201,25 @@ namespace LogGrokX
             SaveViewSettingValue(key, value ? "true" : "false");
         }
 
-        private void SaveViewSettingValue(string key, string value)
+        private void SaveViewSettingValue(string key, string value) => SaveValue("ViewSettings", key, value);
+
+        private void SaveValue(string section, string key, string value)
         {
             if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
-                file.SetScalar("ViewSettings", key, value);
+                file.SetScalar(section, key, value);
                 file.Save();
+                _saveErrorReported = false;
             }
             catch (Exception e)
             {
-                Logger.Error("Cannot save view setting '{0}' to '{1}': {2}", key, _fileName, e);
+                Logger.Error("Cannot save setting '{0}' to '{1}': {2}", key, _fileName, e);
+                if (!ReportSaveErrors || _saveErrorReported)
+                    return;
+                _saveErrorReported = true;
+                SaveFailed?.Invoke(e);
             }
         }
 
