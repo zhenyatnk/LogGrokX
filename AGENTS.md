@@ -564,6 +564,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   When a HEX run is the whole JSON string (not a property name) and decodes to
   such a certificate / key, the string literal is replaced by the JSON object from
   `Base64Detector.TryFormatKeyDescriptionAsJson` (#77).
+  A text longer than `HexText.MaxSourceLength` (1M characters, as for Base64) is not checked.
   Shorter runs are numbers; `IsHexNumber` also skips a
   contiguous run of digits 0-9 only (optionally `0x`-prefixed). Inside JSON/XML ranges (`TextOperations.GetStructuredRanges`)
   only HEX in JSON string literals is decoded and JSON-escaped; in XML the text is
