@@ -23,10 +23,9 @@ namespace LogGrokX.Filter
         {
             get
             {
-                var now = DateTime.Now;
-                if (now - _percentCacheTime > TimeSpan.FromSeconds(3))
+                if (!_isCalculating && _time.GetUtcNow() - _percentCacheTime > TimeSpan.FromSeconds(3))
                 {
-                    _percentCacheTime = now;
+                    _isCalculating = true;
                     UpdateCachedPercentAsync().LogFailure("Filter value share");
                 }
 
@@ -36,7 +35,16 @@ namespace LogGrokX.Filter
 
         private async Task UpdateCachedPercentAsync()
         {
-            _cachedPercent = await Task.Factory.StartNew(() => _percentGetter());
+            try
+            {
+                _cachedPercent = await Task.Factory.StartNew(() => _percentGetter());
+            }
+            finally
+            {
+                _percentCacheTime = _time.GetUtcNow();
+                _isCalculating = false;
+            }
+
             InvokePropertyChanged(nameof(Percent));
         }
 
@@ -45,13 +53,16 @@ namespace LogGrokX.Filter
         private readonly int _componentIndex;
 
         private int _cachedPercent;
-        private DateTime _percentCacheTime = DateTime.MinValue;
+        private DateTimeOffset _percentCacheTime = DateTimeOffset.MinValue;
+        private bool _isCalculating;
+        private readonly TimeProvider _time;
 
         public ElementViewModel(
             string name,
             int componentIndex,
             IFilterSettings filterSettings,
-            Func<int> percentGetter)
+            Func<int> percentGetter,
+            TimeProvider? time = null)
         {
             Name = name;
 
@@ -59,6 +70,7 @@ namespace LogGrokX.Filter
             _filterSettings = filterSettings;
             _filterSettings.ExclusionsChanged += OnExclusionsChanged;
             _percentGetter = percentGetter;
+            _time = time ?? TimeProvider.System;
         }
 
         public void Dispose() => _filterSettings.ExclusionsChanged -= OnExclusionsChanged;

@@ -412,7 +412,7 @@ namespace LogGrokX
 
         private void CancelSelectionOperation() => BulkOperations.Cancel(this);
 
-        private async Task UpdateDocumentWhileLoadingAsync()
+        internal async Task UpdateDocumentWhileLoadingAsync()
         {
             var cancellationToken = _loadingCancellation.Token;
             try

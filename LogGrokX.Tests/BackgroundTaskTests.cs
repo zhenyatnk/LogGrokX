@@ -59,17 +59,17 @@ public sealed class BackgroundTaskTests
         var dialogs = new WarningDialogs();
         using var app = new TestServices.TestApp(dialogs: dialogs);
         var path = TestEnvironment.NewPath("loading.log");
-        File.WriteAllLines(path, Enumerable.Repeat("line", 200_000));
+        File.WriteAllLines(path, ["line"]);
         using var container = app.Open(path, new ProfileSettings { Name = "Text", InheritLegacySettings = false });
         var view = container.GetDocumentViewModel().LogViewModel;
-        Assert.IsTrue(view.IsLoading);
+        WpfTest.PumpUntil(() => !view.IsLoading);
         view.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(LogViewModel.TotalLineCount))
+            if (args.PropertyName == nameof(LogViewModel.IsLoading) && view.IsLoading)
                 throw new InvalidOperationException("broken view");
         };
 
-        WpfTest.PumpUntil(() => dialogs.Warnings.Count > 0);
+        view.UpdateDocumentWhileLoadingAsync().LogFailure("Test");
         PumpAll();
 
         Assert.IsFalse(view.IsLoading);
