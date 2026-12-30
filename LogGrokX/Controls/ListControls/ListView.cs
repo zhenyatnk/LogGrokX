@@ -16,6 +16,7 @@ using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using LogGrokX.Controls.GridView;
 using LogGrokX.Controls.TextRender;
+using LogGrokX.Diagnostics;
 using LogGrokX.Localization;
 using LogGrokX.MarkedLines;
 
@@ -125,9 +126,9 @@ namespace LogGrokX.Controls.ListControls
             };
 
             CommandBindings.Add(new CommandBinding(RoutedCommands.ToggleMarks,
-                async (_, args) =>
+                (_, args) =>
                 {
-                    await ToggleMarksAsync();
+                    ToggleMarks();
                     args.Handled = true;
                 },
                 (_, args) =>
@@ -145,6 +146,8 @@ namespace LogGrokX.Controls.ListControls
                 .Where(index => index < Items.Count && index >= 0)
                 .Select(index => Items[index]);
         }
+
+        private async void ToggleMarks() => await ToggleMarksAsync();
 
         private async Task ToggleMarksAsync()
         {
@@ -370,7 +373,7 @@ namespace LogGrokX.Controls.ListControls
             if (newValue is IGrowingCollection growingCollection)
             {
                 growingCollection.CollectionGrown += ScheduleRemeasure;
-                ScheduleMandatoryRemeasure();
+                RemeasureWhenFilledAsync().LogFailure("Column measuring");
             }
 
             ScheduleRemeasure(0);
@@ -389,7 +392,7 @@ namespace LogGrokX.Controls.ListControls
 
         // ad hoc 
         // TODO redo columns tuning
-        private async void ScheduleMandatoryRemeasure()
+        private async Task RemeasureWhenFilledAsync()
         {
             for (var i = 0; i < 10 && !_headerAdjusted; i++)
             {

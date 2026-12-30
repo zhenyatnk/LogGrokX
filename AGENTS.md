@@ -214,7 +214,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   message, then the app keeps running. The next message needs `QuietInterval`
   without any error; until then errors are only logged, so a failing layout pass
   cannot flood the user even when its errors alternate. Before the main window is loaded the error is shown and the
-  process still terminates. With `EnableCrashDumps` on at startup (when
+  process still terminates. Only actions of the user are `async void`
+  (`ViewModelArchitectureTests` lists them), so their errors reach this message. Other
+  work returns a task and is started with `LogFailure`: its errors are logged. With `EnableCrashDumps` on at startup (when
   Windows Error Reporting is configured), nothing is handled, so the dump is written. Unobserved task exceptions are only
   logged.
 - **Load failures**: `ILineDataConsumer.CompleteAdding` carries the loader error to

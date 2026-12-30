@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using LogGrokX.Platform;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -45,6 +46,31 @@ public sealed class ViewModelArchitectureTests
             foreach (var parameter in type.GetConstructors(Members).SelectMany(constructor => constructor.GetParameters()))
                 if (contracts.Contains(parameter.ParameterType))
                     Assert.IsFalse(parameter.HasDefaultValue, $"{type.Name}.{parameter.Name} must be supplied explicitly.");
+    }
+
+    // Their errors reach the message for unhandled exceptions, so only actions of the user may be async void.
+    // Everything else returns a task and is started with LogFailure.
+    [TestMethod]
+    public void OnlyUserActionsAreAsyncVoid()
+    {
+        string[] allowed =
+        [
+            "BackgroundTaskExtensions.LogFailure",
+            "BaseListView.CopySelectedItemsToClipboard",
+            "ExclusionCommand.System.Windows.Input.ICommand.Execute",
+            "ListView.ToggleMarks",
+            "LogViewModel.CopySelectedItemsToClipboard",
+            "LogViewModel.UpdateFilteredCollection",
+            "MainWindowViewModel.ExecuteUpdate",
+            "MarkedLinesViewModel.UpdateLinesCollection",
+            "SupportViewModel.CheckForUpdates",
+            "UpdateViewModel.Update"
+        ];
+        var actual = typeof(ViewModelBase).Assembly.GetTypes().SelectMany(type => type.GetMethods(Members)
+            .Where(method => method.ReturnType == typeof(void) && method.IsDefined(typeof(AsyncStateMachineAttribute)))
+            .Select(method => $"{type.Name}.{method.Name}")).ToArray();
+
+        CollectionAssert.AreEquivalent(allowed, actual, string.Join(", ", actual));
     }
 
     private static bool IsPlatformImplementation(Type type)

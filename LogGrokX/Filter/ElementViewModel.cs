@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using LogGrokX.Diagnostics;
 
 namespace LogGrokX.Filter
 {
@@ -26,14 +27,14 @@ namespace LogGrokX.Filter
                 if (now - _percentCacheTime > TimeSpan.FromSeconds(3))
                 {
                     _percentCacheTime = now;
-                    UpdateCachedPercent(now);
+                    UpdateCachedPercentAsync().LogFailure("Filter value share");
                 }
 
                 return _cachedPercent;
             }
         }
 
-        async void UpdateCachedPercent(DateTime timeStamp)
+        private async Task UpdateCachedPercentAsync()
         {
             _cachedPercent = await Task.Factory.StartNew(() => _percentGetter());
             InvokePropertyChanged(nameof(Percent));
