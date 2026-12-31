@@ -191,6 +191,24 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        [DataRow("5", 5)]
+        [DataRow("0", 20)]
+        [DataRow("-3", 20)]
+        [DataRow("abc", 20)]
+        public void CollapseToLinesLoadsValidValueOrFallsBackToDefault(string value, int expected)
+        {
+            WriteFile($"Settings:\n  ViewSettings:\n    CollapseToLines: {value}\n");
+            Assert.AreEqual(expected, LogGrokX.ApplicationSettings.LoadFromFile(_tempFile).ViewSettings.CollapseToLines);
+
+            var file = new YamlSettingsFile(_tempFile);
+            file.SetScalar("ViewSettings", "CollapseToLines", "7");
+            file.Save();
+            var configuration = new ConfigurationBuilder().AddYamlFile(_tempFile, false, false).Build();
+            Assert.AreEqual("7", configuration["Settings:ViewSettings:CollapseToLines"]);
+            Assert.AreEqual(7, LogGrokX.ApplicationSettings.LoadFromFile(_tempFile).ViewSettings.CollapseToLines);
+        }
+
+        [TestMethod]
         public void ReplaceSequenceRewritesRulesAndKeepsSectionComment()
         {
             WriteFile(

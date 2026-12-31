@@ -49,11 +49,17 @@ public class FilterViewModelTests
     [TestMethod]
     public void ElementShowsItsShareAfterCalculation()
     {
+        var time = new ManualTime();
         var indexer = new TestIndexer(["INFO", "WARN"]);
         var filters = new FilterSettings(indexer, new LogMetaInformation(new LogFormat { Regex = "^(?<Level>.*)", IndexedFields = ["Level"] }));
         var calls = 0;
-        using var element = new ElementViewModel("INFO", 0, filters, () => { Interlocked.Increment(ref calls); return 42; });
-        using var changed = new ManualResetEventSlim();
+        using var element = new ElementViewModel("INFO", 0, filters, () =>
+        {
+            Interlocked.Increment(ref calls);
+            time.Now += TimeSpan.FromSeconds(10);
+            return 42;
+        }, time);
+        using var changed = new AutoResetEvent(false);
         element.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(ElementViewModel.Percent)) changed.Set();
@@ -61,9 +67,14 @@ public class FilterViewModelTests
 
         _ = element.Percent;
 
-        Assert.IsTrue(changed.Wait(TimeSpan.FromSeconds(10)));
+        Assert.IsTrue(changed.WaitOne(TimeSpan.FromSeconds(30)));
         Assert.AreEqual(42, element.Percent);
-        Assert.AreEqual(1, calls, "The share is cached.");
+        Assert.AreEqual(1, calls, "A slow calculation does not make its own result outdated.");
+
+        time.Now += TimeSpan.FromSeconds(4);
+        _ = element.Percent;
+        Assert.IsTrue(changed.WaitOne(TimeSpan.FromSeconds(30)));
+        Assert.AreEqual(2, calls, "An old share is calculated again.");
         element.IsActive = false;
         Assert.IsTrue(filters.HaveExclusions);
     }
@@ -279,5 +290,11 @@ public class FilterViewModelTests
         thread.Join();
         if (error != null)
             ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

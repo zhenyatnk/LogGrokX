@@ -13,6 +13,7 @@ namespace LogGrokX;
 
 public static partial class HexText
 {
+    internal const int MaxSourceLength = Base64Detector.MaxSourceLength;
     private const int MinBytes = 9;
     private const int MinSourceLength = MinBytes * 2;
     // Random bytes read as UTF-16 often look like CJK text, so only alphabets below U+0800
@@ -35,7 +36,7 @@ public static partial class HexText
     public static bool TryDecode(string source, out string decoded)
     {
         decoded = source;
-        if (source.Length < MinSourceLength || !HasDecodableRun(source))
+        if (source.Length is < MinSourceLength or > MaxSourceLength || !HasDecodableRun(source))
             return false;
 
         var structuredRanges = TextOperations.GetStructuredRanges(source);

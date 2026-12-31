@@ -160,6 +160,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
                             <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,0,12,10"
@@ -218,8 +219,19 @@
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
+                                       Text="{loc:Loc CollapseToLines}" />
+                            <ui:TextBox Grid.Row="4"
+                                        Grid.Column="1"
+                                        Margin="0,0,0,10"
+                                        x:Name="CollapseToLinesBox"
+                                        Text="{Binding View.CollapseToLinesText, UpdateSourceTrigger=PropertyChanged, Mode=TwoWay}" />
+
+                            <TextBlock Grid.Row="5"
+                                       Grid.Column="0"
+                                       Margin="0,0,12,10"
+                                       VerticalAlignment="Center"
                                        Text="{loc:Loc LogFontSize}" />
-                            <DockPanel Grid.Row="4" Grid.Column="1" Margin="0,0,0,10">
+                            <DockPanel Grid.Row="5" Grid.Column="1" Margin="0,0,0,10">
                                 <TextBlock DockPanel.Dock="Right"
                                            Width="36"
                                            Margin="8,0,0,0"
@@ -233,75 +245,75 @@
                                         Value="{Binding View.LogFontSize, Mode=TwoWay}" />
                             </DockPanel>
 
-                            <TextBlock Grid.Row="5"
+                            <TextBlock Grid.Row="6"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc TimelineTitle}" />
-                            <StackPanel Grid.Row="5" Grid.Column="1" Margin="0,0,0,8">
+                            <StackPanel Grid.Row="6" Grid.Column="1" Margin="0,0,0,8">
                                 <CheckBox Content="{loc:Loc ShowTimeline}" IsChecked="{Binding View.TimelineVisible, Mode=TwoWay}" />
                                 <CheckBox Content="{loc:Loc TimelineAtTop}" Margin="0,6,0,0"
                                           IsEnabled="{Binding View.TimelineVisible}"
                                           IsChecked="{Binding View.TimelineAtTop, Mode=TwoWay}" />
                             </StackPanel>
 
-                            <TextBlock Grid.Row="6"
+                            <TextBlock Grid.Row="7"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc GroupByThread}" />
-                            <CheckBox Grid.Row="6"
+                            <CheckBox Grid.Row="7"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.GroupByThread, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="7"
+                            <TextBlock Grid.Row="8"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc ShowThreadGroupSeparators}" />
-                            <CheckBox Grid.Row="7"
+                            <CheckBox Grid.Row="8"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.ShowThreadGroupSeparators, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="8"
+                            <TextBlock Grid.Row="9"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc MergedFilesView}" />
-                            <CheckBox Grid.Row="8"
+                            <CheckBox Grid.Row="9"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.MergedFilesView, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="9"
+                            <TextBlock Grid.Row="10"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc UseMessageFoldingGutter}" />
-                            <CheckBox Grid.Row="9"
+                            <CheckBox Grid.Row="10"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.UseMessageFoldingGutter, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="10" Grid.Column="0" Margin="0,0,12,10"
+                            <TextBlock Grid.Row="11" Grid.Column="0" Margin="0,0,12,10"
                                        VerticalAlignment="Center" TextWrapping="Wrap"
                                        Text="{loc:Loc RememberColumnWidths}" />
-                            <CheckBox Grid.Row="10" Grid.Column="1" Margin="0,0,0,10"
+                            <CheckBox Grid.Row="11" Grid.Column="1" Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.RememberColumnWidths, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="11"
+                            <TextBlock Grid.Row="12"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Top"
                                        Text="{loc:Loc BinaryDataDetection}" />
-                            <StackPanel Grid.Row="11"
+                            <StackPanel Grid.Row="12"
                                         Grid.Column="1"
                                         Margin="0,0,0,10">
                                 <CheckBox Content="{loc:Loc DetectBinary}"
@@ -319,12 +331,12 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <TextBlock Grid.Row="12"
+                            <TextBlock Grid.Row="13"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc AutomaticUpdates}" />
-                            <ComboBox Grid.Row="12"
+                            <ComboBox Grid.Row="13"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       ItemsSource="{Binding View.UpdateModeOptions}"
@@ -332,18 +344,18 @@
                                       SelectedValuePath="Value"
                                       SelectedValue="{Binding View.UpdateMode, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="13"
+                            <TextBlock Grid.Row="14"
                                        Grid.Column="0"
                                        Margin="0,0,12,10"
                                        VerticalAlignment="Center"
                                        Text="{loc:Loc ShowUpdateIndicator}" />
-                            <CheckBox Grid.Row="13"
+                            <CheckBox Grid.Row="14"
                                       Grid.Column="1"
                                       Margin="0,0,0,10"
                                       VerticalAlignment="Center"
                                       IsChecked="{Binding View.ShowUpdateIndicator, Mode=TwoWay}" />
 
-                            <TextBlock Grid.Row="14"
+                            <TextBlock Grid.Row="15"
                                        Grid.Column="0"
                                        Grid.ColumnSpan="2"
                                        Margin="0,6,0,0"

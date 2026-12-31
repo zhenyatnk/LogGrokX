@@ -376,6 +376,7 @@ namespace LogGrokX.Settings
             PublishValidation(Array.Empty<SettingsProblem>());
 
             var bigLineSize = int.Parse(View.BigLineSizeText.Trim(), CultureInfo.InvariantCulture);
+            var collapseToLines = int.Parse(View.CollapseToLinesText.Trim(), CultureInfo.InvariantCulture);
             var maxDumpsCount = int.Parse(Debug.MaxDumpsCountText.Trim(), CultureInfo.InvariantCulture);
 
             _applicationSettings.ViewSettings.Language = View.Language;
@@ -385,13 +386,22 @@ namespace LogGrokX.Settings
             _applicationSettings.DebugSettings.EnableCrashDumps = Debug.EnableCrashDumps;
             _applicationSettings.DebugSettings.MaxDumpsCount = maxDumpsCount;
 
-            _timelinePlacementService.SetPlacement(View.TimelineAtTop, View.TimelineVisible);
-            _threadGroupingService.SetEnabled(View.GroupByThread);
-            _threadGroupingService.SetShowSeparators(View.ShowThreadGroupSeparators);
-            _mergedFilesViewService.SetEnabled(View.MergedFilesView);
-            _updateIndicatorService.SetVisible(View.ShowUpdateIndicator);
-            _textZoomService.SetFontSize(View.LogFontSize);
-            _applicationSettings.SetUseMessageFoldingGutter(View.UseMessageFoldingGutter);
+            // These values are saved again below with all the others, and the window shows the error itself.
+            _applicationSettings.ReportSaveErrors = false;
+            try
+            {
+                _timelinePlacementService.SetPlacement(View.TimelineAtTop, View.TimelineVisible);
+                _threadGroupingService.SetEnabled(View.GroupByThread);
+                _threadGroupingService.SetShowSeparators(View.ShowThreadGroupSeparators);
+                _mergedFilesViewService.SetEnabled(View.MergedFilesView);
+                _updateIndicatorService.SetVisible(View.ShowUpdateIndicator);
+                _textZoomService.SetFontSize(View.LogFontSize);
+                _applicationSettings.SetUseMessageFoldingGutter(View.UseMessageFoldingGutter);
+            }
+            finally
+            {
+                _applicationSettings.ReportSaveErrors = true;
+            }
 
             var valueMappings = GetValueMappingsData();
             var valueMappingsSignature = GetValueMappingsSignature(valueMappings);
@@ -400,18 +410,29 @@ namespace LogGrokX.Settings
             {
                 BigLine = View.BigLine,
                 BigLineSize = bigLineSize,
+                CollapseToLines = collapseToLines,
                 DetectBinary = View.DetectBinary,
                 DetectPem = View.DetectPem,
                 DetectBase64 = View.DetectBase64,
                 DetectHex = View.DetectHex
             }, symbols, valueMappingsSignature != _savedValueMappings ? valueMappings.ToArray() : null);
 
-            var file = new YamlSettingsFile(SettingsFileName);
+            YamlSettingsFile file;
+            try
+            {
+                file = new YamlSettingsFile(SettingsFileName);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                ValidationMessage = Strings.Format("SaveSettingsFailed", e.Message);
+                return false;
+            }
             file.SetScalar("DebugSettings", "EnableCrashDumps", Debug.EnableCrashDumps ? "true" : "false");
             file.SetScalar("DebugSettings", "MaxDumpsCount", maxDumpsCount.ToString(CultureInfo.InvariantCulture));
             file.SetScalar("ViewSettings", "BigLine", View.BigLine == ViewSettings.ViewBigLine.Prune ? "prune" : "break");
             file.SetScalar("ViewSettings", "Language", View.Language);
             file.SetScalar("ViewSettings", "BigLineSize", bigLineSize.ToString(CultureInfo.InvariantCulture));
+            file.SetScalar("ViewSettings", "CollapseToLines", collapseToLines.ToString(CultureInfo.InvariantCulture));
             file.SetScalar("ViewSettings", "AccentColor", View.AccentColor.ToString().ToLowerInvariant());
             file.SetScalar("ViewSettings", "TimelineAtTop", View.TimelineAtTop ? "true" : "false");
             file.SetScalar("ViewSettings", "TimelineVisible", View.TimelineVisible ? "true" : "false");
@@ -446,7 +467,7 @@ namespace LogGrokX.Settings
             }
             try
             {
-                file.Save();
+                _applicationSettings.SaveFile(file);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -516,6 +537,9 @@ namespace LogGrokX.Settings
 
             if (!int.TryParse(View.BigLineSizeText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var bigLineSize) || bigLineSize <= 0)
                 problems.Add(new(Strings.Get("BigLineSizeInvalid"), SettingsField.BigLineSize));
+
+            if (!int.TryParse(View.CollapseToLinesText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var collapseToLines) || collapseToLines <= 0)
+                problems.Add(new(Strings.Get("CollapseToLinesInvalid"), SettingsField.CollapseToLines));
 
             if (!int.TryParse(Debug.MaxDumpsCountText.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxDumpsCount) || maxDumpsCount <= 0)
                 problems.Add(new(Strings.Get("MaxDumpsInvalid"), SettingsField.MaxDumpsCount));

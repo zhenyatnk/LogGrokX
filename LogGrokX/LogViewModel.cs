@@ -13,6 +13,7 @@ using LogGrokX.Controls;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
+using LogGrokX.Diagnostics;
 using LogGrokX.Platform;
 using LogGrokX.Filter;
 using LogGrokX.Localization;
@@ -112,8 +113,8 @@ namespace LogGrokX
             RefreshActiveFilters();
             TotalLineCount = _logModelFacade.LineCount;
             RefreshMarkers();
-            UpdateDocumentWhileLoading();
-            UpdateProgress();
+            UpdateDocumentWhileLoadingAsync().LogFailure("Document loading");
+            UpdateProgressAsync().LogFailure("Loading progress");
         }
 
         public BulkOperationService BulkOperations { get; }
@@ -411,7 +412,7 @@ namespace LogGrokX
 
         private void CancelSelectionOperation() => BulkOperations.Cancel(this);
 
-        private async void UpdateDocumentWhileLoading()
+        internal async Task UpdateDocumentWhileLoadingAsync()
         {
             var cancellationToken = _loadingCancellation.Token;
             try
@@ -440,9 +441,15 @@ namespace LogGrokX
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
             }
+            catch (Exception e)
+            {
+                IsLoading = false;
+                _dialogs.ShowWarning(Strings.Format("UnexpectedError", e.Message), "LogGrokX");
+                throw;
+            }
         }
 
-        private async void UpdateProgress()
+        private async Task UpdateProgressAsync()
         {
             var cancellationToken = _loadingCancellation.Token;
             try
@@ -504,7 +511,7 @@ namespace LogGrokX
                     timeRangeCopy,
                     lineRangeCopy));
 
-            if (!ReferenceEquals(exclusions, _filterSettings.Exclusions) ||
+            if (_disposed || !ReferenceEquals(exclusions, _filterSettings.Exclusions) ||
                 _filterSettings.TimeRange != timeRangeCopy ||
                 _filterSettings.LineRange != lineRangeCopy)
             {

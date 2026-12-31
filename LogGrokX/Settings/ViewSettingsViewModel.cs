@@ -14,6 +14,7 @@ namespace LogGrokX.Settings
         private ViewSettings.ViewBigLine _bigLine;
         private AccentColorKind _accentColor;
         private string _bigLineSizeText;
+        private string _collapseToLinesText;
         private bool _timelineAtTop;
         private bool _timelineVisible;
         private double _logFontSize;
@@ -35,6 +36,7 @@ namespace LogGrokX.Settings
             _bigLine = settings.BigLine;
             _accentColor = AccentColorPalette.Normalize(settings.AccentColor);
             _bigLineSizeText = settings.BigLineSize.ToString(CultureInfo.InvariantCulture);
+            _collapseToLinesText = settings.CollapseToLines.ToString(CultureInfo.InvariantCulture);
             _timelineAtTop = settings.TimelineAtTop;
             _timelineVisible = settings.TimelineVisible;
             _logFontSize = settings.LogFontSize;
@@ -110,6 +112,18 @@ namespace LogGrokX.Settings
                 if (_bigLineSizeText == value)
                     return;
                 _bigLineSizeText = value;
+                InvokePropertyChanged();
+            }
+        }
+
+        public string CollapseToLinesText
+        {
+            get => _collapseToLinesText;
+            set
+            {
+                if (_collapseToLinesText == value)
+                    return;
+                _collapseToLinesText = value;
                 InvokePropertyChanged();
             }
         }

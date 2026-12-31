@@ -42,6 +42,34 @@ public class LiveSettingsRefreshTests
     }
 
     [TestMethod]
+    public void PartFollowsCollapseToLinesChangesWithoutReopening()
+    {
+        using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
+        var plainText = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"line {i}"));
+        var plain = new LinePartViewModel(1, plainText, monitor);
+        var jsonlText = string.Join("\n", Enumerable.Range(0, 30).Select(i => $"{{\"v{i}\":{i}}}"));
+        var jsonl = new LinePartViewModel(2, jsonlText, monitor);
+        var changed = new List<string>();
+        ((INotifyPropertyChanged)plain).PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+        monitor.Settings.Publish(text: new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+
+        Assert.AreEqual(5, plain.TextModel.CollapsibleRanges!.Single().start);
+        Assert.AreEqual(25, plain.TextModel.CollapsibleRanges!.Single().length);
+        Assert.IsTrue(jsonl.TextModel.CollapsibleRanges!.Any(range => range.start == 5 || range.start > 5));
+        Assert.IsTrue(jsonl.TextModel.CollapsibleRanges!.Where(range => range.start + range.length == jsonl.TextModel.Count)
+            .Any(range => jsonl.TextModel.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+        CollectionAssert.Contains(changed, nameof(LinePartViewModel.TextModel));
+
+        monitor.Settings.Publish(text: new TextOptions(ViewSettings.ViewBigLine.Break, 9728, int.MaxValue));
+
+        Assert.IsNull(plain.TextModel.CollapsibleRanges);
+        Assert.IsFalse(jsonl.TextModel.CollapsibleRanges!.Any(range =>
+            jsonl.TextModel.GetCollapsedTextPreview(range.start, 100).ToString().Contains(">>>")));
+        Assert.IsTrue(plain.TextModel.GetDisplayedText(null).EndsWith("line 29", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void ExplicitDetectionSnapshotIsNotAffectedBySettingChanges()
     {
         using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());

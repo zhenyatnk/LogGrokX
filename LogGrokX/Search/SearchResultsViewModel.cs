@@ -8,7 +8,6 @@ namespace LogGrokX.Search
 {
     public abstract class SearchResultsViewModel<TLine> : ViewModelBase where TLine : BaseLogLineViewModel
     {
-        public const int MatchBucketCount = 1000;
         private const int MaxSelectedMatchLines = 4096;
         private IEnumerable<object>? _selectedItems;
         private IReadOnlyList<int> _selectedMatchLines = Array.Empty<int>();
@@ -33,9 +32,6 @@ namespace LogGrokX.Search
             var next = (CurrentItemIndex ?? (direction > 0 ? -1 : 0)) + direction;
             return next >= MatchCount ? 0 : next < 0 ? MatchCount - 1 : next;
         }
-
-        protected static int Bucket(int line, int total) =>
-            Math.Clamp((int)((long)line * MatchBucketCount / total), 0, MatchBucketCount - 1);
 
         public IEnumerable<object>? SelectedItems
         {

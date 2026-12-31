@@ -58,7 +58,8 @@ reader), `RegexBasedLineParser`, `IndexTree`/`LineIndex`/`SearchLineIndex`,
 `LogGrokX.Benchmarks` covers line parsing (`LineParsingBenchmark`), stream
 loading (`LoaderBenchmark`), loading with parsing and indexing
 (`LoadPipelineBenchmark`; `ParallelLoadBenchmark`: one and four workers for usual lines of 100 to 1000 characters, very short and huge ones), filtered paging (`IndexedLinesProviderBenchmark`),
-line reading and `VirtualList` paging (`LineFetchBenchmark`), search
+line reading and `VirtualList` paging (`LineFetchBenchmark`), merged rows
+(`MergedRowsBenchmark`), timeline marks (`MatchBucketsBenchmark`), search
 (`SearchBenchmark`: `Search.Pipeline`, `DocumentViewModel.FindMatchingLines`;
 `MergedSearchBenchmark`: sequential and parallel search over large, small and tiny files),
 JSON formatting (`StructuredTextBenchmark`), Base64/HEX/value mapping
@@ -154,7 +155,7 @@ filtering, timeline and navigation; `MergedDocumentItem` holds one document's
 parsed lines; `MergedSchema`/`MergedComponentIndexer` align columns across
 formats; `MergedSearchDocumentViewModel` and `MergedTimeRangeFilterViewModel`
 mirror the single-log search and time-range panes; `MergedViewPalette` supplies
-per-source colors; `MergedLineViewModel`/`ListItemProvider` adapt merged rows to
+per-source colors; `MergedLineViewModel`/`MergedLineProvider` adapt merged rows to
 the grid. The view is toggled by `MergedFilesViewService` (title-bar View menu / Settings,
 enabled only for the current session) and rendered by
 `Styles/MergedViewTemplate.xaml`. Cross-format rules: identical column names are
@@ -218,7 +219,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   message, then the app keeps running. The next message needs `QuietInterval`
   without any error; until then errors are only logged, so a failing layout pass
   cannot flood the user even when its errors alternate. Before the main window is loaded the error is shown and the
-  process still terminates. With `EnableCrashDumps` on at startup (when
+  process still terminates. Only actions of the user are `async void`
+  (`ViewModelArchitectureTests` lists them), so their errors reach this message. Other
+  work returns a task and is started with `LogFailure`: its errors are logged. With `EnableCrashDumps` on at startup (when
   Windows Error Reporting is configured), nothing is handled, so the dump is written. Unobserved task exceptions are only
   logged.
 - **Load failures**: `ILineDataConsumer.CompleteAdding` carries the loader error to
@@ -310,6 +313,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   grid's JSON component, otherwise expansion falls out of sync. Only rows whose
   folding differs from the current default are stored (`SetCollapsedLines`); a
   missing entry means the default, so callers fall back to `GetDefaultSettings`.
+- **Multiline record display limit**: `ViewSettings.CollapseToLines` (default 20) reaches cells as `TextOptions.CollapseToLines` (a positional parameter on the record struct, so `default(TextOptions)` is normalized to 20 in `TextModel`); `int.MaxValue` disables collapsing. Plain records test `sourceLineCount - 1 > limit` on source lines and fold visual tail lines with the existing `More {0} lines >>>` substitution. Structured records with more than one fragment (JSONL) compute visible lines in the default collapsed view (one per collapsed fragment or plain line); when `visibleCount - 1 > limit`, `AddStructuredTail` adds one range `(tailStart, count - tailStart)` starting at the first fragment whose visible position is `>= limit`, replacing a same-start range when the tail is longer or equal. Only previews of the tail use the `More lines` marker (`_previewSubstitutions` in `GetCollapsedTextPreview`); `GetCollapsedTextSubstitution`, copy and search keep the full hidden text (tail lines are newline-separated for copy), and `TryGetOriginalText`/`GetOriginalHighlightRanges` ignore collapsed preview-marker offsets (`isCollapsed`). Single JSON/XML fragments and plain text mixed with a single fragment never get a tail. `DisplaySettingsMonitor` clears every stored folding state when the limit changes (including records without a live `TextView`), and `TextView.OnTextModelChanged` removes the old state for live views so expansion is not carried over or restored when the limit changes back. Covered by `TextModelTests`, `FoldingStateSharingTests`, `DecodedValuesTests`, `ValueMappingTests`, `LiveSettingsRefreshTests`, `ProfileSettingsTests`, `SettingsAutoFixTests`, `WindowTests` and `LocalizationTests`.
 - **JSON folding performance**: `TextView` keeps one cached `GlyphLine` per
   source line (`_textLines`, plus its collapsed state) and builds line objects only
   for lines visible under the current folding, so toggling a region re-creates
@@ -348,6 +352,15 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   have independent field maps; compare their identity by `Document`/`ColorIndex`,
   not adapter reference. Rebuild failures keep the previous view and expose
   `RebuildError` with a retry command.
+- **Merged rows**: `MergedLineProvider` reads a page of the grid or of the search
+  results from every source in ranges of adjacent lines, and reports the page size,
+  so `VirtualList` loads huge lines one by one. `MergedLineViewModel.Text` (the whole
+  line as a `TextModel`) is created on first use, by copying: creating it for every row
+  formats all JSON of the page on the UI thread (`MergedRowsBenchmark`).
+- **Search timeline**: `MatchBuckets` marks the buckets of the timeline that have
+  matches. Without exclusions it jumps from bucket to bucket on the UI thread. With
+  exclusions all matches are read on a worker, because positioning in many keys is
+  slower; `SearchDocumentViewModel` cancels an outdated update (`BucketsUpdateTask`).
 - **Merged timeline range**: derive the timeline axis (`Minimum`/`Maximum`,
   `TotalLineCount`, `TimelineSegments`, `TimeRangeFilter.Refresh`) from the full
   `MergedDataSnapshot`, while the grid/search use `MergedViewSnapshot.Lines`
@@ -568,6 +581,7 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   When a HEX run is the whole JSON string (not a property name) and decodes to
   such a certificate / key, the string literal is replaced by the JSON object from
   `Base64Detector.TryFormatKeyDescriptionAsJson` (#77).
+  A text longer than `HexText.MaxSourceLength` (1M characters, as for Base64) is not checked.
   Shorter runs are numbers; `IsHexNumber` also skips a
   contiguous run of digits 0-9 only (optionally `0x`-prefixed). Inside JSON/XML ranges (`TextOperations.GetStructuredRanges`)
   only HEX in JSON string literals is decoded and JSON-escaped; in XML the text is
@@ -762,6 +776,11 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `ProfileSelectorSync.ApplySelection`, which sets the item back to the profile
   that is really applied (matched by reference, else by name): a two-way binding
   leaves the `ComboBox` on the rejected item when the setter reverts.
+- **Settings save errors**: `ApplicationSettings.SaveFailed` reports a failed save of a
+  single value, and `MainWindowViewModel` shows it. The change still applies until the
+  app is closed. The event is raised once until a save succeeds, because zooming saves
+  on every step. The settings window shows the error in itself, so
+  `SettingsViewModel.Save` turns the event off (`ReportSaveErrors`).
 - **Build version** is injected by the `GenerateBuildInfo` / `GenerateAppManifest`
   targets in `LogGrokX.csproj`: they write `BuildInfo.g.cs`, `VersionInfo.g.cs`
   and a version-stamped `LogGrokX.generated.manifest`. The manifest is fed to

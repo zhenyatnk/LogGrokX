@@ -327,6 +327,36 @@ public sealed class SettingsAutoFixTests
     }
 
     [TestMethod]
+    [DataRow("0")]
+    [DataRow("-1")]
+    [DataRow("abc")]
+    public void InvalidCollapseToLinesOffersFixAndNavigates(string value)
+    {
+        WithSettings(dialog =>
+        {
+            dialog.View.CollapseToLinesText = value;
+            Assert.IsFalse(dialog.Save());
+            var problem = dialog.Problems.Single(item => item.Field == SettingsField.CollapseToLines);
+            var fix = dialog.AutoFixes.Single(item => item.Field == SettingsField.CollapseToLines);
+            SettingsProblem? requested = null;
+            dialog.NavigationRequested += item => requested = item;
+
+            Assert.IsTrue(dialog.ApplyAutoFix(fix));
+
+            Assert.AreEqual("20", dialog.View.CollapseToLinesText);
+            Assert.AreSame(fix, requested);
+            Assert.AreEqual(SettingsField.CollapseToLines, problem.Field);
+            Assert.IsFalse(dialog.HasProblems);
+            Assert.IsFalse(dialog.HasAutoFixes);
+
+            dialog.View.CollapseToLinesText = "5";
+            Assert.IsTrue(dialog.Save(), dialog.ValidationMessage);
+            Assert.IsTrue(File.Exists(dialog.SettingsFileName));
+            Assert.AreEqual(5, ApplicationSettings.LoadFromFile(dialog.SettingsFileName).ViewSettings.CollapseToLines);
+        });
+    }
+
+    [TestMethod]
     public void ManualFixClearsVisibleProblems()
     {
         WithSettings(dialog =>

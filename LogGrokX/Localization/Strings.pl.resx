@@ -78,6 +78,12 @@
   <data xml:space="preserve" name="BigLineSizeInvalid">
     <value>Próg długości wiersza musi być dodatnią liczbą całkowitą.</value>
   </data>
+  <data xml:space="preserve" name="CollapseToLines">
+    <value>Wiersze do zwinięcia</value>
+  </data>
+  <data xml:space="preserve" name="CollapseToLinesInvalid">
+    <value>Liczba wierszy do zwinięcia musi być dodatnią liczbą całkowitą.</value>
+  </data>
   <data xml:space="preserve" name="BinaryDataDetection">
     <value>Wykrywanie danych binarnych</value>
   </data>
@@ -890,6 +896,9 @@
   </data>
   <data name="FixBigLineSize" xml:space="preserve">
     <value>Próg długości wiersza zostanie przywrócony do wartości domyślnej ({0}).</value>
+  </data>
+  <data name="FixCollapseToLines" xml:space="preserve">
+    <value>Limit wierszy rekordu wielowierszowego zostanie przywrócony do wartości domyślnej ({0}).</value>
   </data>
   <data name="FixMaxDumps" xml:space="preserve">
     <value>Maksymalna liczba zrzutów zostanie przywrócona do wartości domyślnej ({0}).</value>

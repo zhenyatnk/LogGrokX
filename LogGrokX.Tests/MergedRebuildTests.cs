@@ -55,6 +55,42 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void MergedPagesReadInterleavedSourcesInRangesAndKeepRowOrder()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable();
+            var snapshot = fixture.Merged.GetSearchSnapshot();
+            // The rows of a source are both adjacent and separated, and its lines go back.
+            int[] indices = [0, 1, 3, 4, 9, 2, 11, 6, 5];
+            var provider = new MergedLineProvider(snapshot, indices);
+            Assert.AreEqual(indices.Length, provider.Count);
+            Assert.AreEqual(snapshot.Lines.Length, new MergedLineProvider(snapshot).Count);
+
+            var rows = new MergedLine[indices.Length - 1];
+            provider.Fetch(1, rows);
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var line = snapshot.Lines[indices[i + 1]];
+                Assert.AreEqual(indices[i + 1], rows[i].VisibleIndex);
+                Assert.AreEqual((line.SourceIndex, line.LineNumber), (rows[i].Line.SourceIndex, rows[i].Line.LineNumber));
+                Assert.AreEqual(snapshot.Sources[line.SourceIndex].Document.GetTransformedLine(line.LineNumber), rows[i].Text);
+            }
+
+            Assert.AreEqual(snapshot.Sources.Sum(source => new FileInfo(source.Document.DocumentId).Length),
+                new MergedLineProvider(snapshot).GetSize(0, snapshot.Lines.Length));
+            Assert.AreEqual(indices[1..].Sum(index => (long)provider.GetSize(Array.IndexOf(indices, index), 1)),
+                provider.GetSize(1, rows.Length));
+
+            snapshot.Sources[0].Document.CloseFile();
+            provider.Fetch(1, rows);
+            foreach (var row in rows)
+                Assert.AreEqual(row.Line.SourceIndex == 0, row.Text == null);
+        });
+    }
+
+    [TestMethod]
     public void MergedMatchNavigationWrapsAndKeepsFullLineSelection()
     {
         RunOnSta(() =>

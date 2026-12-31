@@ -377,6 +377,20 @@ public class HexTextTests
     }
 
     [TestMethod]
+    [DataRow(0, true)]
+    [DataRow(1, false)]
+    public void HexIsNotDecodedAboveTheSizeLimit(int extraLength, bool expected)
+    {
+        const string hex = "48656C6C6F20776F726C64";
+        var source = new string(' ', HexText.MaxSourceLength + extraLength - hex.Length) + hex;
+
+        Assert.AreEqual(expected, HexText.ContainsDecodableHex(source));
+        Assert.AreEqual(expected, HexText.TryDecode(source, out var decoded));
+        Assert.AreEqual(expected, decoded.EndsWith("Hello world", StringComparison.Ordinal));
+        Assert.AreEqual(expected, new LinePartViewModel(1, source, TestServices.DisplaySettings).IsHex);
+    }
+
+    [TestMethod]
     public void IndexPartDoesNotDetectHex()
     {
         var part = new LinePartViewModel(1, "41424344", TestServices.DisplaySettings, detectBase64: false);

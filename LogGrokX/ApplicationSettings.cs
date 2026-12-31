@@ -28,6 +28,7 @@ namespace LogGrokX
         private IDisposable? _reloadSubscription;
         private IDisposable? _configuration;
         private volatile bool _disposed;
+        private bool _saveErrorReported;
 
         public static string SettingsFileName => SettingsFileLocation.ForCurrentUser(AppContext.BaseDirectory).UserFilePath;
 
@@ -50,6 +51,10 @@ namespace LogGrokX
         public ProfileSettings[] Profiles { get; set; } = Array.Empty<ProfileSettings>();
         public string SelectedProfile { get; set; } = LegacyProfileName;
         public event Action? ProfilesChanged;
+
+        // Raised once until the settings are saved again: zooming saves the font size on every step.
+        public event Action<Exception>? SaveFailed;
+        internal bool ReportSaveErrors { get; set; } = true;
         internal string FileName => _fileName ?? throw new InvalidOperationException("Settings have no backing file.");
 
         public IReadOnlyList<ProfileSettings> GetProfiles()
@@ -87,17 +92,7 @@ namespace LogGrokX
         public void SetSelectedProfile(string name)
         {
             SelectedProfile = name;
-            if (_fileName == null) return;
-            try
-            {
-                var file = new YamlSettingsFile(_fileName);
-                file.SetScalar("Settings", "SelectedProfile", SettingsYamlRenderer.FormatScalar(name));
-                file.Save();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                Logger.Error("Cannot save selected profile to '{0}': {1}", _fileName, e);
-            }
+            SaveValue("Settings", "SelectedProfile", SettingsYamlRenderer.FormatScalar(name));
         }
 
         internal void UpdateProfiles(ProfileSettings[] profiles, string selectedProfile)
@@ -280,6 +275,7 @@ namespace LogGrokX
         {
             ViewSettings.BigLine = view.BigLine;
             ViewSettings.BigLineSize = view.BigLineSize;
+            ViewSettings.CollapseToLines = view.CollapseToLines;
             ViewSettings.DetectBinary = view.DetectBinary;
             ViewSettings.DetectPem = view.DetectPem;
             ViewSettings.DetectBase64 = view.DetectBase64;
@@ -302,18 +298,30 @@ namespace LogGrokX
             SaveViewSettingValue(key, value ? "true" : "false");
         }
 
-        private void SaveViewSettingValue(string key, string value)
+        private void SaveViewSettingValue(string key, string value) => SaveValue("ViewSettings", key, value);
+
+        internal void SaveFile(YamlSettingsFile file)
+        {
+            file.Save();
+            _saveErrorReported = false;
+        }
+
+        private void SaveValue(string section, string key, string value)
         {
             if (_fileName == null) return;
             try
             {
                 var file = new YamlSettingsFile(_fileName);
-                file.SetScalar("ViewSettings", key, value);
-                file.Save();
+                file.SetScalar(section, key, value);
+                SaveFile(file);
             }
             catch (Exception e)
             {
-                Logger.Error("Cannot save view setting '{0}' to '{1}': {2}", key, _fileName, e);
+                Logger.Error("Cannot save setting '{0}' to '{1}': {2}", key, _fileName, e);
+                if (!ReportSaveErrors || _saveErrorReported)
+                    return;
+                _saveErrorReported = true;
+                SaveFailed?.Invoke(e);
             }
         }
 
@@ -377,7 +385,8 @@ namespace LogGrokX
                 lock (settings._settingsLock)
                 {
                     if (settings._disposed) return;
-                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize);
+                    var next = BindSettings(configuration, fileName, settings.ViewSettings.BigLineSize,
+                        settings.ViewSettings.CollapseToLines);
                     settings.ColorSettings = next.ColorSettings;
                     settings.LogFormats = next.LogFormats;
                     settings.Profiles = next.Profiles;
@@ -415,13 +424,16 @@ namespace LogGrokX
             GC.SuppressFinalize(this);
         }
 
-        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName, int? previousBigLineSize = null)
+        private static ApplicationSettings BindSettings(IConfiguration configuration, string fileName,
+            int? previousBigLineSize = null, int? previousCollapseToLines = null)
         {
             var settings = new ApplicationSettings(fileName);
             var section = configuration.GetSection("Settings");
             section.Bind(settings);
             if (settings.ViewSettings.BigLineSize <= 0)
                 settings.ViewSettings.BigLineSize = previousBigLineSize ?? new ViewSettings().BigLineSize;
+            if (settings.ViewSettings.CollapseToLines <= 0)
+                settings.ViewSettings.CollapseToLines = previousCollapseToLines ?? new ViewSettings().CollapseToLines;
             settings.Profiles = section.GetSection(nameof(Profiles)).GetChildren().Select(profileSection =>
             {
                 var profile = profileSection.Get<ProfileSettings>() ?? new ProfileSettings();

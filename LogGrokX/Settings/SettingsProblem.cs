@@ -4,6 +4,7 @@ public enum SettingsField
 {
     None,
     BigLineSize,
+    CollapseToLines,
     MaxDumpsCount,
     ProfileName,
     LogFormatRegex,

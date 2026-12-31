@@ -6,9 +6,9 @@ using LogGrokX.Symbols;
 
 namespace LogGrokX;
 
-public readonly record struct TextOptions(ViewSettings.ViewBigLine BigLine, int BigLineSize)
+public readonly record struct TextOptions(ViewSettings.ViewBigLine BigLine, int BigLineSize, int CollapseToLines = 20)
 {
-    public static TextOptions FromSettings(ViewSettings view) => new(view.BigLine, view.BigLineSize);
+    public static TextOptions FromSettings(ViewSettings view) => new(view.BigLine, view.BigLineSize, view.CollapseToLines);
     public static TextOptions Default { get; } = FromSettings(new ViewSettings());
 }
 

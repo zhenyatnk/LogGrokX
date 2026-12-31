@@ -272,8 +272,8 @@ namespace LogGrokX.MergedView
 
         private void RebuildResults()
         {
-            var provider = new ListItemProvider<int>(_matchedIndices);
-            var list = new VirtualList<int, ItemViewModel>(provider, CreateResult);
+            var list = new VirtualList<MergedLine, ItemViewModel>(
+                new MergedLineProvider(_snapshot, _matchedIndices), CreateResult);
             Lines.Reset(Array.Empty<ItemViewModel>(), list);
             MatchBuckets = BuildBuckets();
             InvokePropertyChanged(nameof(Title));
@@ -281,12 +281,9 @@ namespace LogGrokX.MergedView
             InvokePropertyChanged(nameof(CurrentMatchLine));
         }
 
-        private ItemViewModel CreateResult(int mergedIndex)
-        {
-            var line = _snapshot.Lines[mergedIndex];
-            return new MergedLineViewModel(_snapshot.Sources[line.SourceIndex], line.LineNumber, line.Ticks,
-                MapToFull(mergedIndex), _decodedParts);
-        }
+        private ItemViewModel CreateResult(MergedLine row) =>
+            new MergedLineViewModel(_snapshot.Sources[row.Line.SourceIndex], row.Line, row.Text,
+                MapToFull(row.VisibleIndex), _decodedParts);
 
         private int MapToFull(int visibleIndex) =>
             _snapshot.FullIndexMap is { } map && visibleIndex >= 0 && visibleIndex < map.Length
@@ -295,14 +292,14 @@ namespace LogGrokX.MergedView
 
         private bool[] BuildBuckets()
         {
-            var buckets = new bool[MatchBucketCount];
+            var buckets = new bool[Search.MatchBuckets.Count];
             var total = _merged.TotalLineCount;
             if (total <= 0)
                 return buckets;
 
             foreach (var index in _matchedIndices)
             {
-                buckets[Bucket(MapToFull(index), total)] = true;
+                buckets[Search.MatchBuckets.GetBucket(MapToFull(index), total)] = true;
             }
 
             return buckets;

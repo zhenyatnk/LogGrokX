@@ -121,6 +121,8 @@ Settings:
     # BigLine: prune|break
     BigLine: prune
     BigLineSize: 4096
+    # Lines shown before a multiline record tail collapses (plain text and JSONL)
+    CollapseToLines: 20
     # Timeline position: true - at the top of the log view, false - above the search bar
     TimelineAtTop: false
     TimelineVisible: true
