@@ -35,24 +35,32 @@ namespace LogGrokX.Controls.GridView
                 field => field.Equals("Message", StringComparison.OrdinalIgnoreCase));
             var view = new System.Windows.Controls.GridView();
 
-            view.Columns.Add(new LogGridViewColumn
+            void AddColumn(LogGridViewColumn column)
             {
+                var index = view.Columns.Count;
+                column.HasManualWidth = model.ColumnSettings.ManualWidths.TryGetValue(column.WidthKey, out var manual);
+                var width = column.HasManualWidth ? manual : widths?[index] ?? double.NaN;
+                column.Width = index == 0 ? Math.Max(width, PinColumnMinWidth + PinColumnPadding) : width;
+                view.Columns.Add(column);
+            }
+
+            AddColumn(new LogGridViewColumn
+            {
+                WidthKey = "$pin",
                 HeaderTemplate = new DataTemplate(typeof(DependencyObject))
                 {
                     VisualTree = new FrameworkElementFactory(typeof(PinGridViewhHeader))
                 },
-                CellTemplate = CreatePinCellTemplate(componentFieldName == null),
-                Width = widths == null ? double.NaN : Math.Max(widths[0], PinColumnMinWidth + PinColumnPadding)
+                CellTemplate = CreatePinCellTemplate(componentFieldName == null)
             });
 
-            var columnIndex = 1;
             if (leadingCellTemplate != null)
             {
-                view.Columns.Add(new LogGridViewColumn
+                AddColumn(new LogGridViewColumn
                 {
+                    WidthKey = "$source",
                     HeaderTemplate = CreateHeaderTemplate("", null),
-                    CellTemplate = leadingCellTemplate,
-                    Width = widths == null ? double.NaN : widths[columnIndex++]
+                    CellTemplate = leadingCellTemplate
                 });
             }
 
@@ -143,11 +151,11 @@ namespace LogGrokX.Controls.GridView
                     };
                 }
 
-                view.Columns.Add(new LogGridViewColumn
+                AddColumn(new LogGridViewColumn
                 {
                     HeaderTemplate = BuildHeaderTemplate(),
                     CellTemplate = CreateCellTemplate(),
-                    Width = widths == null ? double.NaN : widths[columnIndex++],
+                    WidthKey = fieldHeader,
                     FitToContent = IsMessageField(fieldHeader),
                     ContentTextProvider = contentTextProvider,
                     FieldName = fieldHeader

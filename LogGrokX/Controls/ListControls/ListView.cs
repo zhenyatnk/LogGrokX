@@ -32,6 +32,7 @@ namespace LogGrokX.Controls.ListControls
         private int _previousItemCount;
         private bool _headerAdjusted;
         private bool _contentFitDone;
+        private bool _settingAutomaticWidth;
 
         private VirtualizingStackPanel.VirtualizingStackPanel? _panel;
         private (int current, int scroll)? _pendingRestorePosition;
@@ -39,12 +40,8 @@ namespace LogGrokX.Controls.ListControls
 
         private bool? _haveExternalColumnSettings;
 
-        private System.Windows.Controls.GridView? _settingsGridView;
-
         private readonly DispatcherTimer _contentFitTimer;
         private DispatcherOperation? _resetColumnsWidthOperation;
-
-        private readonly List<(INotifyPropertyChanged Column, PropertyChangedEventHandler Handler)> _columnWidthHandlers = new();
 
         private System.Windows.Controls.GridView? _layoutGridView;
         private readonly List<GridViewColumn> _allColumns = new();
@@ -428,8 +425,6 @@ namespace LogGrokX.Controls.ListControls
         private static void OnColumnSettingsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var listView = (ListView)d;
-            listView.DetachColumnWidthHandlers();
-            listView._settingsGridView = null;
             listView._haveExternalColumnSettings = null;
             listView._contentFitDone = false;
             if (listView.IsLoaded)
@@ -489,7 +484,7 @@ namespace LogGrokX.Controls.ListControls
             var hasFitColumns = false;
             for (var c = 0; c < columnCount; c++)
             {
-                if (columns[c] is LogGridViewColumn { FitToContent: true, ContentTextProvider: not null })
+                if (columns[c] is LogGridViewColumn { FitToContent: true, HasManualWidth: false, ContentTextProvider: not null })
                 {
                     hasFitColumns = true;
                     break;
@@ -523,7 +518,7 @@ namespace LogGrokX.Controls.ListControls
 
                 for (var c = 0; c < columnCount; c++)
                 {
-                    if (columns[c] is not LogGridViewColumn { FitToContent: true, ContentTextProvider: { } provider })
+                    if (columns[c] is not LogGridViewColumn { FitToContent: true, HasManualWidth: false, ContentTextProvider: { } provider })
                         continue;
 
                     var width = Measure(provider(item));
@@ -556,10 +551,10 @@ namespace LogGrokX.Controls.ListControls
                 : double.PositiveInfinity;
             for (var c = 0; c < columnCount; c++)
             {
-                if (columns[c] is not LogGridViewColumn { FitToContent: true, ContentTextProvider: not null })
+                if (columns[c] is not LogGridViewColumn { FitToContent: true, HasManualWidth: false, ContentTextProvider: not null })
                     continue;
 
-                columns[c].Width = Math.Min(Math.Max(widths[c] + HorizontalPadding, MinColumnWidth), viewportWidth);
+                SetAutomaticWidth(columns[c], Math.Min(Math.Max(widths[c] + HorizontalPadding, MinColumnWidth), viewportWidth));
             }
 
             EnsureHeaderWidths(gridView);
@@ -571,6 +566,9 @@ namespace LogGrokX.Controls.ListControls
             var headers = this.GetVisualChildren<GridViewColumnHeader>().ToArray();
             foreach (var column in gridView.Columns)
             {
+                if (column is LogGridViewColumn { HasManualWidth: true })
+                    continue;
+
                 var header = headers.FirstOrDefault(item => ReferenceEquals(item.Column, column)) ?? new GridViewColumnHeader
                 {
                     Content = column.Header ?? string.Empty,
@@ -595,7 +593,7 @@ namespace LogGrokX.Controls.ListControls
                 }
                 var width = double.IsNaN(column.Width) ? column.ActualWidth : column.Width;
                 if (width < desiredWidth)
-                    column.Width = Math.Ceiling(desiredWidth);
+                    SetAutomaticWidth(column, Math.Ceiling(desiredWidth));
             }
         }
 
@@ -641,8 +639,29 @@ namespace LogGrokX.Controls.ListControls
             Trace.TraceInformation($"Reset column widths (items: {Items.Count})");
             foreach (var column in view.Columns)
             {
-                column.Width = 1;
-                column.ClearValue(GridViewColumn.WidthProperty);
+                if (column is LogGridViewColumn { HasManualWidth: true })
+                    continue;
+
+                SetAutomaticWidth(column, double.NaN);
+            }
+        }
+
+        private void SetAutomaticWidth(GridViewColumn column, double width)
+        {
+            _settingAutomaticWidth = true;
+            try
+            {
+                if (double.IsNaN(width))
+                {
+                    column.Width = 1;
+                    column.ClearValue(GridViewColumn.WidthProperty);
+                }
+                else
+                    column.Width = width;
+            }
+            finally
+            {
+                _settingAutomaticWidth = false;
             }
         }
 
@@ -671,9 +690,15 @@ namespace LogGrokX.Controls.ListControls
             if (ReferenceEquals(_layoutGridView, gridView))
                 return;
 
+            foreach (INotifyPropertyChanged column in _allColumns)
+                column.PropertyChanged -= OnColumnWidthChanged;
+
             _layoutGridView = gridView;
+            _haveExternalColumnSettings = null;
             _allColumns.Clear();
             _allColumns.AddRange(gridView.Columns);
+            foreach (INotifyPropertyChanged column in _allColumns)
+                column.PropertyChanged += OnColumnWidthChanged;
             _hiddenColumns.Clear();
             ApplyColumnVisibility(gridView);
         }
@@ -715,10 +740,10 @@ namespace LogGrokX.Controls.ListControls
             ScheduleContentFit();
         }
 
-        private static void CaptureColumnWidth(GridViewColumn column)
+        private void CaptureColumnWidth(GridViewColumn column)
         {
             var width = double.IsNaN(column.Width) ? column.ActualWidth : column.Width;
-            column.Width = double.IsFinite(width) && width > 0 ? width : MinColumnWidth;
+            SetAutomaticWidth(column, double.IsFinite(width) && width > 0 ? width : MinColumnWidth);
         }
 
         private void SetColumnHidden(System.Windows.Controls.GridView gridView, string fieldName, bool hidden)
@@ -840,14 +865,6 @@ namespace LogGrokX.Controls.ListControls
         {
             EnsureColumnLayout(gridView);
 
-            if (!ReferenceEquals(gridView, _settingsGridView))
-            {
-                DetachColumnWidthHandlers();
-                _settingsGridView = gridView;
-                _haveExternalColumnSettings = null;
-                _contentFitDone = false;
-            }
-
             if (_haveExternalColumnSettings == null)
             {
                 var columnSettings = ColumnSettings;
@@ -859,40 +876,22 @@ namespace LogGrokX.Controls.ListControls
 
                 _haveExternalColumnSettings = _allColumns.All(column =>
                     double.IsFinite(column.Width) && column.Width > 0);
-
-                if (columnSettings != null)
-                {
-                    foreach (var column in _allColumns)
-                        AttachColumnWidthHandler(column);
-                }
             }
 
             return _haveExternalColumnSettings != true;
         }
 
-        private void AttachColumnWidthHandler(GridViewColumn column)
+        private void OnColumnWidthChanged(object? sender, PropertyChangedEventArgs args)
         {
-            if (column is not INotifyPropertyChanged notifyPropertyChanged)
-                return;
-            if (_columnWidthHandlers.Any(entry => ReferenceEquals(entry.Column, notifyPropertyChanged)))
-                return;
-
-            var capturedGridView = _settingsGridView;
-            if (capturedGridView == null)
+            if (_settingAutomaticWidth || !IsLoaded || !IsVisible || ColumnSettings is not { } settings ||
+                _layoutGridView is not { } gridView || !ReferenceEquals(gridView, View))
                 return;
 
-            PropertyChangedEventHandler handler = (_, args) =>
-            {
-                if (args.PropertyName != "ActualWidth")
-                    return;
+            if (args.PropertyName == nameof(GridViewColumn.Width) && sender is LogGridViewColumn { WidthKey.Length: > 0 } column)
+                column.HasManualWidth = settings.SetManualWidth(column.WidthKey, column.Width);
 
-                if (!ReferenceEquals(capturedGridView, View))
-                    return;
-
-                StoreColumnWidths(capturedGridView);
-            };
-            notifyPropertyChanged.PropertyChanged += handler;
-            _columnWidthHandlers.Add((notifyPropertyChanged, handler));
+            if (args.PropertyName == nameof(GridViewColumn.ActualWidth))
+                StoreColumnWidths(gridView);
         }
 
         private void StoreColumnWidths(System.Windows.Controls.GridView gridView)
@@ -907,14 +906,6 @@ namespace LogGrokX.Controls.ListControls
                 double.IsNaN(column.Width) ? column.ActualWidth : column.Width).ToArray();
             if (widths.All(width => double.IsFinite(width) && width > 0))
                 settings.ColumnWidths = widths;
-        }
-
-        private void DetachColumnWidthHandlers()
-        {
-            foreach (var (column, handler) in _columnWidthHandlers)
-                column.PropertyChanged -= handler;
-
-            _columnWidthHandlers.Clear();
         }
 
         private VirtualizingStackPanel.VirtualizingStackPanel? GetPanel()

@@ -105,6 +105,33 @@ namespace LogGrokX.Tests
         }
 
         [TestMethod]
+        public void MergedWidthsFollowFieldNamesWhenTheSchemaChanges()
+        {
+            WpfTest.Run(() =>
+            {
+                var settings = new ColumnSettings();
+                var converter = new LogGridViewConverter();
+                System.Windows.Controls.GridView CreateGrid(string regex)
+                {
+                    var meta = new LogMetaInformation(new LogFormat { Regex = regex });
+                    using var model = new LogGridModel(meta, settings, hasSourceColumn: true);
+                    return (System.Windows.Controls.GridView)converter.Convert(model, typeof(ViewBase), null!, CultureInfo.InvariantCulture);
+                }
+
+                settings.SetManualWidth("Time", 123);
+                settings.SetManualWidth("Message", 345);
+                var first = CreateGrid("^(?<Time>)(?<Message>)");
+                Assert.AreEqual(123, first.Columns[3].Width);
+                Assert.AreEqual(345, first.Columns[4].Width);
+
+                var changed = CreateGrid("^(?<Level>)(?<Time>)(?<Message>)");
+                Assert.IsTrue(double.IsNaN(changed.Columns[3].Width));
+                Assert.AreEqual(123, changed.Columns[4].Width);
+                Assert.AreEqual(345, changed.Columns[5].Width);
+            });
+        }
+
+        [TestMethod]
         public void CreateViewAssignsContentTextProvider()
         {
             RunOnSta(() =>
