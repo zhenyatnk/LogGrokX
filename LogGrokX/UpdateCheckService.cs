@@ -14,6 +14,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using LogGrokX.Diagnostics;
 using LogGrokX.Platform;
 using LogGrokX.Localization;
 
@@ -128,12 +129,12 @@ public class UpdateCheckService : IUpdateService, IDisposable
 
     public bool HasPendingInstall => _pendingInstaller != null;
 
-    public async void CheckOnStartup()
+    public void CheckOnStartup()
     {
         _checkTimer?.Dispose();
-        _checkTimer = _dispatcher.CreateTimer(TimeSpan.FromHours(1), () => _ = CheckAutomaticallyAsync());
+        _checkTimer = _dispatcher.CreateTimer(TimeSpan.FromHours(1), () => CheckAutomaticallyAsync().LogFailure("Update check"));
         _checkTimer.Start();
-        await CheckAutomaticallyAsync();
+        CheckAutomaticallyAsync().LogFailure("Update check");
     }
 
     public void Dispose()
