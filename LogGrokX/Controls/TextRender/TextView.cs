@@ -72,7 +72,6 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
     private bool _isCollapsibleStateDirty;
     private TextViewSharedFoldingState? _registeredFoldingState;
     private bool _suppressFoldingNotification;
-    private FrameworkElement? _clippingRectProvider;
     private int? _pressedOutlineIndex;
 
     private UIElementCollection Children
@@ -417,14 +416,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         return _children[index];
     }
 
-    internal Rect? GetClippingRect()
-    {
-        _clippingRectProvider ??= ClippingRectProviderBehavior.GetClippingRectProvider(this);
-        if (_clippingRectProvider is not { } clippingRectProvider)
-            return null;
-
-        return ClippingRectProviderBehavior.GetClippingRect(clippingRectProvider, this);
-    }
+    internal Rect? GetClippingRect() => ClippingRectProviderBehavior.GetClippingRect(this);
 
     protected override Size MeasureOverride(Size constraint)
     {
@@ -490,7 +482,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             new Rect(0, 0, _textControl.DesiredSize.Width, _textControl.DesiredSize.Height);
         _textControl.Arrange(textControlRect);
 
-        RearrangeOutlineChildren(GetClippingRect(), arrangeBounds);
+        RearrangeOutlineChildren(arrangeBounds);
         PerfProbe.RecordAlloc("textArrange", allocStart, PerfProbe.AllocMark());
         return arrangeBounds;
     }
@@ -502,7 +494,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         base.OnRender(drawingContext);
     }
 
-    private void RearrangeOutlineChildren(Rect? clippingRect, Size arrangeBounds)
+    private void RearrangeOutlineChildren(Size arrangeBounds)
     {
         if (_outlineData is not { } outlineData)
         {
@@ -510,7 +502,7 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
             return;
         }
 
-        UpdateChildren(clippingRect, outlineData);
+        UpdateChildren(GetClippingRect(), outlineData);
         if (_guideLinesControl is not { } guideLinesControl)
             return;
 

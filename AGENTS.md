@@ -324,6 +324,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   `GetCollapsedTextPreview` builds only the bounded display prefix. Avoid
   reintroducing full re-creation of all lines on every folding change — it makes
   expanding large JSON sluggish (#38).
+- **Clipping** can be provisional during arrange while a recycled row still has
+  its old offset. If the clip differs, `Tracker.GetClip()` clears `_lastClip` so
+  `LayoutUpdated` redraws the row even when the final clip matches the old one.
 - **Merged snapshots**: `MergedViewModel` builds merge order, time index, timeline
   segments and filtering on worker tasks, then publishes an immutable
   `MergedViewSnapshot` on the UI dispatcher. Source changes invalidate the full

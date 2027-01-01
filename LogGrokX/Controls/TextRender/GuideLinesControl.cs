@@ -121,16 +121,7 @@ public class GuideLinesControl : Control, IClippingRectChangesAware
         drawingContext.Pop();
     }
 
-    private FrameworkElement? _clippingRectProvider;
-
-    private Rect? GetClippingRect()
-    {
-        _clippingRectProvider ??= ClippingRectProviderBehavior.GetClippingRectProvider(this);
-        if (_clippingRectProvider is not { } clippingRectProvider)
-            return null;
-
-        return ClippingRectProviderBehavior.GetClippingRect(clippingRectProvider, this);
-    }
+    private Rect? GetClippingRect() => ClippingRectProviderBehavior.GetClippingRect(this);
 
     private void Update(Rect? clippingRect)
     {
