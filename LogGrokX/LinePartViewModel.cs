@@ -23,8 +23,7 @@ public class LinePartViewModel : ViewModelBase
     private TextModel _originalTextModel;
     private const int HexDecodedFlag = (int)Base64Content.All + 1;
 
-    private readonly TextModel?[] _decodedTextModels = new TextModel?[HexDecodedFlag * 2];
-    private readonly string?[] _decodedTexts = new string?[HexDecodedFlag * 2];
+    private (string? Text, TextModel? Model)[]? _decodedCache;
     private readonly DisplaySettingsMonitor _displaySettings;
     private readonly CallStackSymbolService? _symbols;
     private readonly bool _detectCallStack;
@@ -71,12 +70,7 @@ public class LinePartViewModel : ViewModelBase
         get
         {
             RefreshSettingsIfNeeded();
-            var baseModel = _originalTextModel;
-            if (IsDecoded)
-            {
-                EnsureDecodedTextModel();
-                baseModel = _decodedTextModels[DecodedKey] ?? _originalTextModel;
-            }
+            var baseModel = EnsureDecodedTextModel().Model ?? _originalTextModel;
 
             return _isSymbolsResolved ? GetSymbolsTextModel(baseModel) : baseModel;
         }
@@ -299,11 +293,15 @@ public class LinePartViewModel : ViewModelBase
 
     private int DecodedKey => (int)_decoded + (_isHexDecoded ? HexDecodedFlag : 0);
 
-    private void EnsureDecodedTextModel()
+    private (string? Text, TextModel? Model) EnsureDecodedTextModel()
     {
         var key = DecodedKey;
-        if (key == 0 || _decodedTextModels[key] != null)
-            return;
+        if (key == 0)
+            return default;
+
+        var cache = _decodedCache ??= new (string?, TextModel?)[HexDecodedFlag * 2];
+        if (cache[key].Model != null)
+            return cache[key];
 
         var text = OriginalText;
         if (_decoded != Base64Content.None)
@@ -312,9 +310,8 @@ public class LinePartViewModel : ViewModelBase
             text = hexDecoded;
         text = ValueMappingText.Apply(text, _valueMapper);
 
-        _decodedTexts[key] = text;
-        _decodedTextModels[key] = new TextModel(
-            HashCode.Combine(_uniqueId, nameof(Base64Content), key), text, false, _snapshot.Text);
+        var model = new TextModel(HashCode.Combine(_uniqueId, nameof(Base64Content), key), text, false, _snapshot.Text);
+        return cache[key] = (text, model);
     }
 
     internal void RefreshSettingsIfNeeded()
@@ -332,8 +329,7 @@ public class LinePartViewModel : ViewModelBase
         if (!IsDecoded)
             return ValueMappingText.Apply(OriginalText, _valueMapper);
 
-        EnsureDecodedTextModel();
-        return _decodedTexts[DecodedKey] ?? OriginalText;
+        return EnsureDecodedTextModel().Text ?? OriginalText;
     }
 
     private TextModel GetSymbolsTextModel(TextModel baseModel)
@@ -442,8 +438,7 @@ public class LinePartViewModel : ViewModelBase
             _isHex = null;
         }
 
-        Array.Clear(_decodedTextModels);
-        Array.Clear(_decodedTexts);
+        _decodedCache = null;
         _symbolsTextModel = null;
         var text = ValueMappingText.Apply(OriginalText, _valueMapper);
         _originalTextModel = new TextModel(_uniqueId, text, ReferenceEquals(text, OriginalText), _snapshot.Text);

@@ -15,6 +15,52 @@ namespace LogGrokX.Tests
         private static string Encode(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text));
 
         [TestMethod]
+        public void OnlyDecodingCreatesTheCacheAndDisablingDetectionReleasesIt()
+        {
+            using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
+            monitor.Settings.Publish(BinaryDetectionOptions.All);
+            var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor);
+            var number = new LinePartViewModel(2, "42", monitor, detectBase64: false);
+            var cache = typeof(LinePartViewModel).GetField("_decodedCache",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+            Assert.IsTrue(part.IsBase64);
+            Assert.AreEqual("42", number.TextModel[0].ToString());
+            var original = part.TextModel;
+            Assert.IsNull(cache.GetValue(part));
+            Assert.IsNull(cache.GetValue(number));
+
+            part.IsBase64Decoded = true;
+            var decoded = part.TextModel;
+            Assert.AreEqual("Hello, World!", decoded[0].ToString());
+            part.IsBase64Decoded = false;
+            Assert.AreSame(original, part.TextModel);
+            part.IsBase64Decoded = true;
+            Assert.AreSame(decoded, part.TextModel);
+
+            monitor.Settings.Publish(BinaryDetectionOptions.None);
+            Assert.IsFalse(part.IsDecoded);
+            Assert.IsNull(cache.GetValue(part));
+            Assert.AreEqual(part.OriginalText, part.TextModel[0].ToString());
+        }
+
+        [TestMethod]
+        public void ChangingTextSettingsRebuildsTheCachedDecodedModel()
+        {
+            using var monitor = new DisplaySettingsMonitor(TestServices.Inline, new SettingsMonitor());
+            monitor.Settings.Publish(BinaryDetectionOptions.All);
+            var part = new LinePartViewModel(1, Encode("Hello, World!"), monitor) { IsBase64Decoded = true };
+            var decoded = part.TextModel;
+
+            monitor.Settings.Publish(text: new TextOptions(ViewSettings.ViewBigLine.Break, 9728, 5));
+
+            Assert.IsTrue(part.IsDecoded);
+            Assert.AreNotSame(decoded, part.TextModel);
+            Assert.AreEqual(5, part.TextModel.CollapseLimit);
+            Assert.AreEqual("Hello, World!", part.TextModel[0].ToString());
+        }
+
+        [TestMethod]
         public void Base64ContentIsDetected()
         {
             var part = new LinePartViewModel(1, Encode("Hello, World!"), TestServices.DisplaySettings);
