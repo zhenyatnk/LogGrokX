@@ -508,7 +508,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 return null;
 
             var perfStart = Stopwatch.GetTimestamp();
-            var allocStart = GC.GetAllocatedBytesForCurrentThread();
+            var allocStart = PerfProbe.AllocMark();
             ListViewItem? newItem;
             if (_recycled.Count > 0)
             {
@@ -522,7 +522,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 InsertAndMeasureItem(newItem, currentIndex);
             }
 
-            PerfProbe.RecordElementAlloc(GC.GetAllocatedBytesForCurrentThread() - allocStart);
+            PerfProbe.RecordElementAlloc(PerfProbe.AllocMark() - allocStart);
             PerfProbe.RecordElement(perfStart);
             return newItem;
         }
