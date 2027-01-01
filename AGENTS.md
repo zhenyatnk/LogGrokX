@@ -357,6 +357,9 @@ Covered by `MergedLineOrderTests`/`TimeIndexTests` (`LogGrokX.Data.Tests`) and
   so `VirtualList` loads huge lines one by one. `MergedLineViewModel.Text` (the whole
   line as a `TextModel`) is created on first use, by copying: creating it for every row
   formats all JSON of the page on the UI thread (`MergedRowsBenchmark`).
+  In the merged grid and search results, `MergedItemContainerStyle` binds
+  `TextView.SharedFoldingState` to `Content.Source.Document.FoldingState` once per
+  row. Cells inherit it when the row is reused for another document.
 - **Search timeline**: `MatchBuckets` marks the buckets of the timeline that have
   matches. Without exclusions it jumps from bucket to bucket on the UI thread. With
   exclusions all matches are read on a worker, because positioning in many keys is
