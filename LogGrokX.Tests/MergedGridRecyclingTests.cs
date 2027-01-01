@@ -33,7 +33,7 @@ public sealed class MergedGridRecyclingTests
 
         app.Main.IsMergedView = true;
         var merged = app.Main.MergedViewModel;
-        WpfTest.PumpUntil(() => merged.Lines.Count == 2 * count);
+        WpfTest.PumpUntil(() => !merged.IsLoading && merged.Lines.Count == 2 * count);
         merged.Search.SearchTextCommand.Execute("match");
         WpfTest.PumpUntil(() => merged.Search.CurrentDocument is MergedSearchDocumentViewModel search &&
                                 search.Lines.Count == 2 * count && !search.IsSearching);
@@ -61,9 +61,11 @@ public sealed class MergedGridRecyclingTests
             Assert.IsNotNull(initial);
 
             panel.SetVerticalOffset(count / 2);
-            WpfTest.Flush();
+            window.UpdateLayout();
+            Assert.AreEqual(count / 2, panel.FirstVisibleIndex);
             panel.SetVerticalOffset(count);
-            WpfTest.Flush();
+            window.UpdateLayout();
+            Assert.AreEqual(count, panel.FirstVisibleIndex);
 
             var rows = panel.GetVisualChildren<BaseLogListViewItem>().Where(row => row.IsVisible).ToArray();
             Assert.IsTrue(rows.Any(original.Contains));
