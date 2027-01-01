@@ -17,8 +17,7 @@ public sealed class LogGridViewConverter : IValueConverter
     {
         if (value is not LogGridModel model) return DependencyProperty.UnsetValue;
         return GridViewFactory.CreateView(model, model.ColumnSettings.ColumnWidths,
-            model.HasSourceColumn ? SourceStripeTemplates.GetValue(Dispatcher.CurrentDispatcher, _ => CreateSourceStripeTemplate()) : null,
-            model.HasSourceColumn ? "Source.Document.FoldingState" : null);
+            model.HasSourceColumn ? SourceStripeTemplates.GetValue(Dispatcher.CurrentDispatcher, _ => CreateSourceStripeTemplate()) : null);
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>

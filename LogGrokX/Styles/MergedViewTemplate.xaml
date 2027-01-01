@@ -24,6 +24,8 @@
            BasedOn="{StaticResource ItemContainerStyle}">
         <Setter Property="Margin" Value="0" />
         <Setter Property="listControls:BaseLogListViewItem.HighlightMarkedRows" Value="True" />
+        <Setter Property="textRender:TextView.SharedFoldingState"
+                Value="{Binding Content.Source.Document.FoldingState, RelativeSource={RelativeSource Self}, Mode=OneWay}" />
         <Setter Property="Background"
                 Value="{Binding Content.BackgroundColor, Converter={StaticResource ColorBrushConverter},
                         RelativeSource={RelativeSource Self}}" />
