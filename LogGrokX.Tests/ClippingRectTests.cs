@@ -1,6 +1,9 @@
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LogGrokX.Controls;
+using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using static LogGrokX.Controls.TextRender.ClippingRectProviderBehavior;
@@ -11,6 +14,34 @@ namespace LogGrokX.Tests;
 [DoNotParallelize]
 public sealed class ClippingRectTests
 {
+    [TestMethod]
+    [DataRow(640)]
+    [DataRow(500)]
+    public void FirstWheelStepAfterShrinkingTheWindowRedrawsRecycledRows(int height)
+    {
+        const int lines = 300;
+        MainWindowTests.RunWithDocument(MainWindowTests.WriteLog(lines), lines, (_, list, panel) =>
+        {
+            var window = Window.GetWindow(list);
+            window.Height = 900;
+            WpfTest.Flush();
+            window.MinHeight = height;
+            window.Height = height;
+            WpfTest.Flush();
+            var hidden = panel.GetVisualChildren<LogListViewItem>().Where(row => !row.IsVisible).ToArray();
+
+            panel.MouseWheelDown();
+            WpfTest.Flush();
+
+            var reused = hidden.Where(row => row.IsVisible &&
+                row.TranslatePoint(new Point(0, row.ActualHeight), panel).Y <= panel.ActualHeight).ToArray();
+            Assert.IsNotEmpty(reused);
+            foreach (var row in reused)
+                Assert.IsTrue(row.GetVisualChildren<TextControl>().Any(text =>
+                    !VisualTreeHelper.GetContentBounds(text).IsEmpty), $"Row {((LineViewModel)row.Content).Index} is blank.");
+        });
+    }
+
     [TestMethod]
     public void ScrollingAndRecyclingPublishOnlyChangedVisibleBounds() => WpfTest.Run(() =>
     {

@@ -130,10 +130,17 @@ public static class ClippingRectProviderBehavior
                 _viewport.Remove(this);
         }
 
-        public Rect GetClip() =>
-            _hasLayout && _lastClip is { } clip && _element.IsArrangeValid && _viewport.Container.IsArrangeValid
-                ? clip
-                : GetClippingRect(_viewport.Container, _element);
+        public Rect GetClip()
+        {
+            if (_hasLayout && _lastClip is { } last && _element.IsArrangeValid && _viewport.Container.IsArrangeValid)
+                return last;
+
+            // A recycled row can still have its old offset during arrange. Recheck a different clip after layout.
+            var clip = GetClippingRect(_viewport.Container, _element);
+            if (_lastClip != clip)
+                _lastClip = null;
+            return clip;
+        }
 
         public void Update()
         {
