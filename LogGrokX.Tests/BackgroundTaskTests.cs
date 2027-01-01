@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using LogGrokX.Data;
@@ -78,12 +79,17 @@ public sealed class BackgroundTaskTests
     });
 
     [TestMethod]
-    public void FilterFinishedAfterClosingDoesNotChangeTheDocument() => WpfTest.Run(() =>
+    public void FilterFinishedAfterClosingDoesNotChangeTheDocument() => CheckFilterCompletion(closeBeforeCompletion: true);
+
+    [TestMethod]
+    public void FilterFinishedWhileOpenUpdatesTheDocument() => CheckFilterCompletion(closeBeforeCompletion: false);
+
+    private static void CheckFilterCompletion(bool closeBeforeCompletion) => WpfTest.RunAsync(async () =>
     {
         using var app = new TestServices.TestApp();
         var path = TestEnvironment.NewPath("closed.log");
         File.WriteAllLines(path, ["INFO a", "WARN b"]);
-        var container = app.Open(path, new ProfileSettings
+        using var container = app.Open(path, new ProfileSettings
         {
             Name = "Levels",
             InheritLegacySettings = false,
@@ -95,13 +101,20 @@ public sealed class BackgroundTaskTests
         var changes = 0;
         view.Lines.CollectionChanged += (_, _) => changes++;
 
-        var exclusion = ((ExclusionCommand)view.ExcludeCommand).ExecuteAsync(0);
-        Assert.IsTrue(exclusion.IsCompletedSuccessfully);
-        Assert.IsTrue(view.HaveExclusions);
-        container.Dispose();
-        PumpAll();
+        // UpdateFilteredCollection's StartNew inherits this scheduler and queues the filter behind this callback.
+        await Task.Factory.StartNew(() =>
+        {
+            var exclusion = ((ExclusionCommand)view.ExcludeCommand).ExecuteAsync(0);
+            Assert.IsTrue(exclusion.IsCompletedSuccessfully);
+            Assert.IsTrue(view.HaveExclusions);
+            Assert.AreEqual(0, changes);
+            if (closeBeforeCompletion)
+                container.Dispose();
+        }, CancellationToken.None, TaskCreationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
 
-        Assert.AreEqual(0, changes);
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        Assert.AreEqual(closeBeforeCompletion ? 0 : 1, changes);
+        Assert.AreEqual(closeBeforeCompletion ? 2 : 1, view.Lines.Count);
     });
 
     private static List<Exception> CollectUnhandledErrors()
