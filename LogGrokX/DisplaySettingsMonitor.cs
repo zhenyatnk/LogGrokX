@@ -12,7 +12,10 @@ public sealed class DisplaySettingsMonitor : IDisposable
     private readonly IUiDispatcher _dispatcher;
     internal SettingsMonitor Settings { get; }
     internal SettingsSnapshot Current => Settings.Current;
+    private const int MinimumCleanupInterval = 256;
     private readonly object _sync = new();
+    private int _clientsUntilCleanup = MinimumCleanupInterval;
+    private int _statesUntilCleanup = MinimumCleanupInterval;
     private readonly List<WeakReference<LinePartViewModel>> _clients = new();
     private readonly List<WeakReference<TextViewSharedFoldingState>> _foldingStates = new();
     private int _lastCollapseLimit;
@@ -55,9 +58,7 @@ public sealed class DisplaySettingsMonitor : IDisposable
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_clients.Count % 256 == 0)
-                _clients.RemoveAll(reference => !reference.TryGetTarget(out _));
-            _clients.Add(new WeakReference<LinePartViewModel>(client));
+            Add(_clients, client, ref _clientsUntilCleanup);
         }
     }
 
@@ -66,10 +67,23 @@ public sealed class DisplaySettingsMonitor : IDisposable
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_foldingStates.Count % 256 == 0)
-                _foldingStates.RemoveAll(reference => !reference.TryGetTarget(out _));
-            _foldingStates.Add(new WeakReference<TextViewSharedFoldingState>(state));
+            Add(_foldingStates, state, ref _statesUntilCleanup);
         }
+    }
+
+    private static void Add<T>(List<WeakReference<T>> entries, T target, ref int remaining) where T : class
+    {
+        if (remaining == 0)
+            RemoveDead(entries, ref remaining);
+        entries.Add(new WeakReference<T>(target));
+        remaining--;
+    }
+
+    private static void RemoveDead<T>(List<WeakReference<T>> entries, ref int remaining) where T : class
+    {
+        entries.RemoveAll(static reference => !reference.TryGetTarget(out _));
+        // Count new registrations, since removing one dead entry can leave the list at the same size.
+        remaining = Math.Max(MinimumCleanupInterval, entries.Count / 2);
     }
 
     private void OnChanged()
@@ -99,10 +113,10 @@ public sealed class DisplaySettingsMonitor : IDisposable
             _pending = null;
             _queued = false;
             if (_disposed) return;
-            _clients.RemoveAll(reference => !reference.TryGetTarget(out _));
+            RemoveDead(_clients, ref _clientsUntilCleanup);
             clients = _clients.Select(reference => reference.TryGetTarget(out var client) ? client : null)
                 .OfType<LinePartViewModel>().ToArray();
-            _foldingStates.RemoveAll(reference => !reference.TryGetTarget(out _));
+            RemoveDead(_foldingStates, ref _statesUntilCleanup);
             foldingStates = _foldingStates.Select(reference => reference.TryGetTarget(out var state) ? state : null)
                 .OfType<TextViewSharedFoldingState>().ToArray();
             var collapseLimit = Settings.Current.Text.CollapseToLines;
