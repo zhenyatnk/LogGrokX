@@ -798,7 +798,7 @@ namespace LogGrokX.MergedView
                 current = sourceIndex;
             }
 
-            return segments;
+            return new TimelineSegmentSnapshot(segments);
         }
 
         private static IReadOnlyList<TimelineSegment> BuildDownsampledSegments(IReadOnlyList<MergedLineRef> lines,
@@ -842,7 +842,7 @@ namespace LogGrokX.MergedView
                 bucketStart = bucketEnd;
             }
 
-            return segments;
+            return new TimelineSegmentSnapshot(segments);
         }
     }
 }
