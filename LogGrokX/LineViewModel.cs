@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using LogGrokX.Controls;
 using LogGrokX.Controls.TextRender;
@@ -62,8 +61,12 @@ namespace LogGrokX
 
         public override string GetFieldText(int fieldIndex) => GetComponentSpan(fieldIndex).ToString();
 
-        protected override IEnumerable<LinePartViewModel> GetDecodableParts() =>
-            Enumerable.Range(0, _parseResult.ComponentCount).Select(GetValue);
+        protected override IEnumerable<LinePartViewModel> GetDecodableParts()
+        {
+            for (var i = 0; i < _parts.Length; i++)
+                if (CanHaveDecodeAction(GetComponentSpan(i)))
+                    yield return GetValue(i);
+        }
 
         public bool HasSameThread(IThreadGroupedItem? other, int threadFieldIndex)
         {

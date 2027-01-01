@@ -20,7 +20,7 @@ public class LinePartViewModel : ViewModelBase
     private BinaryDetectionOptions _detection;
     private FieldValueMapper _valueMapper;
     private SettingsSnapshot _snapshot;
-    private TextModel _originalTextModel;
+    private TextModel? _originalTextModel;
     private const int HexDecodedFlag = (int)Base64Content.All + 1;
 
     private (string? Text, TextModel? Model)[]? _decodedCache;
@@ -54,8 +54,6 @@ public class LinePartViewModel : ViewModelBase
         _decodedState = decodedState;
         _valueMapperResolver = valueMapperResolver;
         _valueMapper = valueMapperResolver?.Invoke(_snapshot.Mapper) ?? valueMapper ?? FieldValueMapper.None;
-        var text = ValueMappingText.Apply(source, _valueMapper);
-        _originalTextModel = new TextModel(uniqueId, text, ReferenceEquals(text, source), _snapshot.Text);
         _followDetectionChanges = detectBase64 && detection == null;
         _detection = detectBase64 ? detection ?? _snapshot.Detection : BinaryDetectionOptions.None;
         OriginalText = source;
@@ -70,10 +68,16 @@ public class LinePartViewModel : ViewModelBase
         get
         {
             RefreshSettingsIfNeeded();
-            var baseModel = EnsureDecodedTextModel().Model ?? _originalTextModel;
+            var baseModel = EnsureDecodedTextModel().Model ?? (_originalTextModel ??= CreateOriginalTextModel());
 
             return _isSymbolsResolved ? GetSymbolsTextModel(baseModel) : baseModel;
         }
+    }
+
+    private TextModel CreateOriginalTextModel()
+    {
+        var text = ValueMappingText.Apply(OriginalText, _valueMapper);
+        return new TextModel(_uniqueId, text, ReferenceEquals(text, OriginalText), _snapshot.Text);
     }
 
     public bool HasAlternateText => IsDecoded || IsSymbolsResolved;
@@ -222,7 +226,7 @@ public class LinePartViewModel : ViewModelBase
         {
             RefreshSettingsIfNeeded();
             return _content ??= _detection.Base64Kinds != Base64Content.None &&
-                                OriginalText.Length <= Base64Detector.MaxSourceLength
+                                OriginalText.Length is >= Base64Detector.MinWholeTextLength and <= Base64Detector.MaxSourceLength
                 ? Base64Detector.Detect(OriginalText, StructuredSpans) & _detection.Base64Kinds
                 : Base64Content.None;
         }
@@ -266,7 +270,7 @@ public class LinePartViewModel : ViewModelBase
 
         _decodedStateVersion = key.State.Version;
         var state = key.Get();
-        var decoded = state.Base64 & Content;
+        var decoded = state.Base64 == Base64Content.None ? Base64Content.None : state.Base64 & Content;
         var isHexDecoded = state.Hex && IsHex;
         var isSymbolsResolved = state.Symbols && IsCallStack;
         var changedKinds = decoded ^ _decoded;
@@ -440,8 +444,7 @@ public class LinePartViewModel : ViewModelBase
 
         _decodedCache = null;
         _symbolsTextModel = null;
-        var text = ValueMappingText.Apply(OriginalText, _valueMapper);
-        _originalTextModel = new TextModel(_uniqueId, text, ReferenceEquals(text, OriginalText), _snapshot.Text);
+        _originalTextModel = null;
         if (detectionChanged)
         {
             _decoded &= Content;

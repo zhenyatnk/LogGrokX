@@ -55,6 +55,27 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void MergedRowDecodesTheMessageWhenOtherFieldsAreMissing()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(plainLast: true);
+            fixture.Enable();
+            var snapshot = fixture.Merged.GetSearchSnapshot();
+            var line = snapshot.Lines.First(item => item.SourceIndex == 2);
+            var source = snapshot.Sources[2];
+            var message = Array.IndexOf(fixture.Merged.MetaInformation.FieldNames, "Message");
+            Assert.IsGreaterThanOrEqualTo(0, message);
+            var row = new MergedLineViewModel(source, line, "SGVsbG8h");
+
+            Assert.IsTrue(row.IsDecodable);
+            row.IsDecoded = true;
+            Assert.AreEqual("Hello!", row[message].TextModel.GetDisplayedText(null));
+            Assert.IsFalse(new MergedLineViewModel(source, line, null).IsDecodable);
+        });
+    }
+
+    [TestMethod]
     public void MergedPagesReadInterleavedSourcesInRangesAndKeepRowOrder()
     {
         RunOnSta(() =>

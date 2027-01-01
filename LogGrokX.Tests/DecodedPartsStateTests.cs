@@ -34,6 +34,48 @@ public class DecodedPartsStateTests
         new(index, source, Parser, new Selection(), NoTransformations, _monitor, decodedParts: state);
 
     [TestMethod]
+    public void CheckingRowTogglesDoesNotCreateShortFields()
+    {
+        var resolutions = 0;
+        var line = new LineViewModel(0, "INFO short", Parser, new Selection(), NoTransformations, _monitor,
+            valueMappersResolver: _ =>
+            {
+                resolutions++;
+                return [];
+            });
+
+        Assert.IsFalse(line.IsDecoded);
+        Assert.IsFalse(line.IsDecodable);
+        Assert.IsFalse(line.IsSymbolsResolved);
+        Assert.IsFalse(line.IsCallStack);
+        Assert.AreEqual(0, resolutions);
+        Assert.AreEqual("short", line[1].TextModel.GetDisplayedText(null));
+        Assert.AreEqual(1, resolutions);
+    }
+
+    [TestMethod]
+    public void MinimumLengthTokenSurvivesEnablingDetectionAfterTheFirstCheck()
+    {
+        _monitor.Settings.Publish(BinaryDetectionOptions.None);
+        var token = Encode("Hello!");
+        Assert.AreEqual(Base64Detector.MinWholeTextLength, token.Length);
+        var line = CreateLine(3, "INFO " + token, new DecodedPartsState());
+        Assert.IsFalse(line.IsDecodable);
+        var changed = new List<string>();
+        ((INotifyPropertyChanged)line).PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
+
+        _monitor.Settings.Publish(BinaryDetectionOptions.All);
+
+        CollectionAssert.Contains(changed, nameof(BaseLogLineViewModel.IsDecodable));
+        Assert.IsTrue(line.IsDecodable);
+        line.IsDecoded = true;
+        Assert.AreEqual("Hello!", line[1].TextModel.GetDisplayedText(null));
+        line.IsDecoded = false;
+        Assert.AreEqual(token, line[1].TextModel.GetDisplayedText(null));
+        Assert.AreSame(line[1].TextModel, line[1].TextModel);
+    }
+
+    [TestMethod]
     public void RecreatedLineKeepsBinToggle()
     {
         var state = new DecodedPartsState();

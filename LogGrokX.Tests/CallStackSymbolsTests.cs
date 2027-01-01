@@ -9,6 +9,8 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using LogGrokX.Data.Symbols;
+using LogGrokX.Data;
+using LogGrokX.Controls;
 using LogGrokX.Platform;
 using LogGrokX.Symbols;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -193,6 +195,21 @@ public sealed class CallStackSymbolsTests
 
         Assert.IsFalse(part.IsCallStack);
         Assert.IsFalse(part.IsSymbolsResolved);
+    }
+
+    [TestMethod]
+    public void RowRecognizesAStackFrameShorterThanABase64Token()
+    {
+        using var service = CreateService(new FakeReader());
+        using var monitor = new DisplaySettingsMonitor(new ImmediateDispatcher(), _settings, service);
+        var meta = new LogMetaInformation(new LogFormat { Regex = @"^(?<Message>.*)$" });
+        var row = new LineViewModel(0, "0#a!1", new RegexBasedLineParser(meta), new Selection(),
+            new TransformationPerformer([]), monitor);
+
+        Assert.IsFalse(row.IsDecodable);
+        Assert.IsTrue(row.IsCallStack);
+        row.IsSymbolsResolved = true;
+        Assert.IsTrue(row[0].IsSymbolsResolved);
     }
 
     [TestMethod]
