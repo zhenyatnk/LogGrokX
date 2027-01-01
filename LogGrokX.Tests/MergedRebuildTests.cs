@@ -150,6 +150,28 @@ public class MergedRebuildTests
     }
 
     [TestMethod]
+    public void SourceExclusionsPreservePlainRowsAndTheirFullIndexes()
+    {
+        RunOnSta(() =>
+        {
+            using var fixture = new Fixture(plainLast: true);
+            fixture.Enable();
+            var merged = fixture.Merged;
+            var original = merged.GetSearchSnapshot().Lines;
+            var plain = original.Select((line, index) => (line, index))
+                .Where(pair => pair.line.SourceIndex == 2).ToArray();
+            Assert.AreEqual(4, plain.Length);
+
+            merged.SelectedItems = new[] { merged.Lines[Array.FindIndex(original, line => line.SourceIndex == 0)] };
+            fixture.Change(() => merged.ExcludeCommand.Execute(Array.IndexOf(merged.MetaInformation.FieldNames, "Level")));
+
+            var snapshot = merged.GetSearchSnapshot();
+            CollectionAssert.AreEqual(plain.Select(pair => pair.line).ToArray(), snapshot.Lines);
+            CollectionAssert.AreEqual(plain.Select(pair => pair.index).ToArray(), snapshot.FullIndexMap!);
+        });
+    }
+
+    [TestMethod]
     public void FiltersReuseMergedOrderAndKeepFullTimelineAndPreviousSnapshot()
     {
         RunOnSta(() =>

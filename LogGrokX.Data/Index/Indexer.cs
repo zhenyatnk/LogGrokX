@@ -24,6 +24,8 @@ public class SubIndexer : IndexerBase
     }
 }
 
+public readonly record struct ComponentExclusion(int ComponentIndex, ReadOnlyMemory<string> Values);
+
 public class Indexer : IndexerBase, IComponentIndexer
 {
     private readonly object _componentsLocker = new();
@@ -151,6 +153,26 @@ public class Indexer : IndexerBase, IComponentIndexer
         var key = NumbersToKeys[_lineAndKeyIndex[lineNumber]];
         return componentIndex >= 0 && componentIndex < key.ComponentCount
                && key.GetComponent(componentIndex).SequenceEqual(value);
+    }
+
+    public bool IsLineIncluded(int lineNumber, ReadOnlySpan<ComponentExclusion> exclusions)
+    {
+        if (exclusions.IsEmpty || (uint)lineNumber >= (uint)_lineAndKeyIndex.Count)
+            return true;
+
+        var key = NumbersToKeys[_lineAndKeyIndex[lineNumber]];
+        foreach (var (componentIndex, values) in exclusions)
+        {
+            if ((uint)componentIndex >= (uint)key.ComponentCount)
+                continue;
+
+            var component = key.GetComponent(componentIndex);
+            foreach (var value in values.Span)
+                if (component.SequenceEqual(value))
+                    return false;
+        }
+
+        return true;
     }
 
     public bool IsLineIncluded(int lineNumber, IReadOnlyDictionary<int, IEnumerable<string>> excludedComponents)

@@ -12,6 +12,7 @@ using LogGrokX.Colors;
 using LogGrokX.Controls;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Data;
+using LogGrokX.Data.Index;
 using LogGrokX.Platform;
 using LogGrokX.Data.Virtualization;
 using LogGrokX.Filter;
@@ -645,7 +646,7 @@ namespace LogGrokX.MergedView
                 TimeRangeFilter.LowerValue, TimeRangeFilter.UpperValue);
 
         private static MergedViewSnapshot BuildVisibleSnapshot(MergedDataSnapshot data,
-            IReadOnlyDictionary<int, IReadOnlyDictionary<int, IEnumerable<string>>> sourceExclusions,
+            ComponentExclusion[]?[] sourceExclusions,
             (bool Active, bool IsLineNumberMode, double Lower, double Upper) range, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -657,7 +658,7 @@ namespace LogGrokX.MergedView
             var lower = rangeActive ? Math.Clamp(range.Lower, minimum, maximum) : minimum;
             var upper = rangeActive ? Math.Clamp(range.Upper, minimum, maximum) : maximum;
             var hasRange = lower > minimum || upper < maximum;
-            if (sourceExclusions.Count == 0 && !hasRange)
+            if (sourceExclusions.Length == 0 && !hasRange)
                 return new MergedViewSnapshot(data, data.Lines, null);
 
             var lines = new List<MergedLineRef>();
@@ -687,8 +688,7 @@ namespace LogGrokX.MergedView
                 if (hasRange && hasTime && line.Ticks >= 0 && (line.Ticks < (long)lower || line.Ticks > (long)upper))
                     continue;
 
-                if (sourceExclusions.TryGetValue(line.SourceIndex, out var documentExclusions) &&
-                    documentExclusions.Count > 0 &&
+                if (sourceExclusions.Length > 0 && sourceExclusions[line.SourceIndex] is { } documentExclusions &&
                     !data.Sources[line.SourceIndex].Document.Indexer.IsLineIncluded(line.LineNumber, documentExclusions))
                     continue;
 
@@ -699,21 +699,22 @@ namespace LogGrokX.MergedView
             return new MergedViewSnapshot(data, lines.ToArray(), fullIndexMap.ToArray());
         }
 
-        private static Dictionary<int, IReadOnlyDictionary<int, IEnumerable<string>>> BuildSourceExclusions(
+        private static ComponentExclusion[]?[] BuildSourceExclusions(
             IReadOnlyDictionary<int, IEnumerable<string>> exclusions, IReadOnlyList<MergedDocumentItem> sources,
             LogMetaInformation metaInformation)
         {
-            var result = new Dictionary<int, IReadOnlyDictionary<int, IEnumerable<string>>>();
             if (exclusions.Count == 0)
-                return result;
+                return [];
 
+            ComponentExclusion[]?[]? result = null;
+            var filters = exclusions.Select(pair => (pair.Key, Values: pair.Value.ToArray())).ToArray();
             var mergedIndexedFields = metaInformation.IndexedFieldNumbers;
             for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
             {
                 var item = sources[sourceIndex];
-                Dictionary<int, IEnumerable<string>>? translated = null;
+                List<ComponentExclusion>? translated = null;
 
-                foreach (var (mergedIndexedFieldIndex, values) in exclusions)
+                foreach (var (mergedIndexedFieldIndex, values) in filters)
                 {
                     if (mergedIndexedFieldIndex < 0 || mergedIndexedFieldIndex >= mergedIndexedFields.Length)
                         continue;
@@ -727,15 +728,18 @@ namespace LogGrokX.MergedView
                     if (indexedFieldIndex < 0)
                         continue;
 
-                    translated ??= new Dictionary<int, IEnumerable<string>>();
-                    translated[indexedFieldIndex] = values;
+                    translated ??= [];
+                    translated.Add(new ComponentExclusion(indexedFieldIndex, values));
                 }
 
                 if (translated != null)
-                    result[sourceIndex] = translated;
+                {
+                    result ??= new ComponentExclusion[sources.Count][];
+                    result[sourceIndex] = translated.ToArray();
+                }
             }
 
-            return result;
+            return result ?? [];
         }
 
         private void UpdateScrollPosition()
