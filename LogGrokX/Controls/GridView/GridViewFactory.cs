@@ -20,7 +20,7 @@ namespace LogGrokX.Controls.GridView
         private const double PinColumnPadding = 12;
 
         public static ViewBase CreateView(LogGridModel model, double[]? widths,
-            DataTemplate? leadingCellTemplate = null, string? sharedFoldingStatePath = null)
+            DataTemplate? leadingCellTemplate = null)
         {
             var meta = model.MetaInformation;
             var columnCount = meta.FieldNames.Length + 2 + (leadingCellTemplate != null ? 1 : 0);
@@ -91,18 +91,10 @@ namespace LogGrokX.Controls.GridView
                         Path =
                             fieldHeader == indexFieldName ?
                                 new PropertyPath(nameof(LineViewModel.IndexViewModel)) :
-                                new PropertyPath(".[(0)]", Array.IndexOf(meta.FieldNames, fieldHeader)),
-                        Mode = BindingMode.OneWay
+                                new PropertyPath(".[(0)]", fieldIndex),
+                        Mode = BindingMode.OneTime
                     };
                     frameworkElementFactory.SetBinding(ContentControl.ContentProperty, binding);
-                    if (sharedFoldingStatePath != null)
-                    {
-                        frameworkElementFactory.SetBinding(TextView.SharedFoldingStateProperty, new Binding
-                        {
-                            Path = new PropertyPath(sharedFoldingStatePath),
-                            Mode = BindingMode.OneWay
-                        });
-                    }
                     if (messageFieldIndex >= 0 && fieldIndex == messageFieldIndex)
                     {
                         frameworkElementFactory.SetBinding(TextView.UseFixedFoldingGutterProperty, new Binding

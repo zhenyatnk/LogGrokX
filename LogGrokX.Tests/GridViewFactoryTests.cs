@@ -2,7 +2,9 @@ using System;
 using System.Linq;
 using System.Reflection;
 using System.Globalization;
+using System.IO;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
@@ -84,6 +86,31 @@ namespace LogGrokX.Tests
 
         private const string Source =
             "2024-01-15 08:32:11.482 INFO ThreadA Component1 hello world";
+
+        [TestMethod]
+        public void OneTimeCellContentStillFollowsDecodedText()
+        {
+            var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes("decoded message with enough text for detection"));
+            var path = TestEnvironment.NewPath("encoded.log");
+            File.WriteAllText(path, Source.Replace("hello world", encoded, StringComparison.Ordinal));
+
+            MainWindowTests.RunWithDocument(path, 1, (_, _, panel) =>
+            {
+                var cell = WpfTest.Find<LogGridViewCell>(panel,
+                    item => item.Content is LinePartViewModel part && part.OriginalText == encoded);
+                var part = (LinePartViewModel)cell.Content;
+                var text = WpfTest.Find<TextView>(cell);
+                var original = text.TextModel;
+                Assert.AreEqual(BindingMode.OneTime, cell.GetBindingExpression(ContentControl.ContentProperty).ParentBinding.Mode);
+                part.IsBase64Decoded = true;
+                WpfTest.Flush();
+                Assert.AreNotSame(original, text.TextModel);
+                Assert.AreSame(part.TextModel, text.TextModel);
+                part.IsBase64Decoded = false;
+                WpfTest.Flush();
+                Assert.AreSame(original, text.TextModel);
+            });
+        }
 
         [TestMethod]
         [DataRow(double.NaN)]
