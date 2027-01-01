@@ -1,275 +1,193 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace LogGrokX.Diagnostics
+namespace LogGrokX.Diagnostics;
+
+public static class PerfProbe
 {
-    public static class PerfProbe
+    public static readonly bool Enabled =
+        Environment.GetEnvironmentVariable("LOGGROKX_PERF") == "1";
+
+    private const double BytesPerMb = 1024.0 * 1024.0;
+    private static readonly Logger Log = Logger.Get("PerfProbe");
+
+    [ThreadStatic]
+    private static Counters? _counters;
+
+    public static void Start()
     {
-        public static readonly bool Enabled =
-            Environment.GetEnvironmentVariable("LOGGROKX_PERF") == "1";
+        if (!Enabled || _counters != null)
+            return;
 
-        private static readonly Logger Log = Logger.Get("PerfProbe");
+        var tier = RenderCapability.Tier >> 16;
+        Log.Info("perf env: renderTier={0} renderMode={1} wheelLines={2}",
+            tier, RenderOptions.ProcessRenderMode, SystemParameters.WheelScrollLines);
 
-        private static long _measureTicks;
-        private static long _arrangeTicks;
-        private static long _renderTicks;
-        private static long _textMeasureTicks;
-        private static long _elementTicks;
-        private static long _scrollTicks;
-        private static long _scrollMaxTicks;
-        private static long _elementAllocBytes;
-        private static long _uiAllocBytes;
-        private static readonly System.Collections.Generic.Dictionary<string, long> _allocSites = new();
-        private static int _measureCount;
-        private static int _arrangeCount;
-        private static int _renderCount;
-        private static int _textMeasureCount;
-        private static int _elementCount;
-        private static int _scrollCount;
-        private static long _pingTotalTicks;
-        private static long _pingMaxTicks;
-        private static int _pingCount;
-        private static int _gc0;
-        private static int _gc1;
-        private static int _gc2;
-        private static long _allocatedBytes;
-        private static TimeSpan _gcPause;
-        private static long _frameTotalTicks;
-        private static long _frameMaxTicks;
-        private static int _frameCount;
-        private static long _lastFrameTimestamp;
-        private static Dispatcher? _dispatcher;
-        private static DispatcherTimer? _timer;
+        var counters = _counters = new Counters();
+        CompositionTarget.Rendering += counters.OnRendering;
 
-        public static void Start()
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            if (!Enabled)
-                return;
-
-            var tier = RenderCapability.Tier >> 16;
-            Log.Info("perf env: renderTier={0} renderMode={1} wheelLines={2}",
-                tier, RenderOptions.ProcessRenderMode, SystemParameters.WheelScrollLines);
-
-            _dispatcher = Dispatcher.CurrentDispatcher;
-            _gc0 = GC.CollectionCount(0);
-            _gc1 = GC.CollectionCount(1);
-            _gc2 = GC.CollectionCount(2);
-            _allocatedBytes = GC.GetTotalAllocatedBytes(false);
-            _gcPause = GC.GetTotalPauseDuration();
-            _uiAllocBytes = GC.GetAllocatedBytesForCurrentThread();
-
-            CompositionTarget.Rendering += OnRendering;
-
-            _timer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromSeconds(
-                    double.TryParse(Environment.GetEnvironmentVariable("LOGGROKX_PERF_INTERVAL"), out var sec) ? sec : 1)
-            };
-            _timer.Tick += (_, _) => System.Threading.Tasks.Task.Run(Report);
-            _timer.Start();
-
-            new Thread(PingLoop) { IsBackground = true, Name = "PerfProbePing" }.Start();
-        }
-
-        private static void PingLoop()
+            Interval = TimeSpan.FromSeconds(
+                double.TryParse(Environment.GetEnvironmentVariable("LOGGROKX_PERF_INTERVAL"), out var sec) ? sec : 1)
+        };
+        timer.Tick += (_, _) =>
         {
-            while (true)
+            var snapshot = counters.TakeSnapshot();
+            Task.Run(snapshot.Report).LogFailure(nameof(PerfProbe));
+        };
+        timer.Start();
+
+        new Thread(() => PingLoop(counters)) { IsBackground = true, Name = "PerfProbePing" }.Start();
+    }
+
+    private static void PingLoop(Counters counters)
+    {
+        var dispatcher = counters.Dispatcher;
+        try
+        {
+            while (!dispatcher.HasShutdownStarted)
             {
                 Thread.Sleep(15);
-                var dispatcher = _dispatcher;
-                if (dispatcher == null)
-                    continue;
-
                 var start = Stopwatch.GetTimestamp();
-                using var done = new ManualResetEventSlim(false);
-                dispatcher.BeginInvoke(new Action(done.Set), DispatcherPriority.Send);
-                if (!done.Wait(2000))
-                    continue;
-
-                var elapsed = Stopwatch.GetTimestamp() - start;
-                Interlocked.Add(ref _pingTotalTicks, elapsed);
-                Interlocked.Increment(ref _pingCount);
-
-                long current;
-                while (elapsed > (current = Interlocked.Read(ref _pingMaxTicks)))
-                {
-                    if (Interlocked.CompareExchange(ref _pingMaxTicks, elapsed, current) == current)
-                        break;
-                }
+                dispatcher.Invoke(() => counters.Ping.Add(Stopwatch.GetTimestamp() - start), DispatcherPriority.Send);
             }
         }
+        catch (OperationCanceledException) when (dispatcher.HasShutdownStarted)
+        {
+        }
+    }
 
-        private static void OnRendering(object? sender, EventArgs e)
+    public static void RecordMeasure(long startTimestamp) => _counters?.Measure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordArrange(long startTimestamp) => _counters?.Arrange.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordRender(long startTimestamp) => _counters?.Render.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordTextMeasure(long startTimestamp) => _counters?.TextMeasure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordElement(long startTimestamp) => _counters?.Element.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordScroll(long startTimestamp) => _counters?.Scroll.Add(Stopwatch.GetTimestamp() - startTimestamp);
+
+    public static void RecordElementAlloc(long bytes)
+    {
+        if (_counters is { } counters)
+            counters.ElementAllocBytes += bytes;
+    }
+
+    public static long AllocMark() => Enabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
+
+    public static void RecordAlloc(string site, long bytes) => _counters?.RecordAlloc(site, bytes);
+
+    public static void RecordAlloc(string site, long start, long end) => RecordAlloc(site, end - start);
+
+    internal struct Timing
+    {
+        public int Count { get; private set; }
+        private long _total;
+        private long _max;
+        public readonly double TotalMs => _total * 1000.0 / Stopwatch.Frequency;
+        public readonly double MaxMs => _max * 1000.0 / Stopwatch.Frequency;
+        public readonly double AverageMs => Count > 0 ? TotalMs / Count : 0;
+
+        public void Add(long elapsed)
+        {
+            _total += elapsed;
+            _max = Math.Max(_max, elapsed);
+            Count++;
+        }
+    }
+
+    internal sealed class Counters : DispatcherObject
+    {
+        private long _lastFrameTimestamp;
+        private Timing _frame;
+        internal Timing Ping;
+        internal Timing Scroll;
+        internal Timing Measure;
+        internal Timing Arrange;
+        internal Timing Render;
+        internal Timing TextMeasure;
+        internal Timing Element;
+        internal long ElementAllocBytes;
+        private Dictionary<string, long> _allocSites = new();
+        private MemoryTotals _baseline = MemoryTotals.Read();
+
+        internal void OnRendering(object? sender, EventArgs e)
         {
             var now = Stopwatch.GetTimestamp();
             if (_lastFrameTimestamp != 0)
             {
                 var elapsed = now - _lastFrameTimestamp;
-                _frameTotalTicks += elapsed;
-                _frameCount++;
-
-                long current;
-                while (elapsed > (current = Interlocked.Read(ref _frameMaxTicks)))
-                {
-                    if (Interlocked.CompareExchange(ref _frameMaxTicks, elapsed, current) == current)
-                        break;
-                }
-
-                if (Enabled && elapsed > Stopwatch.Frequency * 0.05)
+                _frame.Add(elapsed);
+                if (elapsed > Stopwatch.Frequency * 0.05)
                     Log.Info($"perf hitch {elapsed * 1000.0 / Stopwatch.Frequency:F0}ms at {DateTime.Now:HH:mm:ss.fff}");
             }
 
             _lastFrameTimestamp = now;
         }
 
-        public static void RecordMeasure(long startTimestamp)
+        internal void RecordAlloc(string site, long bytes)
         {
-            if (!Enabled) return;
-            _measureTicks += Stopwatch.GetTimestamp() - startTimestamp;
-            _measureCount++;
+            _allocSites.TryGetValue(site, out var existing);
+            _allocSites[site] = existing + bytes;
         }
 
-        public static void RecordArrange(long startTimestamp)
+        internal Snapshot TakeSnapshot()
         {
-            if (!Enabled) return;
-            _arrangeTicks += Stopwatch.GetTimestamp() - startTimestamp;
-            _arrangeCount++;
+            VerifyAccess();
+            var now = MemoryTotals.Read();
+            var snapshot = new Snapshot(_frame, Ping, Scroll, Measure, Arrange, Render, TextMeasure, Element,
+                now.Since(_baseline), ElementAllocBytes, _allocSites);
+            _baseline = now;
+            _frame = Ping = Scroll = Measure = Arrange = Render = TextMeasure = Element = default;
+            ElementAllocBytes = 0;
+            _allocSites = new();
+            return snapshot;
         }
+    }
 
-        public static void RecordRender(long startTimestamp)
+    internal readonly record struct MemoryTotals(int Gen0, int Gen1, int Gen2, TimeSpan Pause, long Bytes, long UiBytes)
+    {
+        internal static MemoryTotals Read() => new(GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2),
+            GC.GetTotalPauseDuration(), GC.GetTotalAllocatedBytes(false), GC.GetAllocatedBytesForCurrentThread());
+
+        internal MemoryTotals Since(MemoryTotals start) => new(Gen0 - start.Gen0, Gen1 - start.Gen1, Gen2 - start.Gen2,
+            Pause - start.Pause, Bytes - start.Bytes, UiBytes - start.UiBytes);
+    }
+
+    internal sealed record Snapshot(Timing Frame, Timing Ping, Timing Scroll, Timing Measure, Timing Arrange,
+        Timing Render, Timing TextMeasure, Timing Element, MemoryTotals Memory, long ElementAllocBytes,
+        IReadOnlyDictionary<string, long> AllocSites)
+    {
+        internal void Report()
         {
-            if (!Enabled) return;
-            _renderTicks += Stopwatch.GetTimestamp() - startTimestamp;
-            _renderCount++;
-        }
-
-        public static void RecordTextMeasure(long startTimestamp)
-        {
-            if (!Enabled) return;
-            _textMeasureTicks += Stopwatch.GetTimestamp() - startTimestamp;
-            _textMeasureCount++;
-        }
-
-        public static void RecordElement(long startTimestamp)
-        {
-            if (!Enabled) return;
-            _elementTicks += Stopwatch.GetTimestamp() - startTimestamp;
-            _elementCount++;
-        }
-
-        public static void RecordElementAlloc(long bytes)
-        {
-            if (!Enabled) return;
-            _elementAllocBytes += bytes;
-        }
-
-        public static void RecordAlloc(string site, long bytes)
-        {
-            if (!Enabled) return;
-            lock (_allocSites)
-            {
-                _allocSites.TryGetValue(site, out var existing);
-                _allocSites[site] = existing + bytes;
-            }
-        }
-
-        public static long AllocMark() => Enabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
-
-        public static void RecordAlloc(string site, long start, long end) =>
-            RecordAlloc(site, end - start);
-
-        public static void RecordScroll(long startTimestamp)
-        {
-            if (!Enabled) return;
-            var elapsed = Stopwatch.GetTimestamp() - startTimestamp;
-            _scrollTicks += elapsed;
-            _scrollCount++;
-
-            long current;
-            while (elapsed > (current = Interlocked.Read(ref _scrollMaxTicks)))
-            {
-                if (Interlocked.CompareExchange(ref _scrollMaxTicks, elapsed, current) == current)
-                    break;
-            }
-        }
-
-        private static void Report()
-        {
-            var pingAvg = _pingCount > 0 ? TicksToMs(_pingTotalTicks) / _pingCount : 0;
-            var pingMax = TicksToMs(Interlocked.Read(ref _pingMaxTicks));
-
-            var gc0 = GC.CollectionCount(0) - _gc0;
-            var gc1 = GC.CollectionCount(1) - _gc1;
-            var gc2 = GC.CollectionCount(2) - _gc2;
-            var allocatedMb = (GC.GetTotalAllocatedBytes(false) - _allocatedBytes) / (1024.0 * 1024.0);
-            var gcPauseMs = (GC.GetTotalPauseDuration() - _gcPause).TotalMilliseconds;
-            var uiAllocMb = (GC.GetAllocatedBytesForCurrentThread() - _uiAllocBytes) / (1024.0 * 1024.0);
-            var frameAvg = _frameCount > 0 ? TicksToMs(_frameTotalTicks) / _frameCount : 0;
-            var frameMax = TicksToMs(Interlocked.Read(ref _frameMaxTicks));
-
             Log.Info(
                 "perf frame={0:F1}ms avg/{1:F1}ms max/{2} n | ping={3:F2}ms avg/{4:F2}ms max/{5} n | scroll={6:F2}ms avg/{7:F2}ms max/{8} n | gc={9}/{10}/{11} pause={12:F1}ms alloc={13:F1}MB ui={14:F2}MB el={15:F2}MB | measure={16:F2}ms/{17} | arrange={18:F2}ms/{19} | render={20:F2}ms/{21} | textMeasure={22:F2}ms/{23} | element={24:F2}ms/{25}",
-                frameAvg,
-                frameMax,
-                _frameCount,
-                pingAvg,
-                pingMax,
-                _pingCount,
-                _scrollCount > 0 ? TicksToMs(_scrollTicks) / _scrollCount : 0,
-                TicksToMs(Interlocked.Read(ref _scrollMaxTicks)),
-                _scrollCount,
-                gc0, gc1, gc2,
-                gcPauseMs,
-                allocatedMb,
-                uiAllocMb,
-                _elementAllocBytes / (1024.0 * 1024.0),
-                TicksToMs(_measureTicks),
-                _measureCount,
-                TicksToMs(_arrangeTicks),
-                _arrangeCount,
-                TicksToMs(_renderTicks),
-                _renderCount,
-                TicksToMs(_textMeasureTicks),
-                _textMeasureCount,
-                TicksToMs(_elementTicks),
-                _elementCount);
+                Frame.AverageMs, Frame.MaxMs, Frame.Count,
+                Ping.AverageMs, Ping.MaxMs, Ping.Count,
+                Scroll.AverageMs, Scroll.MaxMs, Scroll.Count,
+                Memory.Gen0, Memory.Gen1, Memory.Gen2, Memory.Pause.TotalMilliseconds,
+                Memory.Bytes / BytesPerMb, Memory.UiBytes / BytesPerMb, ElementAllocBytes / BytesPerMb,
+                Measure.TotalMs, Measure.Count, Arrange.TotalMs, Arrange.Count, Render.TotalMs, Render.Count,
+                TextMeasure.TotalMs, TextMeasure.Count, Element.TotalMs, Element.Count);
 
-            _measureTicks = _arrangeTicks = _renderTicks = _textMeasureTicks = _elementTicks = _scrollTicks = 0;
-            _measureCount = _arrangeCount = _renderCount = _textMeasureCount = _elementCount = _scrollCount = 0;
-            _elementAllocBytes = 0;
-            _frameTotalTicks = 0;
-            _frameMaxTicks = 0;
-            _frameCount = 0;
+            if (AllocSites.Count == 0)
+                return;
 
-            if (_allocSites.Count > 0)
-            {
-                var sites = new System.Text.StringBuilder("perf alloc sites: ");
-                lock (_allocSites)
-                {
-                    foreach (var pair in _allocSites)
-                        sites.Append(pair.Key).Append('=').Append(pair.Value / (1024.0 * 1024.0)).Append("MB ");
-                    _allocSites.Clear();
-                }
-
-                Log.Info(sites.ToString());
-            }
-            _scrollMaxTicks = 0;
-            _pingTotalTicks = 0;
-            _pingMaxTicks = 0;
-            _pingCount = 0;
-            _gc0 = GC.CollectionCount(0);
-            _gc1 = GC.CollectionCount(1);
-            _gc2 = GC.CollectionCount(2);
-            _allocatedBytes = GC.GetTotalAllocatedBytes(false);
-            _gcPause = GC.GetTotalPauseDuration();
-            _uiAllocBytes = GC.GetAllocatedBytesForCurrentThread();
+            var sites = new StringBuilder("perf alloc sites: ");
+            foreach (var pair in AllocSites)
+                sites.Append(pair.Key).Append('=').Append(pair.Value / BytesPerMb).Append("MB ");
+            Log.Info(sites.ToString());
         }
-
-        private static double TicksToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
     }
 }
