@@ -31,7 +31,8 @@ namespace LogGrokX.Controls
 
         public static readonly DependencyProperty TimelineSegmentsProperty = DependencyProperty.Register(
             nameof(TimelineSegments), typeof(IEnumerable), typeof(LogMinimapControl),
-            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender,
+                (d, _) => ((LogMinimapControl)d)._segmentBrush = null));
 
         public static readonly DependencyProperty ItemCountProperty = DependencyProperty.Register(
             nameof(ItemCount), typeof(int), typeof(LogMinimapControl),
@@ -148,6 +149,8 @@ namespace LogGrokX.Controls
 
         private INotifyCollectionChanged? _observableMarkers;
         private INotifyCollectionChanged? _observableMatchBuckets;
+        private VisualBrush? _segmentBrush;
+        private (double Width, double Height, int Count) _segmentDrawingOptions;
         private DrawingGroup? _markerDrawing;
         private (double Width, double Height, int Count, Brush Brush, bool Opaque) _markerDrawingOptions;
 
@@ -500,6 +503,38 @@ namespace LogGrokX.Controls
             if (segments == null || count <= 0)
                 return;
 
+            // Only published snapshots are stable between renders. Other sources can change in place.
+            if (segments is not TimelineSegmentSnapshot)
+            {
+                DrawSegments(drawingContext, segments, count, width, height);
+                return;
+            }
+
+            var options = (width, height, count);
+            // Leave a transparent border so fractional DPI does not antialias the edges twice.
+            // A one-DIP segment can also extend up to one DIP past the right edge.
+            var bounds = new Rect(-1, -1, width + 3, height + 2);
+            if (_segmentBrush == null || _segmentDrawingOptions != options)
+            {
+                var visual = new DrawingVisual();
+                using (var context = visual.RenderOpen())
+                    DrawSegments(context, segments, count, width, height);
+                _segmentBrush = new VisualBrush(visual)
+                {
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = bounds,
+                    ViewportUnits = BrushMappingMode.Absolute,
+                    Viewport = bounds
+                };
+                _segmentDrawingOptions = options;
+            }
+
+            drawingContext.DrawRectangle(_segmentBrush, null, bounds);
+        }
+
+        private static void DrawSegments(DrawingContext drawingContext, IEnumerable segments, int count,
+            double width, double height)
+        {
             foreach (var item in segments)
             {
                 if (item is not TimelineSegment segment)

@@ -147,7 +147,10 @@ a hover readout). Hovering shows a vertical guide line plus the timestamp under
 the cursor (or `Line N` in line-number mode) drawn directly in the canvas via
 `DrawHoverTime`/`GetHoverText`, so it does not use a WPF `ToolTip`. Placement is
 controlled by `TimelinePlacementService` and persisted as
-`ViewSettings.TimelineAtTop` and `ViewSettings.TimelineVisible`.
+`ViewSettings.TimelineAtTop` and `ViewSettings.TimelineVisible`. The minimap
+caches the segment drawing for a published `TimelineSegmentSnapshot` in device-independent
+units. Never mutate the list after publishing it. A new snapshot, size or total line count
+rebuilds the drawing. The scroll indicator and search overlays stay separate.
 
 The **merged files view** combines several opened documents into one
 time-ordered grid and lives in `MergedView/`: `MergedViewModel` owns the merge,

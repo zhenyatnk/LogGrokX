@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using LogGrokX.Controls;
 using LogGrokX.Data;
 using LogGrokX.Localization;
@@ -188,6 +189,106 @@ public class LogMinimapControlTests
     }
 
     [STATestMethod]
+    public void ScrollingReusesOnlyTheSegmentLayerAndKeepsTheIndicatorLive()
+    {
+        var minimap = new RenderableMinimap
+        {
+            ItemCount = 100,
+            TimelineSegments = new TimelineSegmentSnapshot([new(0, 40, "#660000FF"), new(40, 100, "#66FF0000")]),
+            ScrollPosition = 12
+        };
+        minimap.Layout(100);
+        var first = minimap.Render();
+        var layer = SegmentLayer(first);
+        var segments = layer.Drawing;
+        Assert.AreEqual(2, segments.Children.Count);
+        Assert.AreEqual(new Rect(0, 0, 40, 30), segments.Children[0].Bounds);
+        Assert.AreEqual(new Rect(40, 0, 60, 30), segments.Children[1].Bounds);
+
+        minimap.ScrollPosition = 70;
+        var second = minimap.Render();
+        Assert.AreSame(layer, SegmentLayer(second));
+        Assert.AreEqual(11.0, IndicatorLeft(first));
+        Assert.AreEqual(69.0, IndicatorLeft(second));
+
+        double IndicatorLeft(DrawingGroup group) => group.Children.OfType<GeometryDrawing>()
+            .Single(item => item.Brush == minimap.ScrollIndicatorBrush).Bounds.Left;
+    }
+
+    [STATestMethod]
+    public void SegmentDrawingFollowsGeometryTotalAndSourceColors()
+    {
+        var minimap = new RenderableMinimap
+        {
+            ItemCount = 10,
+            TimelineSegments = new TimelineSegmentSnapshot([new(-1, 5, "Blue")])
+        };
+        minimap.Layout(100);
+        Assert.AreEqual(new Rect(0, 0, 50, 30), Segment().Bounds);
+        minimap.Layout(200);
+        Assert.AreEqual(new Rect(0, 0, 100, 30), Segment().Bounds);
+        minimap.Layout(200, 21);
+        Assert.AreEqual(new Rect(0, 0, 100, 21), Segment().Bounds);
+        minimap.ItemCount = 20;
+        Assert.AreEqual(new Rect(0, 0, 50, 21), Segment().Bounds);
+
+        minimap.TimelineSegments = new TimelineSegmentSnapshot([new(0, 5, "Red")]);
+        Assert.AreEqual(System.Windows.Media.Colors.Red, ((SolidColorBrush)Segment().Brush).Color);
+        minimap.TimelineSegments = null;
+        Assert.IsFalse(minimap.Render().Children.OfType<GeometryDrawing>().Any(item => item.Brush is VisualBrush));
+
+        GeometryDrawing Segment() => (GeometryDrawing)SegmentLayer(minimap.Render()).Drawing.Children.Single();
+    }
+
+    private static DrawingVisual SegmentLayer(DrawingGroup drawing) =>
+        (DrawingVisual)drawing.Children.OfType<GeometryDrawing>().Select(item => item.Brush)
+            .OfType<VisualBrush>().Single().Visual;
+
+    [STATestMethod]
+    [DataRow(96)]
+    [DataRow(120)]
+    [DataRow(144)]
+    [DataRow(168)]
+    [DataRow(192)]
+    public void CachedLayerPreservesTranslucentOverlapsAndGaps(int dpi)
+    {
+        TimelineSegment[] segments = [new(5, 6, "#665588FF"), new(6, 8, "#66FF0000"),
+            new(8, 201, "#6600FF00"), new(780, 999, "#66FF0000"), new(999, 1000, "#660000FF")];
+        var minimap = new RenderableMinimap { ItemCount = 1000, ScrollPosition = 555, TimelineSegments = segments };
+        minimap.Layout(100);
+        var direct = Pixels();
+        Assert.IsTrue(direct.Any(pixel => pixel != 0));
+        minimap.TimelineSegments = new TimelineSegmentSnapshot([.. segments]);
+        CollectionAssert.AreEqual(direct, Pixels());
+
+        byte[] Pixels()
+        {
+            var visual = new DrawingVisual();
+            using (var context = visual.RenderOpen())
+                context.DrawDrawing(minimap.Render());
+            var bitmap = new RenderTargetBitmap(102 * dpi / 96, 30 * dpi / 96, dpi, dpi, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var pixels = new byte[bitmap.PixelWidth * bitmap.PixelHeight * 4];
+            bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);
+            return pixels;
+        }
+    }
+
+    [STATestMethod]
+    public void MutableTimelineSourceIsReadAgainOnRender()
+    {
+        var segments = new ObservableCollection<TimelineSegment> { new(0, 1, "Blue") };
+        var minimap = new RenderableMinimap { ItemCount = 10, TimelineSegments = segments };
+        minimap.Layout(100);
+        Assert.AreEqual(10.0, SegmentWidth());
+        segments[0] = new TimelineSegment(0, 5, "Blue");
+        Assert.AreEqual(50.0, SegmentWidth());
+
+        double SegmentWidth() => minimap.Render().Children.OfType<GeometryDrawing>()
+            .Single(item => item.Brush == ColorBrushConverter.GetBrush("Blue")).Bounds.Width;
+    }
+
+    [STATestMethod]
     public void DenseMarksAreClippedToTheLogAndOnlyOpaqueMarksAreCombined()
     {
         var minimap = new RenderableMinimap { ItemCount = 10, MarkerBrush = Brushes.Goldenrod };
@@ -238,9 +339,9 @@ public class LogMinimapControlTests
 
     private sealed class RenderableMinimap : LogMinimapControl
     {
-        public void Layout(double width)
+        public void Layout(double width, double height = 30)
         {
-            var size = new Size(width, 30);
+            var size = new Size(width, height);
             Measure(size);
             Arrange(new Rect(size));
         }
