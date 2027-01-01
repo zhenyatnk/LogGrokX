@@ -1,32 +1,22 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Windows;
-using LogGrokX.Data;
+using System.Windows.Media;
 
 namespace LogGrokX.Controls.TextRender;
 
 public static class ClippingRectProviderBehavior
 {
-    [ThreadStatic]
-    private static Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>>? _subscriptions;
-
-    private static Dictionary<int, Dictionary<int, (Rect rect, WeakReference<IClippingRectChangesAware>)>> Subscriptions =>
-        _subscriptions ??= new();
-
     public static readonly DependencyProperty ClippingRectProviderProperty = DependencyProperty.RegisterAttached(
         "ClippingRectProvider", typeof(FrameworkElement), typeof(ClippingRectProviderBehavior),
         new FrameworkPropertyMetadata(default(FrameworkElement),
             FrameworkPropertyMetadataOptions.Inherits, ClippingRectProviderChanged));
 
-    public static Rect GetClippingRect(FrameworkElement container, FrameworkElement element)
-    {
-        var elementRect = new Rect(0, 0, element.ActualWidth, element.ActualHeight);
-        var containerRectInElementCoordinates = new Rect(
-            container.TranslatePoint(new Point(0, 0), element),
-            container.TranslatePoint(new Point(container.ActualWidth, container.ActualHeight), element));
-        containerRectInElementCoordinates.Intersect(elementRect);
-        return containerRectInElementCoordinates;
-    }
+    private static readonly DependencyProperty TrackerProperty = DependencyProperty.RegisterAttached(
+        "Tracker", typeof(Tracker), typeof(ClippingRectProviderBehavior));
+
+    private static readonly DependencyProperty ViewportProperty = DependencyProperty.RegisterAttached(
+        "Viewport", typeof(Viewport), typeof(ClippingRectProviderBehavior));
 
     public static void SetClippingRectProvider(DependencyObject element, FrameworkElement value)
         => element.SetValue(ClippingRectProviderProperty, value);
@@ -34,67 +24,126 @@ public static class ClippingRectProviderBehavior
     public static FrameworkElement? GetClippingRectProvider(DependencyObject element)
         => (FrameworkElement?)element.GetValue(ClippingRectProviderProperty);
 
+    internal static Rect? GetClippingRect(FrameworkElement element) =>
+        (element.GetValue(TrackerProperty) as Tracker)?.GetClip();
+
+    public static Rect GetClippingRect(FrameworkElement container, FrameworkElement element)
+    {
+        var offset = new Vector();
+        for (Visual? visual = element; visual != container; visual = VisualTreeHelper.GetParent(visual) as Visual)
+        {
+            if (visual == null || VisualTreeHelper.GetTransform(visual) is { Value.IsIdentity: false })
+            {
+                if (container.FindCommonVisualAncestor(element) == null)
+                    return Rect.Empty;
+
+                var transform = element.TransformToVisual(container).Inverse;
+                return transform == null
+                    ? Rect.Empty
+                    : Rect.Intersect(new Rect(element.RenderSize), transform.TransformBounds(new Rect(container.RenderSize)));
+            }
+
+            offset += VisualTreeHelper.GetOffset(visual);
+        }
+
+        return Rect.Intersect(new Rect(element.RenderSize),
+            new Rect(new Point(-offset.X, -offset.Y), container.RenderSize));
+    }
+
     private static void ClippingRectProviderChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not (IClippingRectChangesAware targetObject and FrameworkElement targetElement))
-        {
+        if (d is not (FrameworkElement element and IClippingRectChangesAware target))
             return;
-        }
 
-        foreach (var (_, subscriptionsList) in Subscriptions)
+        (element.GetValue(TrackerProperty) as Tracker)?.Detach();
+        if (e.NewValue is FrameworkElement container)
         {
-            var targetHashCode = d.GetHashCode();
-            _ = subscriptionsList.Remove(targetHashCode);
-        }
-
-        if (e.NewValue is not FrameworkElement containerElement)
-        {
-            return;
-        }
-
-        if (!Subscriptions.TryGetValue(containerElement.GetHashCode(), out var subscriptionList))
-        {
-            subscriptionList = new Dictionary<int, (Rect, WeakReference<IClippingRectChangesAware>)>();
-            containerElement.LayoutUpdated += (_, _) =>
+            if (container.GetValue(ViewportProperty) is not Viewport viewport)
             {
-                using var changedRects =
-                    new PooledList<(int, (Rect, WeakReference<IClippingRectChangesAware>))>();
+                viewport = new Viewport(container);
+                container.SetValue(ViewportProperty, viewport);
+            }
 
-                using var toDelete = new PooledList<int>();
+            element.SetValue(TrackerProperty, new Tracker(viewport, element, target));
+        }
+        else
+        {
+            element.ClearValue(TrackerProperty);
+            target.OnChildRectChanged(new Rect(element.RenderSize));
+        }
+    }
 
-                foreach (var (code, (rect, weakRef)) in subscriptionList)
-                {
-                    if (!weakRef.TryGetTarget(out var target))
-                    {
-                        toDelete.Add(code);
-                        continue;
-                    }
+    private sealed class Viewport(FrameworkElement container)
+    {
+        private readonly HashSet<Tracker> _visible = new();
+        public FrameworkElement Container => container;
 
-                    var clippingRect = GetClippingRect(containerElement, (FrameworkElement)target);
-                    if (rect != clippingRect)
-                    {
-                        changedRects.Add((code, (clippingRect, weakRef)));
-                        target.OnChildRectChanged(rect);
-                    }
-                }
-
-                foreach (var code in toDelete)
-                {
-                    _ = subscriptionList.Remove(code);
-                }
-
-                foreach (var (code, value) in changedRects)
-                {
-                    subscriptionList[code] = value;
-                }
-            };
-            Subscriptions[containerElement.GetHashCode()] = subscriptionList;
+        public void Add(Tracker tracker)
+        {
+            if (_visible.Add(tracker) && _visible.Count == 1)
+                container.LayoutUpdated += OnLayoutUpdated;
         }
 
-        var clippingRect = GetClippingRect(containerElement, targetElement);
-        subscriptionList[targetObject.GetHashCode()] =
-            (clippingRect,
-                new WeakReference<IClippingRectChangesAware>(targetObject));
-        targetObject.OnChildRectChanged(clippingRect);
+        public void Remove(Tracker tracker)
+        {
+            if (_visible.Remove(tracker) && _visible.Count == 0)
+                container.LayoutUpdated -= OnLayoutUpdated;
+        }
+
+        private void OnLayoutUpdated(object? sender, EventArgs e)
+        {
+            foreach (var tracker in _visible)
+                tracker.Update();
+        }
+    }
+
+    private sealed class Tracker
+    {
+        private readonly Viewport _viewport;
+        private readonly FrameworkElement _element;
+        private readonly IClippingRectChangesAware _target;
+        private Rect? _lastClip;
+        private bool _hasLayout;
+
+        public Tracker(Viewport viewport, FrameworkElement element, IClippingRectChangesAware target)
+        {
+            _viewport = viewport;
+            _element = element;
+            _target = target;
+            element.IsVisibleChanged += OnVisibilityChanged;
+            if (element.IsVisible)
+                viewport.Add(this);
+        }
+
+        public void Detach()
+        {
+            _element.IsVisibleChanged -= OnVisibilityChanged;
+            _viewport.Remove(this);
+        }
+
+        private void OnVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            _hasLayout = false;
+            if (_element.IsVisible)
+                _viewport.Add(this);
+            else
+                _viewport.Remove(this);
+        }
+
+        public Rect GetClip() =>
+            _hasLayout && _lastClip is { } clip && _element.IsArrangeValid && _viewport.Container.IsArrangeValid
+                ? clip
+                : GetClippingRect(_viewport.Container, _element);
+
+        public void Update()
+        {
+            var clip = GetClippingRect(_viewport.Container, _element);
+            _hasLayout = true;
+            if (_lastClip == clip)
+                return;
+
+            _lastClip = clip;
+            _target.OnChildRectChanged(clip);
+        }
     }
 }
