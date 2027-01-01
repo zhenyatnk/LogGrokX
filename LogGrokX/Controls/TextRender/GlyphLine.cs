@@ -22,6 +22,9 @@ public class GlyphLine : IDisposable
     private static readonly ConcurrentDictionary<(GlyphTypeface typeface, double fontSize, char ch), GlyphParameters>
         TypefaceCache = new();
 
+    private static readonly ConcurrentDictionary<(GlyphTypeface typeface, double fontSize), GlyphMetrics>
+        MetricsCache = new();
+
     private static readonly Lazy<GlyphTypeface[]> FallbackTypefaces = new(CreateFallbackTypefaces);
 
     private readonly record struct GlyphParameters(
@@ -129,11 +132,34 @@ public class GlyphLine : IDisposable
             typeface.AdvanceHeights[glyphIndex] * key.fontSize, glyphIndex, typeface);
     }
 
+    private sealed class GlyphMetrics
+    {
+        private readonly GlyphTypeface _typeface;
+        private readonly double _fontSize;
+        private readonly GlyphParameters[] _ascii = new GlyphParameters['~' - ' ' + 1];
+
+        public GlyphMetrics(GlyphTypeface typeface, double fontSize)
+        {
+            _typeface = typeface;
+            _fontSize = fontSize;
+            for (var ch = ' '; ch <= '~'; ch++)
+                _ascii[ch - ' '] = GetGlyphParametersForChar((typeface, fontSize, ch));
+        }
+
+        public GlyphParameters this[char ch] => ch is >= ' ' and <= '~'
+            ? _ascii[ch - ' ']
+            : TypefaceCache.GetOrAdd((_typeface, _fontSize, ch), GetGlyphParametersForChar);
+    }
+
+    private static GlyphMetrics GetMetrics(GlyphTypeface typeface, double fontSize) =>
+        MetricsCache.GetOrAdd((typeface, fontSize), static key => new GlyphMetrics(key.typeface, key.fontSize));
+
     public static double MeasureWidth(ReadOnlySpan<char> text, GlyphTypeface typeface, double fontSize)
     {
         if (text.IsEmpty)
             return 0;
 
+        var metrics = GetMetrics(typeface, fontSize);
         double totalWidth = 0;
         var indexOfGlyph = 0;
         for (var n = 0; n < text.Length; n++, indexOfGlyph++)
@@ -141,13 +167,13 @@ public class GlyphLine : IDisposable
             if (text[n] == '\t')
             {
                 var spaceCount = indexOfGlyph % 8 == 0 ? 8 : 8 - indexOfGlyph % 8;
-                var space = TypefaceCache.GetOrAdd((typeface, fontSize, ' '), GetGlyphParametersForChar);
+                var space = metrics[' '];
                 totalWidth += space.AdvanceWidth * spaceCount;
                 indexOfGlyph += spaceCount;
                 continue;
             }
 
-            totalWidth += TypefaceCache.GetOrAdd((typeface, fontSize, text[n]), GetGlyphParametersForChar).AdvanceWidth;
+            totalWidth += metrics[text[n]].AdvanceWidth;
         }
 
         return totalWidth;
@@ -170,6 +196,7 @@ public class GlyphLine : IDisposable
         if (Text.Length == 0)
             return;
 
+        var metrics = GetMetrics(_typeface, _fontSize);
         double totalWidth = 0;
         var indexOfGlyph = 0;
         GlyphTypeface? currentTypeface = null;
@@ -201,7 +228,7 @@ public class GlyphLine : IDisposable
             if (span[n] == '\t')
             {
                 var spaceCount = indexOfGlyph % 8 == 0 ? 8 : 8 - indexOfGlyph % 8;
-                var space = TypefaceCache.GetOrAdd((_typeface, _fontSize, ' '), GetGlyphParametersForChar);
+                var space = metrics[' '];
                 while (spaceCount > 0)
                 {
                     AddMeasurement(space);
@@ -211,8 +238,7 @@ public class GlyphLine : IDisposable
                 continue;
             }
 
-            var parameters = TypefaceCache.GetOrAdd((_typeface, _fontSize, span[n]), GetGlyphParametersForChar);
-            AddMeasurement(parameters);
+            AddMeasurement(metrics[span[n]]);
         }
 
         if (usesFallback)
@@ -239,6 +265,7 @@ public class GlyphLine : IDisposable
         if (text.Length == 0)
             return;
 
+        var metrics = GetMetrics(typeface, fontSize);
         _advanceWidthForChar ??= new PooledList<double>();
         double totalWidth = 0;
         var indexOfGlyph = 0;
@@ -303,7 +330,7 @@ public class GlyphLine : IDisposable
             {
                 var advanceWidthForChar = 0.0;
                 var spaceCount = indexOfGlyph % 8 == 0 ? 8 : 8 - indexOfGlyph % 8;
-                var space = TypefaceCache.GetOrAdd((typeface, fontSize, ' '), GetGlyphParametersForChar);
+                var space = metrics[' '];
                 while (spaceCount > 0)
                 {
                     AddGlyph(space);
@@ -316,7 +343,7 @@ public class GlyphLine : IDisposable
                 continue;
             }
 
-            var parameters = TypefaceCache.GetOrAdd((typeface, fontSize, span[n]), GetGlyphParametersForChar);
+            var parameters = metrics[span[n]];
             AddGlyph(parameters);
             _advanceWidthForChar.Add(parameters.AdvanceWidth);
         }
