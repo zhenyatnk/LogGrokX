@@ -66,29 +66,62 @@ public static class PerfProbe
         }
     }
 
-    public static void RecordMeasure(long startTimestamp) => _counters?.Measure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordMeasure(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.Measure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
-    public static void RecordArrange(long startTimestamp) => _counters?.Arrange.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordArrange(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.Arrange.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
-    public static void RecordRender(long startTimestamp) => _counters?.Render.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordRender(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.Render.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
-    public static void RecordTextMeasure(long startTimestamp) => _counters?.TextMeasure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordTextMeasure(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.TextMeasure.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
-    public static void RecordElement(long startTimestamp) => _counters?.Element.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordElement(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.Element.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
-    public static void RecordScroll(long startTimestamp) => _counters?.Scroll.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    public static void RecordScroll(long startTimestamp)
+    {
+        if (!Enabled) return;
+        _counters?.Scroll.Add(Stopwatch.GetTimestamp() - startTimestamp);
+    }
 
     public static void RecordElementAlloc(long bytes)
     {
+        if (!Enabled) return;
         if (_counters is { } counters)
             counters.ElementAllocBytes += bytes;
     }
 
     public static long AllocMark() => Enabled ? GC.GetAllocatedBytesForCurrentThread() : 0;
 
-    public static void RecordAlloc(string site, long bytes) => _counters?.RecordAlloc(site, bytes);
+    public static void RecordAlloc(string site, long bytes)
+    {
+        if (!Enabled) return;
+        _counters?.RecordAlloc(site, bytes);
+    }
 
-    public static void RecordAlloc(string site, long start, long end) => RecordAlloc(site, end - start);
+    public static void RecordAlloc(string site, long start, long end)
+    {
+        if (!Enabled) return;
+        _counters?.RecordAlloc(site, end - start);
+    }
 
     internal struct Timing
     {
