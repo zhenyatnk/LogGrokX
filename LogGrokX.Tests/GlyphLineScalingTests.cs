@@ -90,6 +90,44 @@ namespace LogGrokX.Tests
             });
         }
 
+        [STATestMethod]
+        [DataRow("Consolas", 12.0)]
+        [DataRow("Segoe UI", 17.25)]
+        public void PrintableAsciiMatchesTypefaceMetricsAndRenderedGlyphs(string font, double size)
+        {
+            Assert.IsTrue(new Typeface(font).TryGetGlyphTypeface(out var typeface));
+            var text = new string(Enumerable.Range(' ', '~' - ' ' + 1).Select(c => (char)c).ToArray());
+            var glyphs = text.Select(c => typeface.CharacterToGlyphMap[c]).ToArray();
+            var widths = glyphs.Select(g => typeface.AdvanceWidths[g] * size).ToArray();
+            var expected = widths.Sum();
+
+            Assert.AreEqual(expected, GlyphLine.MeasureWidth(text, typeface, size), 1e-8);
+            using var line = new GlyphLine(StringRange.FromString(text), typeface, size, 1.5f, double.PositiveInfinity);
+            Assert.AreEqual(expected, line.Size.Width, 1e-8);
+            var drawing = new DrawingGroup();
+            using (var context = drawing.Open())
+                line.Render(new Point(), Brushes.Black, context);
+            var run = GlyphRuns(drawing).Single();
+            CollectionAssert.AreEqual(glyphs, run.GlyphIndices.ToArray());
+            CollectionAssert.AreEqual(widths, run.AdvanceWidths.ToArray());
+            Assert.AreEqual(expected, line.GetTextBounds(new Point(), 0, text.Length).Width, 1e-8);
+        }
+
+        [STATestMethod]
+        public void MixedTextUsesTheCorrectMetricsAfterFontAndSizeChanges()
+        {
+            Assert.IsTrue(new Typeface("Consolas").TryGetGlyphTypeface(out var mono));
+            Assert.IsTrue(new Typeface("Segoe UI").TryGetGlyphTypeface(out var proportional));
+            const string text = " ~iW\tЖ日~";
+            var original = GlyphLine.MeasureWidth(text, mono, 12);
+            Assert.AreNotEqual(original, GlyphLine.MeasureWidth(text, proportional, 12));
+            Assert.AreEqual(2 * original, GlyphLine.MeasureWidth(text, mono, 24), 1e-8);
+            using var line = new GlyphLine(StringRange.FromString(text), mono, 12, 1f, double.PositiveInfinity);
+            Assert.AreEqual(original, line.Size.Width, 1e-8);
+            Assert.IsGreaterThan(1, line.RunCount);
+            Assert.AreEqual(original, line.Size.Width, 1e-8);
+        }
+
         [TestMethod]
         public void GlyphRunsAreMaterializedOnDemand()
         {
