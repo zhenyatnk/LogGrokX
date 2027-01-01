@@ -262,13 +262,17 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             double? currentOffset = null;
             var currentIndex = startIndex;
 
-            var oldItems = new HashSet<VisibleItem>(currentVisibleItems, new GenericEqualityComparer<VisibleItem>());
+            // On an upward jump the old count is only a reuse hint. Measure the new rows to fill the viewport.
+            var jump = currentVisibleItems.Count > 0 &&
+                       (startIndex > currentVisibleItems[^1].Index ||
+                        currentVisibleItems[0].Index - startIndex >= currentVisibleItems.Count);
+            var oldItems = jump ? null : new HashSet<VisibleItem>(currentVisibleItems, new GenericEqualityComparer<VisibleItem>());
             var newItems = new List<VisibleItem>();
 
             while ((currentOffset == null || currentOffset < heightToBuild) && currentIndex < Items.Count)
             {
                 var index = currentIndex;
-                var currentItem =
+                var currentItem = jump ? null :
                     currentVisibleItems.Search(current =>
                         current.Index == index && current is { Element: ContentControl contentControl }
                                                && (contentControl.Content?.Equals(Items[index]) ?? false));
@@ -277,14 +281,17 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
                 if (currentItem is { } foundItem)
                 {
-                    oldItems.Remove(foundItem);
+                    oldItems!.Remove(foundItem);
                     itemToAdd = foundItem.Element;
                     ListView.PrepareItemContainer(itemToAdd, Items[index]!);
                     itemToAdd.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 }
                 else
                 {
-                    itemToAdd = GenerateElement(currentIndex);
+                    var reused = jump && newItems.Count < currentVisibleItems.Count
+                        ? currentVisibleItems[newItems.Count].Element
+                        : null;
+                    itemToAdd = GenerateElement(currentIndex, reused);
                 }
 
                 if (itemToAdd == null)
@@ -298,7 +305,11 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 currentIndex++;
             }
 
-            return (newItems, oldItems.ToList());
+            if (oldItems != null)
+                return (newItems, oldItems.ToList());
+
+            currentVisibleItems.RemoveRange(0, Math.Min(newItems.Count, currentVisibleItems.Count));
+            return (newItems, currentVisibleItems);
         }
 
         private IList Items => ItemsControl.GetItemsOwner(this)?.Items ?? (IList)new ArrayList();
@@ -502,26 +513,24 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             PerfProbe.RecordScroll(perfStart);
         }
 
-        private ListViewItem? GenerateElement(int currentIndex)
+        private ListViewItem? GenerateElement(int currentIndex, ListViewItem? reused = null)
         {
             if (currentIndex >= Items.Count || currentIndex < 0)
                 return null;
 
             var perfStart = Stopwatch.GetTimestamp();
             var allocStart = PerfProbe.AllocMark();
-            ListViewItem? newItem;
-            if (_recycled.Count > 0)
+            if (reused == null && _recycled.Count > 0)
             {
-                newItem = _recycled.Pop();
-                newItem.Visibility = Visibility.Visible;
-                InsertAndMeasureItem(newItem, currentIndex);
-            }
-            else
-            {
-                newItem = ListView.GetContainerForItem();
-                InsertAndMeasureItem(newItem, currentIndex);
+                reused = _recycled.Pop();
+                reused.Visibility = Visibility.Visible;
             }
 
+            var newItem = reused ?? ListView.GetContainerForItem();
+            InsertAndMeasureItem(newItem, currentIndex);
+            var current = currentIndex == CurrentPosition;
+            if (GetIsCurrentItem(newItem) != current)
+                SetIsCurrentItem(newItem, current);
             PerfProbe.RecordElementAlloc(PerfProbe.AllocMark() - allocStart);
             PerfProbe.RecordElement(perfStart);
             return newItem;

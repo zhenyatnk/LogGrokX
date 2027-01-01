@@ -18,7 +18,9 @@ namespace LogGrokX.Tests;
 public sealed class MergedGridRecyclingTests
 {
     [TestMethod]
-    public void GridAndSearchFollowTheSourceOfRecycledRows() => WpfTest.RunWithApplication(application =>
+    [DataRow(false)]
+    [DataRow(true)]
+    public void GridAndSearchFollowTheSourceOfRecycledRows(bool intermediateJump) => WpfTest.RunWithApplication(application =>
     {
         const int count = 160;
         using var app = MainWindowTests.CreateApp();
@@ -60,15 +62,19 @@ public sealed class MergedGridRecyclingTests
             var initial = TextView.GetSharedFoldingState(original.First());
             Assert.IsNotNull(initial);
 
-            panel.SetVerticalOffset(count / 2);
-            window.UpdateLayout();
-            Assert.AreEqual(count / 2, panel.FirstVisibleIndex);
+            if (intermediateJump)
+            {
+                panel.SetVerticalOffset(count / 2);
+                window.UpdateLayout();
+                Assert.AreEqual(count / 2, panel.FirstVisibleIndex);
+            }
             panel.SetVerticalOffset(count);
             window.UpdateLayout();
             Assert.AreEqual(count, panel.FirstVisibleIndex);
 
             var rows = panel.GetVisualChildren<BaseLogListViewItem>().Where(row => row.IsVisible).ToArray();
-            Assert.IsTrue(rows.Any(original.Contains));
+            Assert.IsNotEmpty(rows);
+            Assert.IsTrue(rows.All(original.Contains));
             foreach (var row in rows)
             {
                 var line = (MergedLineViewModel)row.Content;

@@ -25,6 +25,76 @@ public sealed class LogScrollBarTests
     [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
+    public void FirstJumpReusesRowsAndRestoresSelectionOnReturn(bool useDefaultTemplate)
+    {
+        RunOnSta(() =>
+        {
+            var rows = CreateRows(300);
+            WithList(rows, (window, _, _, panel, _) =>
+            {
+                panel.NavigateTo(1);
+                FlushLayout(window);
+                var original = Descendants<ListViewItem>(panel).ToHashSet();
+                Assert.IsTrue(original.Any(item => item.IsSelected));
+
+                foreach (var offset in new[] { 180, 90, 0 })
+                {
+                    panel.SetVerticalOffset(offset);
+                    FlushLayout(window);
+                    Assert.AreEqual(offset, panel.FirstVisibleIndex);
+                    var visible = Descendants<ListViewItem>(panel).Where(item => item.IsVisible).ToArray();
+                    Assert.IsNotEmpty(visible);
+                    Assert.IsTrue(visible.All(original.Contains));
+                    CollectionAssert.AreEquivalent(rows.Skip(offset).Take(visible.Length).ToArray(),
+                        visible.Select(item => (Border)item.Content).ToArray());
+                    foreach (var item in visible)
+                    {
+                        var selected = ReferenceEquals(item.Content, rows[1]);
+                        Assert.AreEqual(selected, item.IsSelected);
+                        Assert.AreEqual(selected, LogPanel.GetIsCurrentItem(item));
+                    }
+                }
+            }, useDefaultTemplate);
+        });
+    }
+
+    [TestMethod]
+    public void JumpMeasuresVariableHeightsAndKeepsOverlappingRowsOnSmallMoves()
+    {
+        RunOnSta(() =>
+        {
+            var rows = CreateRows(300);
+            foreach (var row in rows.Skip(150).Take(30))
+                row.Height = 120;
+            WithList(rows, (window, _, _, panel, _) =>
+            {
+                window.Height = 900;
+                FlushLayout(window);
+                panel.SetVerticalOffset(150);
+                FlushLayout(window);
+                var tall = VisibleRows();
+                Assert.AreEqual(120, tall[rows[150]].ActualHeight, 0.01);
+                window.Height = 500;
+                panel.SetVerticalOffset(151);
+                FlushLayout(window);
+                Assert.AreSame(tall[rows[151]], VisibleRows()[rows[151]]);
+
+                panel.SetVerticalOffset(145);
+                FlushLayout(window);
+                var mixed = VisibleRows();
+                Assert.AreEqual(20, mixed[rows[145]].ActualHeight, 0.01);
+                Assert.AreEqual(120, mixed[rows[150]].ActualHeight, 0.01);
+                Assert.IsGreaterThanOrEqualTo(panel.ActualHeight, mixed.Values.Sum(item => item.ActualHeight));
+
+                Dictionary<Border, ListViewItem> VisibleRows() => Descendants<ListViewItem>(panel)
+                    .Where(item => item.IsVisible).ToDictionary(item => (Border)item.Content);
+            });
+        });
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
     public void ReplacingViewUpdatesVisibleAndRecycledRows(bool useDefaultTemplate)
     {
         RunOnSta(() =>
