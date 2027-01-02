@@ -7,6 +7,16 @@ namespace LogGrokX.Controls
 {
     public static class VisualTreeTools
     {
+        internal static void InvalidateMeasureSubtree(this DependencyObject root)
+        {
+            if (root is FrameworkElement element)
+                element.InvalidateMeasure();
+
+            var count = VisualTreeHelper.GetChildrenCount(root);
+            for (var i = 0; i < count; i++)
+                VisualTreeHelper.GetChild(root, i).InvalidateMeasureSubtree();
+        }
+
         public static IEnumerable<DependencyObject> GetDirectDescendants(this DependencyObject obj)
         {
             for (var i = 0; i < VisualTreeHelper.GetChildrenCount(obj); i++)
