@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows.Input;
 using LogGrokX.Controls;
 using LogGrokX.Controls.TextRender;
+using LogGrokX.Data;
 using LogGrokX.Localization;
 using LogGrokX.MarkedLines;
 
@@ -54,21 +55,26 @@ namespace LogGrokX
 
         protected virtual IEnumerable<LinePartViewModel> GetDecodableParts() => Enumerable.Empty<LinePartViewModel>();
 
-        private List<LinePartViewModel> DecodableParts
+        // Check the source, not the current settings. Detection can be enabled while the row is visible.
+        protected static bool CanHaveDecodeAction(ReadOnlySpan<char> source) =>
+            source.Length is >= Base64Detector.MinWholeTextLength and <= Base64Detector.MaxSourceLength ||
+            source.Contains('#');
+
+        private LinePartViewModel[] DecodableParts
         {
             get
             {
                 if (_decodableParts != null)
                     return _decodableParts;
 
-                _decodableParts = GetDecodableParts().ToList();
+                _decodableParts = GetDecodableParts().ToArray();
                 foreach (var part in _decodableParts)
                     part.PropertyChanged += OnPartPropertyChanged;
                 return _decodableParts;
             }
         }
 
-        private List<LinePartViewModel>? _decodableParts;
+        private LinePartViewModel[]? _decodableParts;
 
         public bool IsPem => DecodableParts.Any(p => p.IsPem);
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
 
@@ -44,8 +43,12 @@ namespace LogGrokX.MergedView
 
         public LinePartViewModel this[int mergedFieldIndex] => GetFieldPart(mergedFieldIndex);
 
-        protected override IEnumerable<LinePartViewModel> GetDecodableParts() =>
-            Enumerable.Range(0, Source.MergedFieldCount).Select(GetFieldPart);
+        protected override IEnumerable<LinePartViewModel> GetDecodableParts()
+        {
+            for (var i = 0; i < Source.MergedFieldCount; i++)
+                if (CanHaveDecodeAction(GetComponentSpan(i)))
+                    yield return GetFieldPart(i);
+        }
 
         public ReadOnlySpan<char> GetComponentSpan(int mergedFieldIndex)
         {
