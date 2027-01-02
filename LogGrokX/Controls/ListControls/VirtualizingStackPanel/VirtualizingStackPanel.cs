@@ -314,9 +314,9 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
         private IList Items => ItemsControl.GetItemsOwner(this)?.Items ?? (IList)new ArrayList();
 
-        private void InsertAndMeasureItem(ListViewItem item, int itemIndex)
+        private void InsertAndMeasureItem(ListViewItem item, int itemIndex, bool wasVisible)
         {
-            if (!InternalChildren.Cast<UIElement>().Contains(item))
+            if (!wasVisible && !InternalChildren.Cast<UIElement>().Contains(item))
                 AddInternalChild(item);
 
             void UpdateItem(ListBoxItem itm)
@@ -326,6 +326,12 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
                 itm.DataContext = this.DataContext;
                 itm.Content = context;
                 if (itm.IsSelected) itm.IsSelected = false;
+                if (wasVisible)
+                {
+                    // Changed bindings already invalidate the affected cells of a visible row.
+                    itm.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    return;
+                }
 
                 itm.InvalidateMeasure();
                 foreach (var descendant in itm.GetVisualChildren<FrameworkElement>())
@@ -520,6 +526,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
 
             var perfStart = Stopwatch.GetTimestamp();
             var allocStart = PerfProbe.AllocMark();
+            var wasVisible = reused != null;
             if (reused == null && _recycled.Count > 0)
             {
                 reused = _recycled.Pop();
@@ -527,7 +534,7 @@ namespace LogGrokX.Controls.ListControls.VirtualizingStackPanel
             }
 
             var newItem = reused ?? ListView.GetContainerForItem();
-            InsertAndMeasureItem(newItem, currentIndex);
+            InsertAndMeasureItem(newItem, currentIndex, wasVisible);
             var current = currentIndex == CurrentPosition;
             if (GetIsCurrentItem(newItem) != current)
                 SetIsCurrentItem(newItem, current);

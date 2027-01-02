@@ -238,6 +238,62 @@ public sealed class MainWindowTests
     });
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void JumpCancelsTextSelectionInReusedCell(bool dragBeforeJump) => RunWithDocument(512, (_, _, panel) =>
+    {
+        var view = WpfTest.Find<TextView>(panel, cell => cell.DataContext is LinePartViewModel part &&
+            part.OriginalText.StartsWith("message 2 ", StringComparison.Ordinal));
+        var text = WpfTest.Find<TextControl>(view);
+        var original = view.TextModel;
+        WpfTest.PlaceCursor(text, new Point(20, 5));
+        WpfTest.MoveMouse(text, Mouse.MouseEnterEvent);
+        if (!dragBeforeJump)
+        {
+            WpfTest.PressMouse(text, Mouse.MouseDownEvent, clickCount: 2);
+            WpfTest.PressMouse(text, Mouse.MouseUpEvent);
+            Assert.AreEqual("message", view.SelectedText);
+        }
+
+        WpfTest.PlaceCursor(text, new Point(0, 5));
+        WpfTest.PressMouse(text, Mouse.MouseDownEvent);
+        if (dragBeforeJump)
+        {
+            WpfTest.PlaceCursor(text, new Point(60, 5));
+            WpfTest.MoveMouse(text, Mouse.MouseMoveEvent, () =>
+            {
+                Assert.IsTrue(text.IsMouseCaptured);
+                Assert.IsNotNull(text.TextLines![0].glyphLine.Selection);
+                Jump();
+            });
+        }
+        else
+            Jump();
+
+        Assert.AreEqual(300, panel.FirstVisibleIndex);
+        Assert.AreSame(view, WpfTest.Find<TextView>(panel, cell => cell.DataContext is LinePartViewModel part &&
+            part.OriginalText.StartsWith("message 302 ", StringComparison.Ordinal)));
+        Assert.IsTrue(text.IsVisible);
+        Assert.AreNotSame(original, view.TextModel);
+        Assert.IsFalse(text.IsMouseCaptured);
+        Assert.AreEqual(string.Empty, view.SelectedText);
+
+        WpfTest.PlaceCursor(text, new Point(text.ActualWidth, 5));
+        WpfTest.MoveMouse(text, Mouse.MouseMoveEvent);
+        Assert.IsFalse(text.IsMouseCaptured);
+        Assert.IsNull(text.TextLines![0].glyphLine.Selection);
+        WpfTest.PressMouse(text, Mouse.MouseUpEvent);
+        Assert.AreEqual(string.Empty, view.SelectedText);
+        WpfTest.MoveMouse(text, Mouse.MouseLeaveEvent);
+
+        void Jump()
+        {
+            panel.SetVerticalOffset(300);
+            Window.GetWindow(panel).UpdateLayout();
+        }
+    });
+
+    [TestMethod]
     public void AltClickAddsTheTermToTheSearch() => RunWithDocument(20, (app, _, panel) =>
     {
         var view = WpfTest.Find<TextView>(panel, text => text.DataContext is LinePartViewModel part && part.OriginalText.StartsWith("message 2", StringComparison.Ordinal));

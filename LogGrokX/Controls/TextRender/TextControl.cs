@@ -342,6 +342,20 @@ public class TextControl : Control
 
     #region Selection support
 
+    internal void CancelSelection()
+    {
+        _startSelectionPoint = null;
+        _altClickAppended = false;
+        if (IsMouseCaptured)
+        {
+            ReleaseMouseCapture();
+            UpdateCursor();
+        }
+
+        if (!string.IsNullOrEmpty(_textView.SelectedText))
+            _textView.SelectedText = string.Empty;
+    }
+
     private void UpdateSelection(IList<(GlyphLine glyphLine, bool isCollapsible)>? textLines,
         Point startSelectionPoint, Point endSelectionPoint)
     {
@@ -591,8 +605,8 @@ public class TextControl : Control
                 Focus();
             }
 
-            var endSelectionPoint = e.GetPosition(this);
-            UpdateSelection(textLines, _startSelectionPoint.Value, endSelectionPoint);
+            if (_startSelectionPoint is { } start)
+                UpdateSelection(textLines, start, e.GetPosition(this));
         }
 
         UpdateAltHover(e.GetPosition(this), Keyboard.Modifiers);
