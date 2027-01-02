@@ -116,9 +116,8 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
 
     public static readonly DependencyProperty TextModelProperty = DependencyProperty.Register(
         "TextModel", typeof(TextModel), typeof(TextView),
-        new FrameworkPropertyMetadata(null,
-            FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsMeasure,
-            OnTextModelChanged));
+        // TextControl redraws the glyphs when MeasureOverride sets TextLines. This view only paints the background.
+        new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsMeasure, OnTextModelChanged));
 
     public TextModel? TextModel
     {
@@ -149,12 +148,24 @@ public class TextView : Control, IClippingRectChangesAware, ITextFoldingClient
         if (d is not TextView textView)
             return;
 
+        textView._textControl.CancelSelection();
+
         if (e.OldValue is TextModel oldModel && e.NewValue is TextModel newModel &&
             oldModel.UniqueId == newModel.UniqueId && oldModel.CollapseLimit != newModel.CollapseLimit &&
             textView.SharedFoldingState is { } sharedFoldingState)
             sharedFoldingState.RemoveState(newModel.UniqueId);
 
-        textView.ResetText();
+        if (e.NewValue is TextModel { Count: 1, CollapsibleRanges: null } next &&
+            textView._outlineData == null && textView._textLines is [{ } line] &&
+            line.Text.SourceString is { Length: <= MaxLineLength } && line.Text.Equals(next[0]) &&
+            line.PixelsPerDip.Equals((float)VisualTreeHelper.GetDpi(textView).PixelsPerDip))
+        {
+            line.ResetSelection();
+            textView._textControl.ClearAltHover();
+            textView._cachedTextModel = next;
+        }
+        else
+            textView.ResetText();
 
         textView.SetCollapsibleRanges(textView.TextModel?.CollapsibleRanges);
     }

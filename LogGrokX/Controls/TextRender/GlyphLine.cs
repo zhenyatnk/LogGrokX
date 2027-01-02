@@ -39,6 +39,8 @@ public class GlyphLine : IDisposable
 
     public StringRange Text { get; }
 
+    internal float PixelsPerDip => _pixelsPerDip;
+
     internal bool HasWidthStorage => _advanceWidthForChar != null;
 
     internal int MaterializedRunCount => _runs.Count;

@@ -13,6 +13,30 @@ namespace LogGrokX.Tests
     [TestClass]
     public class GlyphLineScalingTests
     {
+        [STATestMethod]
+        public void RebindingEqualTextReusesGlyphsWithoutSelection()
+        {
+            var view = new TextView { TextModel = new TextModel(1, "INFO") };
+            var constraint = new Size(200, 30);
+            view.Measure(constraint);
+            view.Arrange(new Rect(view.DesiredSize));
+            var control = WpfTest.Find<TextControl>(view);
+            var original = control.TextLines![0].glyphLine;
+            original.SetSelection(0, 4);
+            view.SelectedText = "INFO";
+
+            view.TextModel = new TextModel(2, new string("INFO".AsSpan()));
+            view.Measure(constraint);
+            Assert.AreSame(original, control.TextLines[0].glyphLine);
+            Assert.IsNull(original.Selection);
+            Assert.AreEqual(string.Empty, view.SelectedText);
+
+            view.TextModel = new TextModel(3, "WARN");
+            view.Measure(constraint);
+            Assert.AreNotSame(original, control.TextLines[0].glyphLine);
+            Assert.AreEqual("WARN", control.TextLines[0].glyphLine.Text.ToString());
+        }
+
         [TestMethod]
         public void TextViewRestoresSizeWhenFontSizeReset()
         {

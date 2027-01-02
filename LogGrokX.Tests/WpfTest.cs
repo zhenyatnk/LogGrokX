@@ -238,10 +238,17 @@ internal static class WpfTest
         return args;
     }
 
-    public static void MoveMouse(UIElement target, RoutedEvent routedEvent)
+    public static void MoveMouse(UIElement target, RoutedEvent routedEvent, Action? whileActive = null)
     {
-        target.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = routedEvent });
-        DeactivateMouse();
+        try
+        {
+            target.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = routedEvent });
+            whileActive?.Invoke();
+        }
+        finally
+        {
+            DeactivateMouse();
+        }
     }
 
     // Capturing the mouse activates its device, and WPF would read the position of the real cursor.
