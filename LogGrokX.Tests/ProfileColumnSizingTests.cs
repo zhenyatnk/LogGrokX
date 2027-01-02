@@ -241,21 +241,8 @@ public class ProfileColumnSizingTests
         window.UpdateLayout();
     }
 
-    private static void WaitFor(Func<bool> ready)
-    {
-        var frame = new DispatcherFrame();
-        var started = DateTime.UtcNow;
-        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Background,
-            (_, _) =>
-            {
-                if (ready() || DateTime.UtcNow - started > TimeSpan.FromSeconds(5))
-                    frame.Continue = false;
-            }, Dispatcher.CurrentDispatcher);
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        Assert.IsTrue(ready(), "Document loading did not finish");
-    }
+    private static void WaitFor(Func<bool> ready) =>
+        WpfTest.PumpUntil(ready, "Document loading did not finish");
 
     private static void RunOnSta(Action action)
     {
