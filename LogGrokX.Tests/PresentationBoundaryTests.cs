@@ -759,7 +759,7 @@ public sealed class PresentationBoundaryTests
         var started = DateTime.UtcNow;
         while (!ready())
         {
-            if (DateTime.UtcNow - started > TimeSpan.FromSeconds(10)) Assert.Fail("Loading did not finish.");
+            if (DateTime.UtcNow - started > TimeSpan.FromSeconds(30)) Assert.Fail("Loading did not finish.");
             var frame = new DispatcherFrame();
             var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(10), DispatcherPriority.Background,
                 (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);

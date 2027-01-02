@@ -939,17 +939,8 @@ public class MergedRebuildTests
         }
     }
 
-    private static void WaitFor(Func<bool> ready)
-    {
-        var frame = new DispatcherFrame();
-        var started = DateTime.UtcNow;
-        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(10) };
-        timer.Tick += (_, _) => { if (ready() || DateTime.UtcNow - started > TimeSpan.FromSeconds(10)) frame.Continue = false; };
-        timer.Start();
-        Dispatcher.PushFrame(frame);
-        timer.Stop();
-        Assert.IsTrue(ready(), "Merged operation did not finish");
-    }
+    private static void WaitFor(Func<bool> ready) =>
+        WpfTest.PumpUntil(ready, "Merged operation did not finish");
 
     private static void RunOnSta(Action action)
     {
