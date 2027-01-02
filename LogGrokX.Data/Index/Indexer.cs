@@ -24,6 +24,12 @@ public class SubIndexer : IndexerBase
     }
 }
 
+public readonly record struct ComponentExclusion(int ComponentIndex, ReadOnlyMemory<string> Values)
+{
+    public static ComponentExclusion[] Prepare(IReadOnlyDictionary<int, IEnumerable<string>> exclusions) =>
+        exclusions.Select(pair => new ComponentExclusion(pair.Key, pair.Value.ToArray())).ToArray();
+}
+
 public class Indexer : IndexerBase, IComponentIndexer
 {
     private readonly object _componentsLocker = new();
@@ -153,23 +159,21 @@ public class Indexer : IndexerBase, IComponentIndexer
                && key.GetComponent(componentIndex).SequenceEqual(value);
     }
 
-    public bool IsLineIncluded(int lineNumber, IReadOnlyDictionary<int, IEnumerable<string>> excludedComponents)
+    public bool IsLineIncluded(int lineNumber, ReadOnlySpan<ComponentExclusion> exclusions)
     {
-        if (excludedComponents.Count == 0)
-            return true;
-
-        if (lineNumber < 0 || lineNumber >= _lineAndKeyIndex.Count)
+        if (exclusions.IsEmpty || (uint)lineNumber >= (uint)_lineAndKeyIndex.Count)
             return true;
 
         var key = NumbersToKeys[_lineAndKeyIndex[lineNumber]];
-        foreach (var (componentIndex, componentValues) in excludedComponents)
+        foreach (var (componentIndex, values) in exclusions)
         {
-            var keyComponent = key.GetComponent(componentIndex);
-            foreach (var componentValue in componentValues)
-            {
-                if (keyComponent.SequenceEqual(componentValue))
+            if ((uint)componentIndex >= (uint)key.ComponentCount)
+                continue;
+
+            var component = key.GetComponent(componentIndex);
+            foreach (var value in values.Span)
+                if (component.SequenceEqual(value))
                     return false;
-            }
         }
 
         return true;

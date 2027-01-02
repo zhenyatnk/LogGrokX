@@ -13,6 +13,7 @@ using LogGrokX.Controls;
 using LogGrokX.Controls.ListControls;
 using LogGrokX.Controls.TextRender;
 using LogGrokX.Data;
+using LogGrokX.Data.Index;
 using LogGrokX.Diagnostics;
 using LogGrokX.Platform;
 using LogGrokX.Filter;
@@ -274,10 +275,11 @@ namespace LogGrokX
             var markers = _markedLines.CaptureSnapshot(0, lastLine);
             if (exclusions.Count > 0 && markers.Ranges.Length > 0)
             {
+                var filters = ComponentExclusion.Prepare(exclusions);
                 var included = new List<Selection.SelectionRange>();
                 foreach (var line in markers)
                 {
-                    if (!_logModelFacade.Indexer.IsLineIncluded(line, exclusions))
+                    if (!_logModelFacade.Indexer.IsLineIncluded(line, filters))
                         continue;
                     if (included.Count > 0 && included[^1].End == line - 1)
                         included[^1] = included[^1] with { End = line };

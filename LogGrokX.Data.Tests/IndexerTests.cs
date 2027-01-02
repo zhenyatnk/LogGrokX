@@ -158,13 +158,51 @@ public class IndexerTests
         indexer.Add(Key("alpha beta one"), 0);
         indexer.Add(Key("gamma delta two"), 1);
 
-        var excluded = new Dictionary<int, IEnumerable<string>> { [0] = new[] { "alpha" } };
+        ComponentExclusion[] excluded = [new(0, new[] { "alpha" })];
 
         Assert.IsFalse(indexer.IsLineIncluded(0, excluded));
         Assert.IsTrue(indexer.IsLineIncluded(1, excluded));
-        Assert.IsTrue(indexer.IsLineIncluded(0, new Dictionary<int, IEnumerable<string>>()));
+        Assert.IsTrue(indexer.IsLineIncluded(0, []));
         Assert.IsTrue(indexer.IsLineIncluded(-1, excluded));
         Assert.IsTrue(indexer.IsLineIncluded(100, excluded));
+    }
+
+    [TestMethod]
+    public void PreparedExclusionsMatchAnyComponentByExactValue()
+    {
+        using var indexer = new Indexer();
+        indexer.Add(Key("alpha beta one"), 0);
+        indexer.Add(Key("gamma delta two"), 1);
+        indexer.Add(Key("Alpha beta Three"), 2);
+        var excluded = new Dictionary<int, IEnumerable<string>>
+        {
+            [0] = new[] { "other", "alpha" },
+            [1] = new[] { "two", "three" }
+        };
+        var prepared = ComponentExclusion.Prepare(excluded);
+
+        Assert.IsFalse(indexer.IsLineIncluded(0, prepared));
+        Assert.IsFalse(indexer.IsLineIncluded(1, prepared));
+        Assert.IsTrue(indexer.IsLineIncluded(2, prepared));
+        Assert.IsTrue(indexer.IsLineIncluded(0, [new ComponentExclusion(2, new[] { "alpha" })]));
+    }
+
+    [TestMethod]
+    public void PreparedExclusionsDoNotAllocatePerLine()
+    {
+        using var indexer = new Indexer();
+        indexer.Add(Key("alpha beta one"), 0);
+        indexer.Add(Key("gamma delta two"), 1);
+        ComponentExclusion[] filters = [new(0, new[] { "other", "gamma" }), new(1, new[] { "missing" })];
+        Assert.IsTrue(indexer.IsLineIncluded(0, filters));
+        var count = 0;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 10_000; i++)
+            if (indexer.IsLineIncluded(i % 2, filters))
+                count++;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.AreEqual(5000, count);
+        Assert.AreEqual(0L, allocated);
     }
 
     [TestMethod]

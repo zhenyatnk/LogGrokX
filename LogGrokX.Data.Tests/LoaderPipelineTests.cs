@@ -120,13 +120,13 @@ public class LoaderPipelineTests
         try
         {
             var model = TestHelpers.LoadFile(path, Meta());
-            var excluded = new Dictionary<int, IEnumerable<string>> { [0] = new[] { "INFO" } };
+            ComponentExclusion[] excluded = [new(0, new[] { "INFO" })];
 
             Assert.IsFalse(model.Indexer.IsLineIncluded(0, excluded));
             Assert.IsTrue(model.Indexer.IsLineIncluded(1, excluded));
             Assert.IsTrue(model.Indexer.IsLineIncluded(-1, excluded));
             Assert.IsTrue(model.Indexer.IsLineIncluded(100, excluded));
-            Assert.IsTrue(model.Indexer.IsLineIncluded(0, new Dictionary<int, IEnumerable<string>>()));
+            Assert.IsTrue(model.Indexer.IsLineIncluded(0, []));
         }
         finally
         {
