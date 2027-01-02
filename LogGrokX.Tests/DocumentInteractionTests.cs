@@ -221,6 +221,22 @@ public sealed class DocumentInteractionTests
     });
 
     [TestMethod]
+    public void TimelineMarkersFollowExclusionsWithoutRemovingMarks() => WithDocument(6, [], (app, _, _) =>
+    {
+        var document = app.Main.CurrentDocument!;
+        var view = document.LogViewModel;
+        document.MarkedLines.SetRange(0, 5);
+        view.SelectedItems = new[] { view.Lines[0] };
+        view.ExcludeCommand.Execute(Array.IndexOf(view.MetaInformation.FieldNames, "Level"));
+        WpfTest.PumpUntil(() => view.Lines.Count == 4);
+        CollectionAssert.AreEqual(new[] { 1, 2, 4, 5 }, view.Markers.ToArray());
+
+        view.ClearExclusionsCommand.Execute(null);
+        WpfTest.PumpUntil(() => view.Lines.Count == 6);
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 4, 5 }, view.Markers.ToArray());
+    });
+
+    [TestMethod]
     public void MarkedAndExcludedLinesStayConsistent() => WithDocument(60, [Json], (app, _, _) =>
     {
         var document = app.Main.CurrentDocument!;

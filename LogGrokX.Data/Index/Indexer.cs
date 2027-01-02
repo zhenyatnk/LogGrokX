@@ -24,7 +24,11 @@ public class SubIndexer : IndexerBase
     }
 }
 
-public readonly record struct ComponentExclusion(int ComponentIndex, ReadOnlyMemory<string> Values);
+public readonly record struct ComponentExclusion(int ComponentIndex, ReadOnlyMemory<string> Values)
+{
+    public static ComponentExclusion[] Prepare(IReadOnlyDictionary<int, IEnumerable<string>> exclusions) =>
+        exclusions.Select(pair => new ComponentExclusion(pair.Key, pair.Value.ToArray())).ToArray();
+}
 
 public class Indexer : IndexerBase, IComponentIndexer
 {
@@ -170,28 +174,6 @@ public class Indexer : IndexerBase, IComponentIndexer
             foreach (var value in values.Span)
                 if (component.SequenceEqual(value))
                     return false;
-        }
-
-        return true;
-    }
-
-    public bool IsLineIncluded(int lineNumber, IReadOnlyDictionary<int, IEnumerable<string>> excludedComponents)
-    {
-        if (excludedComponents.Count == 0)
-            return true;
-
-        if (lineNumber < 0 || lineNumber >= _lineAndKeyIndex.Count)
-            return true;
-
-        var key = NumbersToKeys[_lineAndKeyIndex[lineNumber]];
-        foreach (var (componentIndex, componentValues) in excludedComponents)
-        {
-            var keyComponent = key.GetComponent(componentIndex);
-            foreach (var componentValue in componentValues)
-            {
-                if (keyComponent.SequenceEqual(componentValue))
-                    return false;
-            }
         }
 
         return true;

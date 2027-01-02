@@ -158,17 +158,17 @@ public class IndexerTests
         indexer.Add(Key("alpha beta one"), 0);
         indexer.Add(Key("gamma delta two"), 1);
 
-        var excluded = new Dictionary<int, IEnumerable<string>> { [0] = new[] { "alpha" } };
+        ComponentExclusion[] excluded = [new(0, new[] { "alpha" })];
 
         Assert.IsFalse(indexer.IsLineIncluded(0, excluded));
         Assert.IsTrue(indexer.IsLineIncluded(1, excluded));
-        Assert.IsTrue(indexer.IsLineIncluded(0, new Dictionary<int, IEnumerable<string>>()));
+        Assert.IsTrue(indexer.IsLineIncluded(0, []));
         Assert.IsTrue(indexer.IsLineIncluded(-1, excluded));
         Assert.IsTrue(indexer.IsLineIncluded(100, excluded));
     }
 
     [TestMethod]
-    public void PreparedExclusionsMatchTheDictionaryIncludingUnknownLines()
+    public void PreparedExclusionsMatchAnyComponentByExactValue()
     {
         using var indexer = new Indexer();
         indexer.Add(Key("alpha beta one"), 0);
@@ -179,11 +179,11 @@ public class IndexerTests
             [0] = new[] { "other", "alpha" },
             [1] = new[] { "two", "three" }
         };
-        var prepared = excluded.Select(pair => new ComponentExclusion(pair.Key, pair.Value.ToArray())).ToArray();
+        var prepared = ComponentExclusion.Prepare(excluded);
 
-        for (var line = -1; line <= 3; line++)
-            Assert.AreEqual(indexer.IsLineIncluded(line, excluded), indexer.IsLineIncluded(line, prepared));
-        Assert.IsTrue(indexer.IsLineIncluded(0, Array.Empty<ComponentExclusion>()));
+        Assert.IsFalse(indexer.IsLineIncluded(0, prepared));
+        Assert.IsFalse(indexer.IsLineIncluded(1, prepared));
+        Assert.IsTrue(indexer.IsLineIncluded(2, prepared));
         Assert.IsTrue(indexer.IsLineIncluded(0, [new ComponentExclusion(2, new[] { "alpha" })]));
     }
 

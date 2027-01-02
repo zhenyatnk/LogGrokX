@@ -707,7 +707,7 @@ namespace LogGrokX.MergedView
                 return [];
 
             ComponentExclusion[]?[]? result = null;
-            var filters = exclusions.Select(pair => (pair.Key, Values: pair.Value.ToArray())).ToArray();
+            var filters = ComponentExclusion.Prepare(exclusions);
             var mergedIndexedFields = metaInformation.IndexedFieldNumbers;
             for (var sourceIndex = 0; sourceIndex < sources.Count; sourceIndex++)
             {
